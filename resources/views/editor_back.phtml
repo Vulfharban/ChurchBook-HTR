@@ -1,0 +1,1740 @@
+<?php use Fisharebest\Webtrees\I18N; ?>
+
+<style>
+    .editor-container { height: 80vh; display: flex; flex-direction: column; }
+    .editor-toolbar { 
+        padding: 10px; 
+        background: #333 !important; /* Back to dark */
+        color: white; 
+        display: flex; 
+        gap: 10px; 
+        align-items: center; 
+    }
+    .editor-workspace { flex: 1; display: flex; overflow: hidden; border: 1px solid #ccc; }
+    
+    /* Left: Image Viewer - BIGGER! */
+    .image-pane { 
+        flex: 3 !important; /* FORCE THIS! */
+        background: #eee; 
+        position: relative; 
+        overflow: hidden; 
+        cursor: grab; 
+    }
+    .image-pane:active { cursor: grabbing; }
+    .pan-layer { transform-origin: top left; transition: transform 0.1s; position: absolute; top:0; left:0; }
+    .source-image { display: block; max-width: none; pointer-events: none; }
+    .overlay-svg { position: absolute; top: 0; left: 0; pointer-events: none; } /* Pass events to rects? No, logic will handle clicks via coordinates or we need pointer-events:auto on rects */
+    
+    .filter-inverted { filter: invert(1) contrast(1.2); }
+
+    /* Right: Text Editor - WIDER! */
+    .text-pane { 
+        flex: 2 !important; /* FORCE THIS! */
+        border-left: 2px solid #ddd; 
+        background: #fff; 
+        display: flex; 
+        flex-direction: column; 
+    }
+    .text-pane-header { padding: 10px; background: #f5f5f5; border-bottom: 1px solid #ddd; display: flex; justify-content: space-between; align-items: center; }
+    .text-scroll { flex: 1; overflow-y: auto; padding: 10px; }
+    .line-editor { margin-bottom: 15px; padding: 10px; border: 1px solid #eee; border-radius: 4px; transition: all 0.2s; }
+    .line-editor:focus-within { border-color: #2196F3; box-shadow: 0 0 5px rgba(33, 150, 243, 0.2); }
+    .line-editor.active { background: #e3f2fd; border-color: #2196F3; }
+    .line-editor.hidden { display: none; } /* For filtering */
+    
+    /* Confidence-based styling */
+    .line-editor.conf-high-bg { border-left: 4px solid #4CAF50; background: #f1f8f4; }
+    .line-editor.conf-medium-bg { border-left: 4px solid #FF9800; background: #fff8f0; }
+    .line-editor.conf-low-bg { border-left: 4px solid #f44336; background: #fff1f0; }
+    
+    .conf-high { color: #4CAF50; font-weight: bold; }
+    .conf-medium { color: #FF9800; font-weight: bold; }
+    .conf-low { color: #f44336; font-weight: bold; }
+    
+    /* SVG Box Styles */
+    rect.bbox { fill: rgba(255, 255, 0, 0.1); stroke: yellow; stroke-width: 2; vector-effect: non-scaling-stroke; cursor: pointer; pointer-events: auto; transition: all 0.2s; }
+    rect.bbox:hover { fill: rgba(255, 255, 0, 0.3); stroke: orange; }
+    rect.bbox.active { fill: rgba(33, 150, 243, 0.2); stroke: #2196F3; stroke-width: 3; }
+    
+    /* Baseline Visualization Styles */
+    .baseline-line { 
+        fill: none; 
+        stroke: #2196F3; 
+        stroke-width: 3; 
+        vector-effect: non-scaling-stroke; 
+        pointer-events: auto; 
+        transition: all 0.2s; 
+        opacity: 0.8;
+    }
+    .baseline-line:hover { stroke: #FF9800; stroke-width: 4; opacity: 1; }
+    .baseline-line.active { stroke: #4CAF50; stroke-width: 5; opacity: 1; }
+    
+    /* Entry-specific baseline colors */
+    .baseline-entry-0 { stroke: #9E9E9E; } /* Gray for headers */
+    .baseline-entry-1 { stroke: #2196F3; } /* Blue */
+    .baseline-entry-3 { stroke: #4CAF50; } /* Green */
+    .baseline-entry-5 { stroke: #FF9800; } /* Orange */
+    .baseline-entry-9 { stroke: #9C27B0; } /* Purple */
+    .baseline-entry-default { stroke: #00BCD4; } /* Cyan for others */
+    
+    .topline { fill: none; stroke: #2196F3; stroke-width: 1; stroke-dasharray: 5,3; vector-effect: non-scaling-stroke; opacity: 0.5; }
+    
+    .text-polygon { fill: rgba(33, 150, 243, 0.08); stroke: #2196F3; stroke-width: 1; vector-effect: non-scaling-stroke; pointer-events: auto; transition: all 0.2s; }
+    .text-polygon:hover { fill: rgba(33, 150, 243, 0.15); }
+    .text-polygon.active { fill: rgba(76, 175, 80, 0.15); stroke: #4CAF50; }
+    
+    /* Baseline Points (Bubbles) - Always visible, semi-transparent like Transkribus */
+    .baseline-point { 
+        fill: rgba(33, 150, 243, 0.4); /* Semi-transparent blue */
+        stroke: white; 
+        stroke-width: 2; 
+        cursor: move; 
+        vector-effect: non-scaling-stroke;
+        transition: all 0.2s;
+        opacity: 0.6; /* Always visible but subtle */
+        pointer-events: all !important; /* CRITICAL: Ensure clicks are captured! */
+    }
+    .baseline-point:hover { 
+        fill: rgba(255, 152, 0, 0.8); /* More opaque on hover */
+        stroke-width: 3;
+        opacity: 1;
+    }
+    .baseline-point.active { 
+        fill: rgba(76, 175, 80, 0.8);
+        opacity: 1;
+    }
+    
+    /* Entry-specific point colors */
+    .baseline-point-entry-1 { fill: rgba(33, 150, 243, 0.4); }
+    .baseline-point-entry-3 { fill: rgba(76, 175, 80, 0.4); }
+    .baseline-point-entry-5 { fill: rgba(255, 152, 0, 0.4); }
+    .baseline-point-entry-9 { fill: rgba(156, 39, 176, 0.4); }
+
+    /* NEW: Entry Group Styles (Transkribus-Style) */
+    .entry-group { 
+        margin-bottom: 20px; 
+        border: 2px solid #e0e0e0; 
+        border-radius: 6px; 
+        background: #fafafa;
+        transition: all 0.2s;
+    }
+    .entry-group:hover { 
+        border-color: #2196F3; 
+        box-shadow: 0 2px 8px rgba(33, 150, 243, 0.1);
+    }
+    
+    .entry-header { 
+        padding: 10px 15px; 
+        background: linear-gradient(135deg, #2196F3 0%, #1976D2 100%);
+        color: white; 
+        font-weight: 600; 
+        border-radius: 4px 4px 0 0;
+        font-size: 0.95em;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+    
+    .entry-line { 
+        padding: 10px 15px; 
+        border-bottom: 1px solid #eee; 
+        transition: all 0.2s;
+    }
+    .entry-line:last-child { 
+        border-bottom: none; 
+        border-radius: 0 0 4px 4px;
+    }
+    .entry-line:focus-within { 
+        background: #e3f2fd; 
+        border-color: #2196F3;
+    }
+    .entry-line.active {
+        background: #e3f2fd !important;
+        border-left: 4px solid #2196F3;
+    }
+    
+    button.tool-btn { background: #555; border: 1px solid #666; color: white; padding: 5px 10px; cursor: pointer; border-radius: 4px; }
+    button.tool-btn:hover { background: #777; }
+    button.tool-btn.active { background: #2196F3; border-color: #1976D2; }
+    
+    /* Filter visibility control */
+    .entry-line.hidden { display: none !important; }
+    .entry-group.hidden { display: none !important; }
+    
+    .overlay-svg {
+        position: absolute;
+        top: 0;
+        left: 0;
+        pointer-events: none; /* Default for panning */
+        z-index: 10;
+    }
+    
+    .draw-mode .overlay-svg {
+        pointer-events: auto !important;
+    }
+    
+    /* Transkribus-Style Improvements */
+    .line-editor {
+        display: flex;
+        align-items: center; /* Better alignment for compact view */
+        gap: 6px; /* Reduced from 10px */
+        padding: 2px 8px; /* Reduced from 5px 10px */
+        border-bottom: 1px solid #efefef;
+    }
+    .line-label {
+        font-family: monospace;
+        font-size: 0.8em; /* Slightly smaller */
+        color: #888;
+        background: #f5f5f5;
+        padding: 1px 4px;
+        border-radius: 3px;
+        min-width: 28px;
+        text-align: center;
+    }
+    .line-delete-btn {
+        color: #f44336;
+        cursor: pointer;
+        opacity: 0.2;
+        transition: opacity 0.2s;
+        padding: 4px;
+        font-size: 0.9em;
+    }
+    
+    /* Compact Textarea */
+    .line-editor textarea {
+        padding: 2px 4px !important;
+        line-height: 1.3 !important;
+        font-size: 0.9em !important;
+        margin: 2px 0;
+        border-color: #ddd;
+    }
+    .line-editor:hover .line-delete-btn {
+        opacity: 1;
+    }
+    .line-delete-btn:hover {
+        color: #d32f2f;
+    }
+    
+    .draw-mode {
+        cursor: crosshair !important;
+    }
+    
+    .btn-drawing {
+        background: #4CAF50 !important;
+        animation: pulse 1.5s infinite;
+    }
+    @keyframes pulse {
+        0% { box-shadow: 0 0 0 0 rgba(76, 175, 80, 0.4); }
+        70% { box-shadow: 0 0 0 10px rgba(76, 175, 80, 0); }
+        100% { box-shadow: 0 0 0 0 rgba(76, 175, 80, 0); }
+    }
+    
+    /* Mode Toggle Styles */
+    .mode-toggle-container {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: 0 10px;
+        padding: 4px;
+        background: rgba(255,255,255,0.05);
+        border-radius: 8px;
+    }
+    
+    .mode-toggle-btn {
+        padding: 6px 12px;
+        border: none;
+        background: transparent;
+        color: #bbb;
+        cursor: pointer;
+        border-radius: 6px;
+        font-size: 13px;
+        font-weight: 600;
+        transition: all 0.3s ease;
+    }
+    
+    .mode-toggle-btn.active {
+        background: #4CAF50;
+        color: white;
+        box-shadow: 0 2px 8px rgba(76, 175, 80, 0.3);
+    }
+    
+    .mode-toggle-btn:hover:not(.active) {
+        background: rgba(255,255,255,0.1);
+        color: white;
+    }
+    
+    /* Reading Mode Styles */
+    body.reading-mode .training-only {
+        display: none !important;
+    }
+    
+    body.reading-mode .line-editor textarea {
+        font-size: 15px;
+        line-height: 1.6;
+        background: rgba(255,255,255,0.02);
+        border: 1px solid rgba(255,255,255,0.05);
+        cursor: default;
+    }
+    
+    body.reading-mode .line-editor {
+        padding: 12px;
+        gap: 10px;
+    }
+</style>
+
+<div class="editor-container">
+    <div class="editor-toolbar">
+        <a href="<?= route('module', ['module' => $module, 'action' => 'Admin'] + (!empty($treeName) ? ['tree' => $treeName] : [])) ?>" class="tool-btn" style="text-decoration: none; margin-right: 15px; background: transparent; border: 1px solid #7f8c8d;" title="<?= I18N::translate('Zurück zum Dashboard') ?>">
+            <i class="fas fa-arrow-left"></i>
+        </a>
+        <strong>HTR Editor: <?= e($filename) ?></strong>
+        
+        <div class="mode-toggle-container">
+            <button class="mode-toggle-btn active" id="btn-mode-reading" onclick="switchToReadingMode()" title="<?= I18N::translate('Lese-Modus: Nur Text anzeigen') ?>">
+                <i class="fas fa-book-open"></i> Lesen
+            </button>
+            <button class="mode-toggle-btn" id="btn-mode-training" onclick="switchToTrainingMode()" title="<?= I18N::translate('Training-Modus: Text bearbeiten und Baselines anpassen') ?>">
+                <i class="fas fa-edit"></i> Training
+            </button>
+        </div>
+        
+        <span style="flex:1"></span>
+        
+        <button class="tool-btn" onclick="zoomOut()"><i class="fas fa-search-minus"></i></button>
+        <span id="zoom-level">100%</span>
+        <button class="tool-btn" onclick="zoomIn()"><i class="fas fa-search-plus"></i></button>
+        <button class="tool-btn" onclick="resetView()">Reset</button>
+        
+        <div style="width: 1px; height: 20px; background: #666; margin: 0 5px;"></div>
+        
+        <button class="tool-btn training-only" id="btn-roi" onclick="toggleRoiMode()" title="<?= I18N::translate('Scan-Bereich festlegen (ROI)') ?>">🎯 Bereich wählen</button>
+        <button class="tool-btn" id="btn-baseline" onclick="toggleBaselineMode()" title="<?= I18N::translate('Baseline-Ansicht umschalten') ?>">📏 Baselines</button>
+        <button class="tool-btn training-only" id="btn-edit" onclick="toggleEditMode()" title="<?= I18N::translate('Baseline-Bearbeitung aktivieren') ?>" style="display: none;">✏️ Bearbeiten</button>
+        <button class="tool-btn training-only" id="btn-draw" onclick="toggleDrawMode()" title="<?= I18N::translate('Neue Baseline zeichnen') ?>" style="display: none;">➕ Zeile zeichnen</button>
+        
+        <div style="width: 1px; height: 20px; background: #666; margin: 0 5px;"></div>
+        
+        <button class="tool-btn" onclick="undo()" title="Rückgängig (Strg+Z)"><i class="fas fa-undo"></i></button>
+        <button class="tool-btn" onclick="redo()" title="Wiederholen (Strg+Y)"><i class="fas fa-redo"></i></button>
+        <button class="tool-btn" id="btn-invert" onclick="toggleInvert()">Invertieren</button>
+    </div>
+
+    <div class="editor-workspace">
+        <!-- Image Viewer (Left) -->
+        <div class="image-pane" id="image-pane">
+            <div class="pan-layer" id="pan-layer">
+                <img src="<?= route('module', ['module' => $module, 'action' => 'Image', 'filename' => $filename]) ?>" class="source-image" id="source-image">
+                <svg class="overlay-svg" id="overlay-svg"></svg>
+            </div>
+        </div>
+
+        <!-- Text Editor (Right) -->
+        <div class="text-pane">
+            <div class="text-pane-header">
+                <strong><i class="fas fa-list"></i> <?= I18N::translate('Erkannter Text') ?></strong>
+                <div style="display: flex; gap: 8px; align-items: center;">
+                    <button class="btn btn-outline-secondary btn-sm" onclick="toggleFilters()" title="Filter ein/ausblenden">
+                        <i class="fas fa-filter"></i>
+                    </button>
+                    <button onclick="saveCorrections()" class="btn btn-primary btn-sm">💾 <?= I18N::translate('Speichern') ?></button>
+                    <button onclick="startDirectImport()" class="btn btn-success btn-sm"><i class="fas fa-download"></i> In Stammbaum übernehmen</button>
+                </div>
+            </div>
+            
+            <!-- Filter Controls -->
+            <div id="filter-controls" style="padding: 10px; background: #f8f9fa; border-bottom: 1px solid #ddd; display: none; gap: 15px; align-items: center; flex-wrap: wrap;">
+                <div style="display: flex; align-items: center; gap: 5px;">
+                    <i class="fas fa-filter"></i>
+                    <strong>Filter:</strong>
+                    <select id="confidence-filter" onchange="filterByConfidence(this.value)" style="padding: 5px; border: 1px solid #ddd; border-radius: 4px;">
+                        <option value="all">Alle Einträge</option>
+                        <option value="low">Nur niedrige (<60%)</option>
+                        <option value="medium">Nur mittlere (60-80%)</option>
+                        <option value="high">Nur hohe (>80%)</option>
+                    </select>
+                </div>
+                
+                <div style="display: flex; align-items: center; gap: 5px;">
+                    <i class="fas fa-sort"></i>
+                    <strong>Sortieren:</strong>
+                    <select id="sort-order" onchange="sortLines(this.value)" style="padding: 5px; border: 1px solid #ddd; border-radius: 4px;">
+                        <option value="position">Nach Position</option>
+                        <option value="confidence-asc">Confidence aufsteigend</option>
+                        <option value="confidence-desc">Confidence absteigend</option>
+                    </select>
+                </div>
+                
+                <div style="flex: 1;"></div>
+                
+                <div id="filter-stats" style="color: #666; font-size: 0.9em;">
+                    <span id="visible-count">0</span> / <span id="total-count">0</span> Zeilen
+                </div>
+            </div>
+            
+            <div class="text-scroll" id="text-lines">
+                <!-- Lines handled by JS -->
+                <div style="text-align: center; color: #999; margin-top: 50px;">
+                    <i class="fas fa-spinner fa-spin"></i> <?= I18N::translate('Lade Daten...') ?>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // Configuration
+    const API_URLS = {
+        json: '<?= route('module', ['module' => $module, 'action' => 'Json', 'filename' => $filename]) ?>',
+        save: '<?= route('module', ['module' => $module, 'action' => 'SaveJson', 'filename' => $filename]) ?>'
+    };
+    
+    // State
+    let state = {
+        zoom: 1,
+        panX: 0,
+        panY: 0,
+        isDragging: false,
+        lastX: 0,
+        lastY: 0,
+        inverted: false,
+        lines: [], // Stores the JSON data
+        baselineMode: false, // NEW: Toggle between bbox and baseline view
+        editMode: false, // NEW: Enable/disable baseline editing
+        showPolygons: true, // NEW: Show/hide text region polygons
+        draggedPoint: null, // NEW: Currently dragged point {lineIndex, pointIndex}
+        draggedLineIndex: null, // NEW: Line being edited
+        mouseStartPos: null, // NEW: For calculating drag delta
+        undoStack: [], // NEW: History for undo
+        isUndoRedo: false, // NEW: Flag to prevent pushing during undo/redo
+        drawMode: false, // NEW: Active when user is drawing a new baseline
+        currentDrawPoints: [], // NEW: Temporary storage for points of the line being drawn
+        roiMode: false, // NEW: Active when user is selecting ROI
+        roi: null // NEW: Region of Interest coordinates {x, y, w, h}
+    };
+
+    // Elements
+    const panLayer = document.getElementById('pan-layer');
+    const imagePane = document.getElementById('image-pane');
+    const sourceImage = document.getElementById('source-image');
+    const overlaySvg = document.getElementById('overlay-svg');
+    const textLines = document.getElementById('text-lines');
+    const zoomLevelDisplay = document.getElementById('zoom-level');
+    const btnInvert = document.getElementById('btn-invert');
+
+    // --- Image Controls ---
+
+    function updateTransform() {
+        panLayer.style.transform = `translate(${state.panX}px, ${state.panY}px) scale(${state.zoom})`;
+        zoomLevelDisplay.innerText = Math.round(state.zoom * 100) + '%';
+    }
+
+    function zoomIn() {
+        state.zoom *= 1.2;
+        updateTransform();
+    }
+
+    function zoomOut() {
+        state.zoom /= 1.2;
+        if (state.zoom < 0.1) state.zoom = 0.1;
+        updateTransform();
+    }
+
+    function resetView() {
+        fitToScreen();
+        state.panX = 0;
+        state.panY = 0;
+        updateTransform();
+    }
+    
+    function fitToScreen() {
+        const paneWidth = imagePane.clientWidth;
+        const imgW = sourceImage.naturalWidth;
+        
+        if (imgW > 0 && paneWidth > 0) {
+            // Fit Width logic with tiny padding
+            const newZoom = (paneWidth - 40) / imgW;
+            state.zoom = Math.min(1.0, Math.max(0.1, newZoom));
+            updateTransform();
+        }
+    }
+
+    function toggleInvert() {
+        state.inverted = !state.inverted;
+        if (state.inverted) {
+            sourceImage.classList.add('filter-inverted');
+            btnInvert.classList.add('active');
+        } else {
+            sourceImage.classList.remove('filter-inverted');
+            btnInvert.classList.remove('active');
+        }
+    }
+
+    // Pan Logic
+    imagePane.addEventListener('mousedown', e => {
+        if (state.roiMode) {
+            state.isDrawingRoi = true;
+            const rect = sourceImage.getBoundingClientRect();
+            state.roiStart = {
+                x: (e.clientX - rect.left) / state.zoom,
+                y: (e.clientY - rect.top) / state.zoom
+            };
+            e.preventDefault();
+            return;
+        }
+
+        if (e.target.tagName !== 'INPUT' && e.target.tagName !== 'TEXTAREA') {
+            state.isDragging = true;
+            state.lastX = e.clientX;
+            state.lastY = e.clientY;
+            e.preventDefault();
+        }
+    });
+
+    window.addEventListener('mousemove', e => {
+        if (state.isDrawingRoi) {
+            const rect = sourceImage.getBoundingClientRect();
+            const currentX = (e.clientX - rect.left) / state.zoom;
+            const currentY = (e.clientY - rect.top) / state.zoom;
+            
+            state.roi = {
+                x: Math.min(state.roiStart.x, currentX),
+                y: Math.min(state.roiStart.y, currentY),
+                w: Math.abs(currentX - state.roiStart.x),
+                h: Math.abs(currentY - state.roiStart.y)
+            };
+            renderBaselines();
+            return;
+        }
+
+        if (state.isDragging) {
+            const dx = e.clientX - state.lastX;
+            const dy = e.clientY - state.lastY;
+            state.panX += dx;
+            state.panY += dy;
+            state.lastX = e.clientX;
+            state.lastY = e.clientY;
+            updateTransform();
+        }
+    });
+
+    window.addEventListener('mouseup', () => {
+        state.isDragging = false;
+        state.isDrawingRoi = false;
+    });
+    
+    // Wheel Zoom
+    imagePane.addEventListener('wheel', e => {
+        e.preventDefault();
+        if (e.deltaY < 0) zoomIn(); else zoomOut();
+    }, { passive: false });
+
+    // NEW: SVG Click Handler for Drawing Mode
+    overlaySvg.addEventListener('click', e => {
+        if (!state.drawMode) return;
+        
+        const imageRect = sourceImage.getBoundingClientRect();
+        const x = (e.clientX - imageRect.left) / state.zoom;
+        const y = (e.clientY - imageRect.top) / state.zoom;
+        
+        handleAddLinePoint(x, y);
+        e.stopPropagation();
+    });
+
+    function handleAddLinePoint(x, y) {
+        state.currentDrawPoints.push([x, y]);
+        
+        // Render temporary drawing state
+        renderBaselines();
+        
+        if (state.currentDrawPoints.length >= 2) {
+            // Logic to finish drawing (simple 2-point line for now)
+            createNewBaseline(state.currentDrawPoints);
+            state.currentDrawPoints = [];
+            
+            // Should we stay in draw mode? User request implies drawing multiple lines
+            renderBaselines();
+        }
+    }
+
+    function createNewBaseline(points) {
+        pushUndoState();
+        
+        // Calculate a bounding box from the points
+        const minX = Math.min(...points.map(p => p[0]));
+        const maxX = Math.max(...points.map(p => p[0]));
+        const minY = Math.min(...points.map(p => p[1]));
+        const maxY = Math.max(...points.map(p => p[1]));
+        
+        const newLine = {
+            id: 'manual_' + Date.now(),
+            text: '',
+            confidence: 1.0,
+            baseline: JSON.parse(JSON.stringify(points)),
+            bbox: [minX, minY, maxX - minX, maxY - minY],
+            polygon: generatePolygonFromBbox([minX, minY - 20, maxX - minX, 40]) // Dummy polygon
+        };
+        
+        state.lines.push(newLine);
+        
+        // Resort lines by position to keep "z1, z2" logical
+        state.lines.sort((a, b) => (a.bbox[1] - b.bbox[1]));
+        
+        renderData();
+    }
+
+
+    // --- Only load data after image size is known ---
+    function initOverlay() {
+        // Match SVG size to Image size
+        overlaySvg.setAttribute('width', sourceImage.naturalWidth);
+        overlaySvg.setAttribute('height', sourceImage.naturalHeight);
+        overlaySvg.style.width = sourceImage.naturalWidth + 'px';
+        overlaySvg.style.height = sourceImage.naturalHeight + 'px';
+        
+        fitToScreen();
+    }
+    
+    // Resize handling
+    window.addEventListener('resize', fitToScreen);
+    // Force fit after layout settles
+    setTimeout(fitToScreen, 100);
+    setTimeout(fitToScreen, 500);
+
+    // --- Data Loading & Rendering ---
+
+    function loadData() {
+        fetch(API_URLS.json)
+            .then(res => res.json())
+            .then(data => {
+                state.lines = []; // Flatten logic might be needed depending on JSON
+                renderData(data);
+            })
+            .catch(err => {
+                console.error(err);
+                textLines.innerHTML = '<div class="alert alert-danger">Fehler beim Laden der HTR Daten.</div>';
+            });
+    }
+
+    /* 
+       Expected JSON Structure from Rust engine (NEW FORMAT):
+       {
+         "entries": [
+           {
+             "entry_id": 3,
+             "lines": [
+               { "line_number": "z1", "text": "...", "bbox": [...], "baseline": [...], "polygon": [...], "confidence": 0.9 }
+             ]
+           }
+         ],
+         "total_entries": 5,
+         "total_lines": 16
+       }
+       
+       BACKWARD COMPATIBILITY: Also handles old format with flat "lines" array
+    */
+    function renderData(data) {
+        // If data is provided, update state.lines
+        if (data) {
+            if (data.entries && Array.isArray(data.entries)) {
+                // Flatten new entry format into flat lines for Transkribus style
+                state.lines = [];
+                data.entries.forEach(entry => {
+                    if (entry.lines) state.lines = state.lines.concat(entry.lines);
+                });
+            } else if (data.pages && Array.isArray(data.pages)) {
+                let lines = [];
+                data.pages.forEach(p => { if(p.lines) lines = lines.concat(p.lines); });
+                state.lines = lines;
+            } else if (data.lines && Array.isArray(data.lines)) {
+                state.lines = data.lines;
+            } else if (Array.isArray(data)) {
+                state.lines = data;
+            }
+        }
+
+        const textScroll = document.getElementById('text-lines');
+        if (!textScroll) return;
+        
+        textScroll.innerHTML = '';
+        overlaySvg.querySelectorAll('.bbox').forEach(el => el.remove());
+
+        if (!state.lines || state.lines.length === 0) {
+            textScroll.innerHTML = '<div style="padding:20px;">Keine Zeilen vorhanden.</div>';
+            return;
+        }
+
+        state.lines.forEach((line, index) => {
+            // 1. Draw SVG Hit Area (optional for BBox)
+            if (line.bbox && line.bbox.length === 4) {
+                const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+                rect.setAttribute('x', line.bbox[0]);
+                rect.setAttribute('y', line.bbox[1]);
+                rect.setAttribute('width', line.bbox[2]);
+                rect.setAttribute('height', line.bbox[3]);
+                rect.classList.add('bbox');
+                rect.dataset.index = index;
+                rect.onclick = (e) => {
+                     e.stopPropagation();
+                     activateLine(index);
+                };
+                overlaySvg.appendChild(rect);
+            }
+
+            // 2. Create Editor Input (Transkribus Style)
+            const lineDiv = document.createElement('div');
+            lineDiv.className = 'line-editor';
+            lineDiv.id = 'line-editor-' + index;
+            
+            // Label (z1, z2...)
+            const label = document.createElement('div');
+            label.className = 'line-label';
+            label.textContent = 'z' + (index + 1);
+            lineDiv.appendChild(label);
+            
+            const contentDiv = document.createElement('div');
+            contentDiv.style.flex = '1';
+            
+            const textarea = document.createElement('textarea');
+            textarea.className = 'form-control form-control-sm';
+            textarea.rows = 1;
+            textarea.value = line.text || '';
+            textarea.style.width = '100%';
+            textarea.style.fontFamily = 'monospace';
+            textarea.style.resize = 'none';
+            textarea.style.overflow = 'hidden';
+            
+            
+            textarea.onfocus = () => highlightBox(index);
+            textarea.oninput = function() {
+                this.style.height = 'auto';
+                this.style.height = (this.scrollHeight) + 'px';
+                updateLineText(index, this.value);
+            };
+            
+            // In reading mode, make textarea readonly
+            if (document.body.classList.contains('reading-mode')) {
+                textarea.readOnly = true;
+                textarea.style.cursor = 'default';
+            }
+            
+            contentDiv.appendChild(textarea);
+            lineDiv.appendChild(contentDiv);
+            
+            // Confidence Badge
+            const conf = Math.round((line.confidence || 0) * 100);
+            const badge = document.createElement('span');
+            badge.className = 'badge ' + (conf >= 80 ? 'bg-success' : (conf >= 60 ? 'bg-warning' : 'bg-danger'));
+            badge.style.fontSize = '0.7em';
+            badge.textContent = conf + '%';
+            lineDiv.appendChild(badge);
+            
+            // Delete Button (only visible in training mode)
+            const deleteBtn = document.createElement('div');
+            deleteBtn.className = 'line-delete-btn training-only';
+            deleteBtn.innerHTML = '<i class="fas fa-trash"></i>';
+            deleteBtn.title = 'Zeile löschen';
+            deleteBtn.onclick = (e) => {
+                e.stopPropagation();
+                deleteEntireLine(index);
+            };
+            lineDiv.appendChild(deleteBtn);
+            
+            textScroll.appendChild(lineDiv);
+            
+            // Initial height adjustment
+            setTimeout(() => {
+                textarea.style.height = 'auto';
+                textarea.style.height = (textarea.scrollHeight) + 'px';
+            }, 0);
+        });
+        
+        // Update stats
+        updateFilterStats(state.lines.length, state.lines.length);
+        
+        // Ensure baselines are rendered
+        if (state.baselineMode) {
+            renderBaselines();
+        }
+    }
+    
+    // NEW: Render entries with grouped lines (z1, z2, z3)
+    function renderEntries(entries) {
+        let globalLineIndex = 0;
+        state.lines = []; // Flatten for compatibility
+        
+        entries.forEach((entry, entryIndex) => {
+            // Create entry group container
+            const entryGroup = document.createElement('div');
+            entryGroup.className = 'entry-group';
+            entryGroup.id = 'entry-group-' + entryIndex;
+            
+            // Entry header
+            const entryHeader = document.createElement('div');
+            entryHeader.className = 'entry-header';
+            entryHeader.innerHTML = entry.entry_id !== null && entry.entry_id !== undefined
+                ? `📝 Eintrag ${entry.entry_id} <span style="color: #999; font-size: 0.85em;">(${entry.lines.length} Zeilen)</span>`
+                : `📋 Unnummerierter Eintrag <span style="color: #999; font-size: 0.85em;">(${entry.lines.length} Zeilen)</span>`;
+            
+            entryGroup.appendChild(entryHeader);
+            
+            // Render each line in the entry
+            entry.lines.forEach((line, lineIndexInEntry) => {
+                const currentGlobalIndex = globalLineIndex++;
+                
+                // Add to flattened state for compatibility
+                state.lines.push(line);
+                
+                // Draw SVG elements (bbox, baseline, polygon)
+                if (line.bbox && line.bbox.length === 4) {
+                    const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+                    rect.setAttribute('x', line.bbox[0]);
+                    rect.setAttribute('y', line.bbox[1]);
+                    rect.setAttribute('width', line.bbox[2]);
+                    rect.setAttribute('height', line.bbox[3]);
+                    rect.classList.add('bbox');
+                    rect.dataset.index = currentGlobalIndex;
+                    rect.dataset.entryIndex = entryIndex;
+                    rect.onclick = (e) => {
+                        e.stopPropagation();
+                        activateLine(currentGlobalIndex);
+                    };
+                    overlaySvg.appendChild(rect);
+                }
+                
+                // Create line editor
+                const lineDiv = document.createElement('div');
+                lineDiv.className = 'entry-line';
+                lineDiv.id = 'line-editor-' + currentGlobalIndex;
+                
+                // Confidence-based styling
+                const confClass = line.confidence > 0.8 ? 'conf-high' : (line.confidence > 0.6 ? 'conf-medium' : 'conf-low');
+                const confBgClass = line.confidence > 0.8 ? 'conf-high-bg' : (line.confidence > 0.6 ? 'conf-medium-bg' : 'conf-low-bg');
+                lineDiv.classList.add(confBgClass);
+                
+                lineDiv.innerHTML = `
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 5px;">
+                        <span style="font-weight: 600; color: #2196F3; font-size: 0.9em;">${line.line_number || 'z' + (lineIndexInEntry + 1)}</span>
+                        <span class="${confClass}" style="font-size: 0.85em;">
+                            ${Math.round(line.confidence * 100)}%
+                        </span>
+                    </div>
+                    <textarea 
+                        style="width:100%; border: 1px solid #ddd; border-radius: 3px; padding: 6px; font-family: monospace; font-size: 0.95em;" 
+                        rows="2"
+                        onfocus="highlightBox(${currentGlobalIndex})"
+                        oninput="updateLineText(${currentGlobalIndex}, this.value)"
+                    >${line.text || ''}</textarea>
+                `;
+                
+                entryGroup.appendChild(lineDiv);
+            });
+            
+            textLines.appendChild(entryGroup);
+        });
+        
+        if (entries.length === 0) {
+            textLines.innerHTML = '<div style="padding:20px;">Keine Einträge erkannt.</div>';
+        }
+        
+        // Update stats with initial values
+        updateFilterStats(state.lines.length, state.lines.length);
+        
+        // ALWAYS render baselines for entries (they have baseline data!)
+        renderBaselines();
+    }
+
+    // --- Baseline Functions ---
+    
+    function clearBaselines() {
+        // Remove all baseline elements from SVG
+        overlaySvg.querySelectorAll('.baseline-line, .topline, .text-polygon, .baseline-point').forEach(el => el.remove());
+    }
+    
+    function generateBaselineFromBbox(bbox) {
+        // bbox = [x, y, width, height]
+        // Generate simple 2-point baseline at bottom of bbox
+        const x = bbox[0];
+        const y = bbox[1];
+        const w = bbox[2];
+        const h = bbox[3];
+        
+        return [
+            [x, y + h],           // bottom-left
+            [x + w, y + h]        // bottom-right
+        ];
+    }
+    
+    function generatePolygonFromBbox(bbox) {
+        // Generate 4-point polygon from bbox
+        const x = bbox[0];
+        const y = bbox[1];
+        const w = bbox[2];
+        const h = bbox[3];
+        
+        return [
+            [x, y],              // top-left
+            [x + w, y],          // top-right
+            [x + w, y + h],      // bottom-right
+            [x, y + h]           // bottom-left
+        ];
+    }
+    
+    function drawBaseline(points, lineIndex, isTopline = false) {
+        if (!points || points.length < 2) return;
+        
+        const pathData = points.map((pt, i) => {
+            return (i === 0 ? 'M' : 'L') + ' ' + pt[0] + ',' + pt[1];
+        }).join(' ');
+        
+        // 1. Invisible HIT path (thick, transparent) for easier clicking
+        if (!isTopline) {
+            const hitPath = document.createElementNS("http://www.w3.org/2000/svg", "path");
+            hitPath.setAttribute('d', pathData);
+            hitPath.setAttribute('stroke', 'transparent'); // Invisible
+            hitPath.setAttribute('fill', 'none');
+            hitPath.setAttribute('stroke-width', '20'); // 20px hit area!
+            hitPath.style.pointerEvents = 'stroke'; // Capture clicks on stroke
+            hitPath.style.cursor = state.editMode ? 'cell' : 'pointer'; // Show + cursor in edit mode
+            
+            hitPath.onclick = (e) => {
+                e.stopPropagation();
+                handleBaselineClick(e, lineIndex, isTopline);
+            };
+            
+            overlaySvg.appendChild(hitPath);
+        }
+        
+        // 2. Visible path
+        const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        path.setAttribute('d', pathData);
+        path.classList.add(isTopline ? 'topline' : 'baseline-line');
+        path.dataset.index = lineIndex;
+        // Entry-specific coloring
+        if (!isTopline) {
+            // Find which entry this line belongs to
+            const entryIndex = state.lines[lineIndex]?.entry_id ?? 'default';
+            // Wait, we need the entry index relative to the groups
+            // Let's use modulus for demo or try to find entry id
+            // Actually CSS classes are .baseline-entry-0 etc.
+            // Let's just rely on default blue for now, or add class if we had entry ID easily available here
+        }
+        
+        path.onclick = (e) => {
+            e.stopPropagation();
+            handleBaselineClick(e, lineIndex, isTopline);
+        };
+        
+        overlaySvg.appendChild(path);
+    }
+
+    function handleBaselineClick(e, lineIndex, isTopline) {
+        // If in edit mode, add a new point at click location
+        if (state.editMode && !isTopline) {
+            const imageRect = sourceImage.getBoundingClientRect();
+            
+            // Calculate precise click position relative to image
+            const mouseX = (e.clientX - imageRect.left) / state.zoom;
+            const mouseY = (e.clientY - imageRect.top) / state.zoom;
+            
+            addBaselinePoint(lineIndex, mouseX, mouseY);
+        } else {
+            activateLine(lineIndex);
+        }
+    }
+    
+    function drawPolygon(points, lineIndex) {
+        if (!points || points.length < 3) return;
+        
+        const pointsStr = points.map(pt => pt[0] + ',' + pt[1]).join(' ');
+        
+        const polygon = document.createElementNS("http://www.w3.org/2000/svg", "polygon");
+        polygon.setAttribute('points', pointsStr);
+        polygon.classList.add('text-polygon');
+        polygon.dataset.index = lineIndex;
+        
+        polygon.onclick = (e) => {
+            e.stopPropagation();
+            activateLine(lineIndex);
+        };
+        
+        overlaySvg.appendChild(polygon);
+    }
+    
+    function autoDetectBaselines() {
+        // This would call backend to re-detect baselines
+        // For now, regenerate from bbox
+        state.lines.forEach((line, index) => {
+            line.baseline = generateBaselineFromBbox(line.bbox);
+            line.polygon = generatePolygonFromBbox(line.bbox);
+        });
+        
+        if (state.baselineMode) {
+            renderBaselines();
+        }
+        
+        alert('Baselines automatisch generiert!');
+    }
+    
+    // --- Edit Mode Functions ---
+    
+    function toggleBaselineMode() {
+        state.baselineMode = !state.baselineMode;
+        const btnBaseline = document.getElementById('btn-baseline');
+        const btnEdit = document.getElementById('btn-edit');
+        const btnDraw = document.getElementById('btn-draw');
+        
+        if (state.baselineMode) {
+            btnBaseline.classList.add('active');
+            btnEdit.style.display = 'inline-block';
+            btnDraw.style.display = 'inline-block';
+            renderBaselines();
+        } else {
+            btnBaseline.classList.remove('active');
+            btnEdit.style.display = 'none';
+            btnDraw.style.display = 'none';
+            state.editMode = false;
+            state.drawMode = false;
+            btnEdit.classList.remove('active');
+            btnDraw.classList.remove('active');
+            document.body.classList.remove('draw-mode');
+            clearBaselines();
+        }
+    }
+    
+    function toggleEditMode() {
+        state.editMode = !state.editMode;
+        const btnEdit = document.getElementById('btn-edit');
+        const btnDraw = document.getElementById('btn-draw');
+        
+        if (state.editMode) {
+            btnEdit.classList.add('active');
+            btnEdit.innerText = '✏️ Fertig';
+            
+            // Disable draw mode if active
+            state.drawMode = false;
+            btnDraw.classList.remove('active', 'btn-drawing');
+            document.body.classList.remove('draw-mode');
+            
+            renderBaselines();
+        } else {
+            btnEdit.classList.remove('active');
+            btnEdit.innerText = '✏️ Bearbeiten';
+            state.draggedPoint = null;
+            renderBaselines();
+        }
+    }
+    
+    function toggleDrawMode() {
+        state.drawMode = !state.drawMode;
+        const btnDraw = document.getElementById('btn-draw');
+        const btnEdit = document.getElementById('btn-edit');
+        
+        if (state.drawMode) {
+            btnDraw.classList.add('active', 'btn-drawing');
+            document.body.classList.add('draw-mode');
+            
+            // Disable edit mode if active
+            state.editMode = false;
+            btnEdit.classList.remove('active');
+            btnEdit.innerText = '✏️ Bearbeiten';
+            
+            state.currentDrawPoints = [];
+            renderBaselines(); // Show current draw points if any
+        } else {
+            btnDraw.classList.remove('active', 'btn-drawing');
+            document.body.classList.remove('draw-mode');
+            state.currentDrawPoints = [];
+            renderBaselines();
+        }
+    }
+
+    function deleteEntireLine(index) {
+        if (!confirm('Diese Zeile (z' + (index + 1) + ') wirklich löschen?')) return;
+        
+        pushUndoState();
+        state.lines.splice(index, 1);
+        
+        renderData();
+        renderBaselines();
+    }
+    
+    function toggleRoiMode() {
+        state.roiMode = !state.roiMode;
+        document.getElementById('btn-roi').classList.toggle('active', state.roiMode);
+        document.body.classList.toggle('draw-mode', state.roiMode);
+        
+        if (state.roiMode) {
+            state.drawMode = false;
+            state.editMode = false;
+            document.getElementById('btn-draw').classList.remove('active');
+            document.getElementById('btn-edit').classList.remove('active');
+        }
+    }
+
+    function renderBaselines() {
+        clearBaselines();
+        
+        // Render ROI if exists
+        if (state.roi) {
+            const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+            rect.setAttribute('x', state.roi.x);
+            rect.setAttribute('y', state.roi.y);
+            rect.setAttribute('width', state.roi.w);
+            rect.setAttribute('height', state.roi.h);
+            rect.setAttribute('fill', 'rgba(33, 150, 243, 0.1)');
+            rect.setAttribute('stroke', '#2196F3');
+            rect.setAttribute('stroke-width', '2');
+            rect.setAttribute('stroke-dasharray', '5,5');
+            overlaySvg.appendChild(rect);
+        }
+        
+        // Render temporary drawing points
+        if (state.drawMode && state.currentDrawPoints.length > 0) {
+            state.currentDrawPoints.forEach(pt => {
+                const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+                circle.setAttribute('cx', pt[0]);
+                circle.setAttribute('cy', pt[1]);
+                circle.setAttribute('r', 10);
+                circle.setAttribute('fill', '#4CAF50');
+                overlaySvg.appendChild(circle);
+            });
+        }
+
+        state.lines.forEach((line, index) => {
+            // Ensure baseline data exists
+            if (!line.baseline) {
+                line.baseline = generateBaselineFromBbox(line.bbox);
+            }
+            
+            // Render polygon if available
+            if (state.showPolygons && line.polygon) {
+                drawPolygon(line.polygon, index);
+            }
+            
+            // Render baseline
+            drawBaseline(line.baseline, index, false);
+            
+            // Render topline if available
+            if (line.topline) {
+                drawBaseline(line.topline, index, true);
+            }
+            
+            // Render edit points if in edit mode
+            if (state.editMode) {
+                drawBaselinePoints(line.baseline, index);
+            }
+        });
+    }
+    
+    function drawBaselinePoints(points, lineIndex) {
+        if (!points || points.length < 2) return;
+        
+        points.forEach((pt, pointIndex) => {
+            const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+            circle.setAttribute('cx', pt[0]);
+            circle.setAttribute('cy', pt[1]);
+            circle.setAttribute('r', 20); // Larger radius for better visibility at low zoom
+            circle.classList.add('baseline-point');
+            circle.dataset.lineIndex = lineIndex;
+            circle.dataset.pointIndex = pointIndex;
+            
+            // Mouse events for dragging
+            circle.onmousedown = (e) => {
+                e.stopPropagation();
+                startDragPoint(lineIndex, pointIndex, e);
+            };
+            
+            // Right-click to delete point
+            circle.oncontextmenu = (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                deleteBaselinePoint(lineIndex, pointIndex);
+            };
+            
+            overlaySvg.appendChild(circle);
+        });
+    }
+    
+    function startDragPoint(lineIndex, pointIndex, event) {
+        // Push undo state before starting drag
+        pushUndoState();
+        
+        state.draggedPoint = { lineIndex, pointIndex };
+        state.isDragging = false; // Disable pan while dragging point
+        
+        // Add global mouse move/up listeners
+        document.addEventListener('mousemove', dragPoint);
+        document.addEventListener('mouseup', endDragPoint);
+        
+        event.preventDefault();
+    }
+    
+    function dragPoint(event) {
+        if (!state.draggedPoint) return;
+        
+        const { lineIndex, pointIndex } = state.draggedPoint;
+        const line = state.lines[lineIndex];
+        
+        if (!line || !line.baseline) return;
+        
+        // Convert mouse position to image coordinates (accounting for zoom/pan)
+        const svgRect = overlaySvg.getBoundingClientRect();
+        const imageRect = sourceImage.getBoundingClientRect();
+        
+        // Calculate mouse position relative to the image
+        const mouseX = (event.clientX - imageRect.left) / state.zoom;
+        const mouseY = (event.clientY - imageRect.top) / state.zoom;
+        
+        // Update baseline point
+        line.baseline[pointIndex] = [mouseX, mouseY];
+        
+        // Re-render baselines
+        renderBaselines();
+    }
+    
+    function endDragPoint() {
+        state.draggedPoint = null;
+        document.removeEventListener('mousemove', dragPoint);
+        document.removeEventListener('mouseup', endDragPoint);
+    }
+    
+    function deleteBaselinePoint(lineIndex, pointIndex) {
+        const line = state.lines[lineIndex];
+        if (!line || !line.baseline) return;
+        
+        // Need at least 2 points for a baseline
+        if (line.baseline.length <= 2) {
+            alert('Baseline muss mindestens 2 Punkte haben!');
+            return;
+        }
+        
+        // Push undo state before deletion
+        pushUndoState();
+        
+        // Remove point
+        line.baseline.splice(pointIndex, 1);
+        
+        // Re-render
+        renderBaselines();
+    }
+    
+    function addBaselinePoint(lineIndex, x, y) {
+        const line = state.lines[lineIndex];
+        if (!line || !line.baseline) return;
+        
+        // Push undo state before adding point
+        pushUndoState();
+        
+        // Find insertion position (between closest two points)
+        let insertIndex = line.baseline.length;
+        let minDist = Infinity;
+        
+        for (let i = 0; i < line.baseline.length - 1; i++) {
+            const p1 = line.baseline[i];
+            const p2 = line.baseline[i + 1];
+            
+            // Distance from point to line segment
+            const dist = pointToLineDistance(x, y, p1[0], p1[1], p2[0], p2[1]);
+            
+            if (dist < minDist) {
+                minDist = dist;
+                insertIndex = i + 1;
+            }
+        }
+        
+        // Insert new point
+        line.baseline.splice(insertIndex, 0, [x, y]);
+        
+        // Re-render
+        renderBaselines();
+    }
+    
+    function pointToLineDistance(px, py, x1, y1, x2, y2) {
+        const A = px - x1;
+        const B = py - y1;
+        const C = x2 - x1;
+        const D = y2 - y1;
+        
+        const dot = A * C + B * D;
+        const lenSq = C * C + D * D;
+        let param = -1;
+        
+        if (lenSq !== 0) param = dot / lenSq;
+        
+        let xx, yy;
+        
+        if (param < 0) {
+            xx = x1;
+            yy = y1;
+        } else if (param > 1) {
+            xx = x2;
+            yy = y2;
+        } else {
+            xx = x1 + param * C;
+            yy = y1 + param * D;
+        }
+        
+        const dx = px - xx;
+        const dy = py - yy;
+        return Math.sqrt(dx * dx + dy * dy);
+    }
+
+    function activateLine(index) {
+        // Scroll text into view
+        const editor = document.getElementById('line-editor-' + index);
+        if (editor) {
+            editor.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            editor.querySelector('textarea').focus();
+        }
+        highlightBox(index);
+    }
+
+    function highlightBox(index) {
+        // Remove active class from all
+        document.querySelectorAll('rect.bbox').forEach(r => r.classList.remove('active'));
+        document.querySelectorAll('.baseline-line').forEach(l => l.classList.remove('active'));
+        document.querySelectorAll('.text-polygon').forEach(p => p.classList.remove('active'));
+        document.querySelectorAll('.line-editor').forEach(d => d.classList.remove('active'));
+
+        // Add to current bbox
+        const rect = overlaySvg.querySelector(`rect[data-index="${index}"]`);
+        if (rect) rect.classList.add('active');
+        
+        // Add to current baseline elements
+        const baseline = overlaySvg.querySelector(`.baseline-line[data-index="${index}"]`);
+        if (baseline) baseline.classList.add('active');
+        
+        const polygon = overlaySvg.querySelector(`.text-polygon[data-index="${index}"]`);
+        if (polygon) polygon.classList.add('active');
+        
+        const editor = document.getElementById('line-editor-' + index);
+        if (editor) editor.classList.add('active');
+    }
+
+    function updateLineText(index, newText) {
+        if (state.lines[index]) {
+            state.lines[index].text = newText;
+        }
+    }
+    
+    // --- PHASE 4: Filter and Sort Functions ---
+    
+    function filterByConfidence(filterValue) {
+        const entryGroups = document.querySelectorAll('.entry-group');
+        const lineEditors = document.querySelectorAll('.line-editor');
+        let visibleCount = 0;
+        let totalCount = state.lines.length;
+        
+        // Entry-based mode (grouped)
+        if (entryGroups.length > 0) {
+            entryGroups.forEach((entryGroup) => {
+                const entryLines = entryGroup.querySelectorAll('.entry-line');
+                let hasVisibleLines = false;
+                
+                entryLines.forEach((lineDiv) => {
+                    const lineIndex = parseInt(lineDiv.id.replace('line-editor-', ''));
+                    const line = state.lines[lineIndex];
+                    
+                    if (!line) return;
+                    
+                    let shouldShow = false;
+                    
+                    switch (filterValue) {
+                        case 'all':
+                            shouldShow = true;
+                            break;
+                        case 'low':
+                            shouldShow = line.confidence < 0.6;
+                            break;
+                        case 'medium':
+                            shouldShow = line.confidence >= 0.6 && line.confidence < 0.8;
+                            break;
+                        case 'high':
+                            shouldShow = line.confidence >= 0.8;
+                            break;
+                    }
+                    
+                    if (shouldShow) {
+                        lineDiv.classList.remove('hidden');
+                        hasVisibleLines = true;
+                        visibleCount++;
+                    } else {
+                        lineDiv.classList.add('hidden');
+                    }
+                });
+                
+                // Hide entire entry if no lines are visible
+                if (hasVisibleLines) {
+                    entryGroup.classList.remove('hidden');
+                } else {
+                    entryGroup.classList.add('hidden');
+                }
+            });
+        }
+        // Line-based mode (Transkribus-style)
+        else if (lineEditors.length > 0) {
+            lineEditors.forEach((lineDiv) => {
+                const lineIndex = parseInt(lineDiv.id.replace('line-editor-', ''));
+                const line = state.lines[lineIndex];
+                
+                if (!line) return;
+                
+                let shouldShow = false;
+                
+                switch (filterValue) {
+                    case 'all':
+                        shouldShow = true;
+                        break;
+                    case 'low':
+                        shouldShow = line.confidence < 0.6;
+                        break;
+                    case 'medium':
+                        shouldShow = line.confidence >= 0.6 && line.confidence < 0.8;
+                        break;
+                    case 'high':
+                        shouldShow = line.confidence >= 0.8;
+                        break;
+                }
+                
+                if (shouldShow) {
+                    lineDiv.classList.remove('hidden');
+                    visibleCount++;
+                } else {
+                    lineDiv.classList.add('hidden');
+                }
+            });
+        }
+        
+        // Update stats
+        updateFilterStats(visibleCount, totalCount);
+    }
+    
+    function sortLines(sortValue) {
+        const textScroll = document.getElementById('text-lines');
+        const entryGroups = Array.from(document.querySelectorAll('.entry-group'));
+        const lineEditors = Array.from(document.querySelectorAll('.line-editor'));
+        
+        // Entry-based mode (grouped)
+        if (entryGroups.length > 0) {
+            // Create sortable array with entry data
+            const entriesWithData = entryGroups.map((entryGroup) => {
+                const entryLines = Array.from(entryGroup.querySelectorAll('.entry-line'));
+                const lineIndices = entryLines.map(lineDiv => 
+                    parseInt(lineDiv.id.replace('line-editor-', ''))
+                );
+                
+                // Calculate metrics for sorting
+                const confidences = lineIndices
+                    .map(idx => state.lines[idx]?.confidence || 0)
+                    .filter(c => c > 0);
+                
+                const avgConfidence = confidences.length > 0
+                    ? confidences.reduce((a, b) => a + b, 0) / confidences.length
+                    : 0;
+                
+                const minY = lineIndices.length > 0
+                    ? Math.min(...lineIndices.map(idx => state.lines[idx]?.bbox?.[1] || 0))
+                    : 0;
+                
+                return {
+                    element: entryGroup,
+                    avgConfidence,
+                    minY,
+                    firstLineIndex: lineIndices[0] || 0
+                };
+            });
+            
+            // Sort based on selected criterion
+            switch (sortValue) {
+                case 'position':
+                    entriesWithData.sort((a, b) => a.minY - b.minY);
+                    break;
+                case 'confidence-asc':
+                    entriesWithData.sort((a, b) => a.avgConfidence - b.avgConfidence);
+                    break;
+                case 'confidence-desc':
+                    entriesWithData.sort((a, b) => b.avgConfidence - a.avgConfidence);
+                    break;
+            }
+            
+            // Re-append in new order
+            entriesWithData.forEach(entry => {
+                textScroll.appendChild(entry.element);
+            });
+        }
+        // Line-based mode (Transkribus-style)
+        else if (lineEditors.length > 0) {
+            const linesWithData = lineEditors.map((lineDiv) => {
+                const lineIndex = parseInt(lineDiv.id.replace('line-editor-', ''));
+                const line = state.lines[lineIndex];
+                
+                const conf = line?.confidence || 0;
+                const yPos = line?.bbox?.[1] || 0;
+                
+                return {
+                    element: lineDiv,
+                    confidence: conf,
+                    yPos: yPos
+                };
+            });
+            
+            // Sort based on selected option
+            switch (sortValue) {
+                case 'position':
+                    linesWithData.sort((a, b) => a.yPos - b.yPos);
+                    break;
+                case 'confidence-asc':
+                    linesWithData.sort((a, b) => a.confidence - b.confidence);
+                    break;
+                case 'confidence-desc':
+                    linesWithData.sort((a, b) => b.confidence - a.confidence);
+                    break;
+            }
+            
+            // Re-append in new order
+            linesWithData.forEach(line => {
+                textScroll.appendChild(line.element);
+            });
+        }
+    }
+    
+    function updateFilterStats(visibleCount, totalCount) {
+        document.getElementById('visible-count').textContent = visibleCount;
+        document.getElementById('total-count').textContent = totalCount;
+        
+        // Calculate average confidence of visible lines
+        let confSum = 0;
+        let confCount = 0;
+        
+        // Support both entry-line (grouped) and line-editor (Transkribus-style)
+        const selector = '.entry-line:not(.hidden), .line-editor:not(.hidden)';
+        document.querySelectorAll(selector).forEach((lineDiv) => {
+            const lineIndex = parseInt(lineDiv.id.replace('line-editor-', ''));
+            const line = state.lines[lineIndex];
+            if (line && line.confidence > 0) {
+                confSum += line.confidence;
+                confCount++;
+            }
+        });
+        
+        const avgConfidence = confCount > 0 ? Math.round((confSum / confCount) * 100) : 0;
+        
+        // Add average to stats display
+        const statsDiv = document.getElementById('filter-stats');
+        const existingAvg = statsDiv.querySelector('.avg-confidence');
+        if (existingAvg) {
+            existingAvg.textContent = `Ø ${avgConfidence}%`;
+            existingAvg.style.color = avgConfidence >= 80 ? '#4CAF50' : (avgConfidence >= 60 ? '#FF9800' : '#f44336');
+        } else {
+            const avgSpan = document.createElement('span');
+            avgSpan.className = 'avg-confidence';
+            avgSpan.style.marginLeft = '10px';
+            avgSpan.style.fontWeight = 'bold';
+            avgSpan.style.color = avgConfidence >= 80 ? '#4CAF50' : (avgConfidence >= 60 ? '#FF9800' : '#f44336');
+            avgSpan.textContent = `Ø ${avgConfidence}%`;
+            statsDiv.appendChild(avgSpan);
+        }
+    }
+    
+    // --- Undo/Redo Functions ---
+    
+    function pushUndoState() {
+        if (state.isUndoRedo) return; // Don't record undo during undo/redo
+        
+        // Deep clone current state
+        const snapshot = JSON.parse(JSON.stringify(state.lines));
+        state.undoStack.push(snapshot);
+        
+        // Clear redo stack when new action is performed
+        state.redoStack = [];
+        
+        // Limit stack size to prevent memory issues
+        if (state.undoStack.length > 50) {
+            state.undoStack.shift(); // Remove oldest
+        }
+        
+        updateUndoRedoButtons();
+    }
+    
+    function undo() {
+        if (state.undoStack.length === 0) {
+            console.log('Nothing to undo');
+            return;
+        }
+        
+        // Save current state to redo stack
+        const currentState = JSON.parse(JSON.stringify(state.lines));
+        state.redoStack.push(currentState);
+        
+        // Restore previous state
+        const previousState = state.undoStack.pop();
+        state.isUndoRedo = true;
+        state.lines = previousState;
+        state.isUndoRedo = false;
+        
+        // Re-render
+        if (state.baselineMode) {
+            renderBaselines();
+        }
+        
+        updateUndoRedoButtons();
+        console.log('Undo performed');
+    }
+    
+    function redo() {
+        if (state.redoStack.length === 0) {
+            console.log('Nothing to redo');
+            return;
+        }
+        
+        // Save current state to undo stack
+        const currentState = JSON.parse(JSON.stringify(state.lines));
+        state.undoStack.push(currentState);
+        
+        // Restore next state
+        const nextState = state.redoStack.pop();
+        state.isUndoRedo = true;
+        state.lines = nextState;
+        state.isUndoRedo = false;
+        
+        // Re-render
+        if (state.baselineMode) {
+            renderBaselines();
+        }
+        
+        updateUndoRedoButtons();
+        console.log('Redo performed');
+    }
+    
+    function updateUndoRedoButtons() {
+        // This could enable/disable undo/redo buttons if we add them to toolbar
+        // For now just log to console
+        console.log(`Undo stack: ${state.undoStack.length}, Redo stack: ${state.redoStack.length}`);
+    }
+    
+    // Keyboard shortcuts for undo/redo
+    document.addEventListener('keydown', function(e) {
+        // Ctrl+Z or Cmd+Z for undo
+        if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !e.shiftKey) {
+            e.preventDefault();
+            undo();
+        }
+        // Ctrl+Y or Ctrl+Shift+Z for redo
+        else if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || (e.key === 'z' && e.shiftKey))) {
+            e.preventDefault();
+            redo();
+        }
+        // ESC to cancel edit mode
+        else if (e.key === 'Escape' && state.editMode) {
+            toggleEditMode();
+        }
+    });
+
+    // --- Saving ---
+
+    function toggleFilters() {
+        const controls = document.getElementById('filter-controls');
+        if (controls.style.display === 'none') {
+            controls.style.display = 'flex';
+        } else {
+            controls.style.display = 'none';
+        }
+    }
+
+    function saveCorrections() {
+        // ... (existing save logic) ...
+        const payload = {
+            pages: [
+                { lines: state.lines }
+            ]
+        };
+
+        const csrfToken = document.querySelector('meta[name="csrf"]')?.content 
+                       || document.querySelector('meta[name="csrf-token"]')?.content;
+
+        fetch(API_URLS.save, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': csrfToken
+            },
+            body: JSON.stringify(payload)
+        })
+        .then(res => {
+            if (res.ok) alert('Gespeichert!');
+            else alert('Fehler beim Speichern');
+        })
+        .catch(err => {
+            console.error(err);
+            alert('Netzwerkfehler');
+        });
+    }
+    
+    // --- SVG Overlay Initialization ---
+    
+    function initOverlay() {
+        // Set SVG dimensions and viewBox to match the image
+        const imgWidth = sourceImage.naturalWidth;
+        const imgHeight = sourceImage.naturalHeight;
+        
+        overlaySvg.setAttribute('width', imgWidth);
+        overlaySvg.setAttribute('height', imgHeight);
+        overlaySvg.setAttribute('viewBox', `0 0 ${imgWidth} ${imgHeight}`);
+        overlaySvg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+        
+        console.log(`SVG initialized: ${imgWidth}x${imgHeight}`);
+        
+        // Load and render data
+        loadData();
+    }
+
+    // --- Direct Import to Webtrees ---
+
+    function startDirectImport() {
+        // Navigate to import review page
+        const reviewUrl = '<?= route('module', ['module' => $module, 'action' => 'ImportReview', 'filename' => $filename, 'tree' => $treeName ?? '']) ?>';
+        window.location.href = reviewUrl;
+    }
+
+    // Initialize logic safely
+    if (sourceImage.complete) {
+        initOverlay();
+    } else {
+        sourceImage.addEventListener('load', initOverlay);
+    }
+    
+    // --- Mode Switching Functions ---
+    
+    function switchToReadingMode() {
+        document.body.classList.add('reading-mode');
+        document.getElementById('btn-mode-reading').classList.add('active');
+        document.getElementById('btn-mode-training').classList.remove('active');
+        
+        // Make all textareas readonly
+        document.querySelectorAll('.line-editor textarea').forEach(ta => {
+            ta.readOnly = true;
+            ta.style.cursor = 'default';
+        });
+        
+        // Disable drawing modes if active
+        if (state.drawMode) toggleDrawMode();
+        if (state.roiMode) toggleRoiMode();
+        if (state.editMode) toggleEditMode();
+    }
+    
+    function switchToTrainingMode() {
+        document.body.classList.remove('reading-mode');
+        document.getElementById('btn-mode-reading').classList.remove('active');
+        document.getElementById('btn-mode-training').classList.add('active');
+        
+        // Make all textareas editable
+        document.querySelectorAll('.line-editor textarea').forEach(ta => {
+            ta.readOnly = false;
+            ta.style.cursor = 'text';
+        });
+    }
+    
+    // Start in reading mode by default
+    switchToReadingMode();
+
+</script>

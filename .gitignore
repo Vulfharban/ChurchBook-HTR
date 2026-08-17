@@ -1,0 +1,22 @@
+# Rust build output
+/rust_engine/target/
+
+# Python Virtual Environment
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# IDE & OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Logs & Temp files
+*.log
+*.tmp
+/tmp/
+
+# HTR training cache / local datasets temporary files
+/training/cache/

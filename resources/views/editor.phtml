@@ -1,0 +1,155 @@
+<?php use Fisharebest\Webtrees\I18N; ?>
+
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HTR Editor: <?= e($filename) ?> – Webtrees</title>
+    
+    <!-- Font Awesome for icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    
+    <!-- Bootstrap for badges and buttons -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    
+    <!-- Editor Styles -->
+    <style><?php echo file_get_contents(__DIR__ . '/editor/styles.css'); ?></style>
+</head>
+<body>
+
+<div class="editor-container">
+    <div class="editor-toolbar">
+        <a href="<?= route('module', ['module' => $module, 'action' => 'Admin'] + (!empty($treeName) ? ['tree' => $treeName] : [])) ?>" class="tool-btn" style="text-decoration: none; margin-right: 15px; background: transparent; border: 1px solid #7f8c8d;" title="<?= I18N::translate('Zurück zum Dashboard') ?>">
+            <i class="fas fa-arrow-left"></i>
+        </a>
+        <strong>HTR Editor: <?= e($filename) ?></strong>
+        
+        <div class="mode-toggle-container">
+            <button class="mode-toggle-btn active" id="btn-mode-reading" onclick="switchToReadingMode()" title="<?= I18N::translate('Lese-Modus: Nur Text anzeigen') ?>">
+                <i class="fas fa-book-open"></i> Lesen
+            </button>
+            <button class="mode-toggle-btn" id="btn-mode-training" onclick="switchToTrainingMode()" title="<?= I18N::translate('Training-Modus: Text bearbeiten und Baselines anpassen') ?>">
+                <i class="fas fa-edit"></i> Training
+            </button>
+        </div>
+        
+        <span style="flex:1"></span>
+        
+        <button class="tool-btn" onclick="zoomOut()"><i class="fas fa-search-minus"></i></button>
+        <span id="zoom-level">100%</span>
+        <button class="tool-btn" onclick="zoomIn()"><i class="fas fa-search-plus"></i></button>
+        <button class="tool-btn" onclick="resetView()">Reset</button>
+        
+        <div style="width: 1px; height: 20px; background: #666; margin: 0 5px;"></div>
+        
+        <button class="tool-btn training-only" id="btn-roi" onclick="toggleRoiMode()" title="<?= I18N::translate('Scan-Bereich festlegen (ROI)') ?>">🎯 Bereich wählen</button>
+        <button class="tool-btn" id="btn-baseline" onclick="toggleBaselineMode()" title="<?= I18N::translate('Baseline-Ansicht umschalten') ?>">📏 Baselines</button>
+        <button class="tool-btn training-only" id="btn-edit" onclick="toggleEditMode()" title="<?= I18N::translate('Baseline-Bearbeitung aktivieren') ?>" style="display: none;">✏️ Bearbeiten</button>
+        <button class="tool-btn training-only" id="btn-draw" onclick="toggleDrawMode()" title="<?= I18N::translate('Neue Baseline zeichnen') ?>" style="display: none;">➕ Zeile zeichnen</button>
+
+        <div style="width: 1px; height: 20px; background: #666; margin: 0 5px;"></div>
+
+        <button class="tool-btn training-only" id="btn-verify-all" onclick="window.verifyAllUnverified()" title="<?= I18N::translate('Alle unmarkierten Zeilen als korrekt bestätigen') ?>">✅ Alle bestätigen</button>
+        <button class="tool-btn training-only btn-training" id="btn-save-training" onclick="window.runSaveLineCorrections()" title="<?= I18N::translate('Markierte Zeilen (bestätigt/korrigiert/abgelehnt) in den HTR-Trainingsdatensatz übernehmen – Server-Crop + Deskew') ?>">🗄 Zum Training</button>
+        <div id="training-stats" class="training-stats training-only" title="<?= I18N::translate('Zeilen-Status für das aktive Lernen') ?>"></div>
+        
+        <div style="width: 1px; height: 20px; background: #666; margin: 0 5px;"></div>
+        
+        <button class="tool-btn" onclick="undo()" title="Rückgängig (Strg+Z)"><i class="fas fa-undo"></i></button>
+        <button class="tool-btn" onclick="redo()" title="Wiederholen (Strg+Y)"><i class="fas fa-redo"></i></button>
+        <button class="tool-btn" id="btn-invert" onclick="toggleInvert()">Invertieren</button>
+    </div>
+
+    <div class="editor-workspace">
+        <!-- Image Viewer (Left) -->
+        <div class="image-pane" id="image-pane">
+            <div class="pan-layer" id="pan-layer">
+                <img src="<?= route('module', ['module' => $module, 'action' => 'Image', 'filename' => $filename]) ?>" class="source-image" id="source-image">
+                <svg class="overlay-svg" id="overlay-svg"></svg>
+            </div>
+        </div>
+
+        <!-- Text Editor (Right) -->
+        <div class="text-pane">
+            <div class="text-pane-header">
+                <strong><i class="fas fa-list"></i> <?= I18N::translate('Erkannter Text') ?></strong>
+                <div style="display: flex; gap: 8px; align-items: center;">
+                    <button class="btn btn-outline-secondary btn-sm" onclick="toggleFilters()" title="Filter ein/ausblenden">
+                        <i class="fas fa-filter"></i>
+                    </button>
+                    <button onclick="saveCorrections()" class="btn btn-primary btn-sm">💾 <?= I18N::translate('Speichern') ?></button>
+                    <button onclick="startDirectImport()" class="btn btn-success btn-sm"><i class="fas fa-download"></i> In Stammbaum übernehmen</button>
+                </div>
+            </div>
+            
+            <!-- Filter Controls -->
+            <div id="filter-controls" style="padding: 10px; background: #f8f9fa; border-bottom: 1px solid #ddd; display: none; gap: 15px; align-items: center; flex-wrap: wrap;">
+                <div style="display: flex; align-items: center; gap: 5px;">
+                    <i class="fas fa-filter"></i>
+                    <strong>Filter:</strong>
+                    <select id="confidence-filter" onchange="filterByConfidence(this.value)" style="padding: 5px; border: 1px solid #ddd; border-radius: 4px;">
+                        <option value="all">Alle Einträge</option>
+                        <option value="low">Nur niedrige (<60%)</option>
+                        <option value="medium">Nur mittlere (60-80%)</option>
+                        <option value="high">Nur hohe (>80%)</option>
+                    </select>
+                </div>
+                
+                <div style="display: flex; align-items: center; gap: 5px;">
+                    <i class="fas fa-sort"></i>
+                    <strong>Sortieren:</strong>
+                    <select id="sort-order" onchange="sortLines(this.value)" style="padding: 5px; border: 1px solid #ddd; border-radius: 4px;">
+                        <option value="position">Nach Position</option>
+                        <option value="confidence-asc">Confidence aufsteigend</option>
+                        <option value="confidence-desc">Confidence absteigend</option>
+                    </select>
+                </div>
+                
+                <div style="flex: 1;"></div>
+                
+                <div id="filter-stats" style="color: #666; font-size: 0.9em;">
+                    <span id="visible-count">0</span> / <span id="total-count">0</span> Zeilen
+                </div>
+            </div>
+            
+            <div class="text-scroll" id="text-lines">
+                <!-- Lines handled by JS -->
+                <div style="text-align: center; color: #999; margin-top: 50px;">
+                    <i class="fas fa-spinner fa-spin"></i> <?= I18N::translate('Lade Daten...') ?>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Configuration -->
+<script>
+    window.HTR_JSON_URL = '<?= route('module', ['module' => $module, 'action' => 'Json', 'filename' => $filename]) ?>';
+    window.HTR_SAVE_URL = '<?= route('module', ['module' => $module, 'action' => 'SaveJson', 'filename' => $filename]) ?>';
+    // Active-Learning: corrections go to the training dataset
+    window.HTR_CORRECTIONS_URL = '<?= route('module', ['module' => $module, 'action' => 'SaveLineCorrections']) ?>';
+    window.HTR_SOURCE_FILENAME = '<?= e($filename) ?>';
+    window.HTR_SCRIPT_TYPE = '<?= e($script_type ?? 'kurrent') ?>';
+    window.HTR_IMPORT_URL = '<?= route('module', ['module' => $module, 'action' => 'ImportReview', 'filename' => $filename, 'tree' => $treeName ?? '']) ?>';
+</script>
+
+<!-- Editor Modules -->
+<script><?php echo file_get_contents(__DIR__ . '/editor/core.js'); ?></script>
+<script><?php echo file_get_contents(__DIR__ . '/editor/utils.js'); ?></script>
+<script><?php echo file_get_contents(__DIR__ . '/editor/rendering.js'); ?></script>
+<script><?php echo file_get_contents(__DIR__ . '/editor/drawing.js'); ?></script>
+<script><?php echo file_get_contents(__DIR__ . '/editor/events.js'); ?></script>
+<script><?php echo file_get_contents(__DIR__ . '/editor/modes.js'); ?></script>
+
+<!-- Initialize -->
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        initializeEditor();
+        initializeEvents();
+        switchToReadingMode(); // Start in reading mode
+    });
+</script>
+
+</body>
+</html>

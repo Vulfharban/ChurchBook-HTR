@@ -1,0 +1,47 @@
+­ƒôè Detected 1 lines
+­ƒöì Processing line 1 / 1
+  Ô£à Line 1: '< /back > < /text >' (confidence: 0.99)
+Ô£à HTR processing complete!
+{
+  "lines": [
+    {
+      "bbox": [
+        0.0,
+        0.0,
+        521.0,
+        18.0
+      ],
+      "text": "< /back > < /text >",
+      "confidence": 0.9862610101699829,
+      "orig_entry_id": null,
+      "baseline": [
+        [
+          0.0,
+          14.4
+        ],
+        [
+          521.0,
+          14.4
+        ]
+      ],
+      "polygon": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          521.0,
+          0.0
+        ],
+        [
+          521.0,
+          18.0
+        ],
+        [
+          0.0,
+          18.0
+        ]
+      ]
+    }
+  ]
+}
