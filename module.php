@@ -120,8 +120,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
      */
     public function headContent(): string
     {
-        return '<link rel="stylesheet" href="' . e($this->assetUrl('css/module.css')) . '">' .
-               '<style>.menu-htr .nav-link::before { background-image: url("' . e($this->assetUrl('images/htr-icon.png')) . '"); }</style>';
+        return '<link rel="stylesheet" href="' . e($this->assetUrl('css/module.css')) . '">';
     }
 
     /**
@@ -145,7 +144,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         return new Menu(
             'ChurchBook HTR',
             route('module', ['module' => $this->name(), 'action' => 'Admin', 'tree' => $tree->name()]),
-            'menu-htr' // Use a simple custom class instead of FontAwesome
+            'menu-htr'
         );
     }
 
@@ -577,23 +576,26 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         }
 
 
-        $cmd = sprintf(
-            '%s batch --input "%s" --output "%s" --model-name %s',
-            escapeshellarg($rustBinary),
-            $uploadDir,
-            $outputDir,
-            escapeshellarg($this->getPreference('htr_model', 'kurrent'))
-        );
+        if (!is_file($rustBinary)) {
+            $errors[] = "Die Rust-Engine Binary (htr-engine.exe) konnte am Pfad '" . e($rustBinary) . "' nicht gefunden werden. Bitte speichern Sie Ihre Pfad-Konfiguration im Konfigurations-Tab ab.";
+        } else {
+            $cmd = sprintf(
+                '%s batch --input %s --output %s 2>&1',
+                escapeshellarg($rustBinary),
+                escapeshellarg(rtrim($uploadDir, '/\\')),
+                escapeshellarg(rtrim($outputDir, '/\\'))
+            );
 
-        // Execute and capture output
-        $output = [];
-        $returnCode = 0;
-        exec($cmd, $output, $returnCode);
+            // Execute and capture output
+            $output = [];
+            $returnCode = 0;
+            exec($cmd, $output, $returnCode);
 
-        if ($returnCode !== 0) {
-            $errors[] = "Fehler bei der HTR-Verarbeitung (Code $returnCode).";
-            if (!empty($output)) {
-                $errors[] = "Engine Output: " . implode('<br>', $output);
+            if ($returnCode !== 0) {
+                $errors[] = "Fehler bei der HTR-Verarbeitung (Code $returnCode).";
+                if (!empty($output)) {
+                    $errors[] = "Engine Output: " . implode('<br>', $output);
+                }
             }
         }
 
@@ -911,6 +913,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         }
 
         $tree = Validator::attributes($request)->treeOptional();
+        $fileManager = new \Genea\ChurchBookHtr\Services\FileManager();
 
         // Render the module content (without layout directives)
         $content = view($this->name() . '::admin', [
@@ -922,6 +925,8 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             'scan_input_dir' => $this->getPreference('scan_input_dir', ''),
             'scan_output_dir' => $this->getPreference('scan_output_dir', ''),
             'rust_engine_bin' => $this->getPreference('rust_engine_bin', ''),
+            'archived_files' => $fileManager->getArchivedFilesWithDetails(),
+            'archive_stats' => $fileManager->getStats(),
         ]);
 
         // Wrap the content in the main layout
@@ -931,6 +936,86 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             'request' => $request,
             'content' => $content,
         ]));
+    }
+
+    /**
+     * Serve image from archive for preview modal
+     */
+    public function getArchivePreviewAction(ServerRequestInterface $request): ResponseInterface
+    {
+        if (!$this->checkAccess()) {
+            return response('Zugriff verweigert', 403);
+        }
+
+        $params = $request->getQueryParams();
+        $dateFolder = preg_replace('/[^0-9-]/', '', $params['date'] ?? '');
+        $filename = basename($params['file'] ?? '');
+
+        if ($dateFolder === '' || $filename === '') {
+            return response('Ungültige Parameter', 400);
+        }
+
+        $filePath = \Genea\ChurchBookHtr\Services\ScanPaths::archiveDir() . $dateFolder . '/' . $filename;
+        if (!is_file($filePath)) {
+            return response('Datei nicht gefunden', 404);
+        }
+
+        $ext = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
+        $mimeTypes = [
+            'jpg'  => 'image/jpeg',
+            'jpeg' => 'image/jpeg',
+            'png'  => 'image/png',
+            'djvu' => 'image/vnd.djvu',
+        ];
+
+        return response(file_get_contents($filePath), 200, [
+            'Content-Type'  => $mimeTypes[$ext] ?? 'application/octet-stream',
+            'Cache-Control' => 'public, max-age=86400',
+        ]);
+    }
+
+    /**
+     * Restore an archived scan back to input directory
+     */
+    public function postArchiveRestoreAction(ServerRequestInterface $request): ResponseInterface
+    {
+        if (!$this->checkAccess()) {
+            return response(json_encode(['success' => false, 'message' => 'Zugriff verweigert']), 403, ['Content-Type' => 'application/json']);
+        }
+
+        $parsedBody = (array)$request->getParsedBody();
+        $dateFolder = (string)($parsedBody['date_folder'] ?? '');
+        $filename = (string)($parsedBody['filename'] ?? '');
+
+        $fileManager = new \Genea\ChurchBookHtr\Services\FileManager();
+        $success = $fileManager->restoreArchivedFile($dateFolder, $filename);
+
+        return response(json_encode([
+            'success' => $success,
+            'message' => $success ? 'Datei erfolgreich in den Input-Ordner zurückgestellt.' : 'Fehler beim Wiederherstellen der Datei.',
+        ]), 200, ['Content-Type' => 'application/json']);
+    }
+
+    /**
+     * Delete an archived scan
+     */
+    public function postArchiveDeleteAction(ServerRequestInterface $request): ResponseInterface
+    {
+        if (!$this->checkAccess()) {
+            return response(json_encode(['success' => false, 'message' => 'Zugriff verweigert']), 403, ['Content-Type' => 'application/json']);
+        }
+
+        $parsedBody = (array)$request->getParsedBody();
+        $dateFolder = (string)($parsedBody['date_folder'] ?? '');
+        $filename = (string)($parsedBody['filename'] ?? '');
+
+        $fileManager = new \Genea\ChurchBookHtr\Services\FileManager();
+        $success = $fileManager->deleteArchivedFile($dateFolder, $filename);
+
+        return response(json_encode([
+            'success' => $success,
+            'message' => $success ? 'Datei aus dem Archiv gelöscht.' : 'Fehler beim Löschen der Datei.',
+        ]), 200, ['Content-Type' => 'application/json']);
     }
 
     /**

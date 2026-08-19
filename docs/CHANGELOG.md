@@ -2,6 +2,37 @@
 
 Alle relevanten Änderungen am **Webtrees HTR Plugin** (Handschriftenerkennung & KI-gestützte Genealogie).
 
+## [v2.2.0] - 2026-08-19
+
+### 📁 Interaktiver Archiv-Browser & Webtrees 2.2.6 Theme-Icon Integration
+
+#### 🎨 Theme-Kompatibles Menü-Icon (Webtrees 2.2.6)
+
+- **Native Theme-Vererbung (`resources/css/module.css`):** Entfernen invasiver 50px-Pixelhacks. Das HTR-Icon (`content: "\f573"`) erbt nun Schriftgröße, Layout (z. B. zentriert über dem Text in Minimal-Themes) und Schriftfarbe (`currentColor`) zu 100 % aus dem aktiv gewählten Webtrees-Thema.
+- **FontAwesome JS-Fix (`module.php`):** Umstellung der `Menu`-Klasse auf `menu-htr` ohne direkte `fas fa-...` Klassen auf dem `<li>`-Element, um das versehentliche Ersetzen/Löschen des Menüeintrags durch FontAwesome-JavaScript (`<g class="missing">`) zu verhindern.
+
+#### 📁 Interaktiver Archiv-Browser (Admin-UI)
+
+- **Vollständiger Archiv-Tab (`resources/views/admin.phtml`):**
+  - **4 Live-Statistikkarten:** Gesamtanzahl archivierter Scans, verbrauchter Speicherplatz, Datumsordner-Zähler & Fehler-Counter.
+  - **Datums-Akkordeon & Live-Suche:** Gruppierte Ansicht aller Scans nach Datum (`YYYY-MM-DD`) mit ausklappbaren Ordnern und Echtzeit-Suchfilter nach Dateinamen/Datum.
+  - **Aktionen pro Scan:** 🔍 Vollbild-Vorschau-Modal, 📝 HTR-Editor-Direktlink, 🔄 Re-Import / Wiederherstellung zurück in den `input/`-Ordner sowie 🗑️ sicheres Löschen.
+- **Backend-Endpoints (`module.php` & `Services/FileManager.php`):** Neue AJAX-Actions `getArchivePreviewAction`, `postArchiveRestoreAction` und `postArchiveDeleteAction`.
+
+#### ⚙️ Pfad-Konfiguration & Usability
+
+- **Laufwerksbuchstaben-Erhaltung (`admin.phtml`):** Behebung von `setPickedPath()` JS: Benutzerdefinierte Laufwerksbuchstaben (`H:/`, `F:/`) bleiben bei der Ordner-Auswahl über den Browser-Picker erhalten anstelle eines Reset auf `C:/`.
+- **Dynamische Pfadanzeige:** Der Upload-Tab zeigt nun dynamisch den tatsächlich konfigurierten Input-Pfad via `ScanPaths::inputDir()`.
+- **Pfad-Auto-Detection (`Services/ScanPaths.php`):** `archiveDir()`, `failedDir()` und `rustBinary()` wurden um intelligente Auto-Detection relativ zum Plugin-Verzeichnis erweitert.
+
+#### 🦀 Rust-Engine & CLI Fixes
+
+- **CLI Batch-Fix (`module.php`):** Entfernen des inkompatiblen `--model-name` Parameters beim `batch`-Befehl und Hinzufügen von `2>&1` zur Fehlererfassung in PHP.
+- **Large Image Binarization Fix (`rust_engine/src/preprocessor.rs`):** Automatisches Skalieren riesiger Scans (>2500px) vor `adaptive_threshold`, um Integer-Overflows (`imageproc::integral_image` panic) zu verhindern.
+- **Python Execution Fallback (`rust_engine/src/inference.rs`):** Automatischer Fallback auf System-Python, falls `.venv` unvollständig ist.
+
+---
+
 ## [v2.1.0] - 2026-08-16
 
 ### 📝 Zeilen-/Wort-Korrektur-Loop (Active Learning, Meilenstein 5)

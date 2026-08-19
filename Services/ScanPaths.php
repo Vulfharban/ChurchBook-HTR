@@ -66,12 +66,55 @@ class ScanPaths
     }
 
     /**
+     * Directory containing archived scans.
+     */
+    public static function archiveDir(): string
+    {
+        $dir = rtrim(self::pref('scan_archive_dir', self::baseDir() . 'archive'), '/\\') . '/';
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0755, true);
+        }
+        return $dir;
+    }
+
+    /**
+     * Directory containing failed scan processing files.
+     */
+    public static function failedDir(): string
+    {
+        $dir = rtrim(self::pref('scan_failed_dir', self::baseDir() . 'failed'), '/\\') . '/';
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0755, true);
+        }
+        return $dir;
+    }
+
+    /**
      * Path to the htr-engine binary (per preference or auto-detect).
      */
     public static function rustBinary(): string
     {
-        $default = 'C:/Dev/rust/webtrees_htr_plugin/rust_engine/target/debug/htr-engine.exe';
-        return self::pref('rust_engine_bin', $default);
+        $pref = self::pref('rust_engine_bin', '');
+        if ($pref !== '' && is_file($pref)) {
+            return $pref;
+        }
+
+        // Auto-detect relative to this module directory
+        $moduleRoot = dirname(__DIR__);
+        $candidates = [
+            $moduleRoot . '/rust_engine/target/release/htr-engine.exe',
+            $moduleRoot . '/rust_engine/target/debug/htr-engine.exe',
+            $moduleRoot . '/rust_engine/target/release/htr-engine',
+            $moduleRoot . '/rust_engine/target/debug/htr-engine',
+        ];
+
+        foreach ($candidates as $candidate) {
+            if (is_file($candidate)) {
+                return $candidate;
+            }
+        }
+
+        return $pref !== '' ? $pref : ($moduleRoot . '/rust_engine/target/debug/htr-engine.exe');
     }
 
     /**

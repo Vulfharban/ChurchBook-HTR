@@ -9,40 +9,24 @@ namespace Genea\ChurchBookHtr\Services;
  */
 class FileManager
 {
-    private const BASE_DIR = 'C:\webtrees_scans';
-    
-    private string $inputDir;
-    private string $outputDir;
-    private string $archiveDir;
-    private string $failedDir;
-
-    public function __construct()
+    public function getInputDir(): string
     {
-        $this->inputDir = self::BASE_DIR . '\input';
-        $this->outputDir = self::BASE_DIR . '\output';
-        $this->archiveDir = self::BASE_DIR . '\archive';
-        $this->failedDir = self::BASE_DIR . '\failed';
-        
-        $this->ensureDirectoriesExist();
+        return ScanPaths::inputDir();
     }
 
-    /**
-     * Create all required directories if they don't exist
-     */
-    private function ensureDirectoriesExist(): void
+    public function getOutputDir(): string
     {
-        $dirs = [
-            $this->inputDir,
-            $this->outputDir,
-            $this->archiveDir,
-            $this->failedDir,
-        ];
+        return ScanPaths::outputDir();
+    }
 
-        foreach ($dirs as $dir) {
-            if (!is_dir($dir)) {
-                mkdir($dir, 0755, true);
-            }
-        }
+    public function getArchiveDir(): string
+    {
+        return ScanPaths::archiveDir();
+    }
+
+    public function getFailedDir(): string
+    {
+        return ScanPaths::failedDir();
     }
 
     /**
@@ -51,6 +35,7 @@ class FileManager
     public function handleUpload(array $files): array
     {
         $results = [];
+        $inputDir = $this->getInputDir();
 
         foreach ($files['name'] as $index => $name) {
             $tmpName = $files['tmp_name'][$index];
@@ -79,7 +64,7 @@ class FileManager
 
             // Generate unique filename
             $safeName = $this->generateSafeFilename($name);
-            $destination = $this->inputDir . '\\' . $safeName;
+            $destination = $inputDir . $safeName;
 
             if (move_uploaded_file($tmpName, $destination)) {
                 $results[] = [
@@ -105,20 +90,53 @@ class FileManager
      */
     public function archiveFile(string $filename): bool
     {
-        $sourceFile = $this->inputDir . '\\' . $filename;
+        $sourceFile = $this->getInputDir() . basename($filename);
         
         if (!file_exists($sourceFile)) {
             return false;
         }
 
         // Create dated subfolder
-        $dateFolder = $this->archiveDir . '\\' . date('Y-m-d');
+        $dateFolder = $this->getArchiveDir() . date('Y-m-d');
         if (!is_dir($dateFolder)) {
-            mkdir($dateFolder, 0755, true);
+            @mkdir($dateFolder, 0755, true);
         }
 
-        $destination = $dateFolder . '\\' . $filename;
+        $destination = $dateFolder . '/' . basename($filename);
         return rename($sourceFile, $destination);
+    }
+
+    /**
+     * Restore an archived file back to input directory
+     */
+    public function restoreArchivedFile(string $dateFolder, string $filename): bool
+    {
+        $dateFolder = preg_replace('/[^0-9-]/', '', $dateFolder);
+        $safeFilename = basename($filename);
+        $sourceFile = $this->getArchiveDir() . $dateFolder . '/' . $safeFilename;
+        
+        if (!is_file($sourceFile)) {
+            return false;
+        }
+
+        $targetFile = $this->getInputDir() . $safeFilename;
+        return rename($sourceFile, $targetFile);
+    }
+
+    /**
+     * Delete an archived file
+     */
+    public function deleteArchivedFile(string $dateFolder, string $filename): bool
+    {
+        $dateFolder = preg_replace('/[^0-9-]/', '', $dateFolder);
+        $safeFilename = basename($filename);
+        $sourceFile = $this->getArchiveDir() . $dateFolder . '/' . $safeFilename;
+        
+        if (!is_file($sourceFile)) {
+            return false;
+        }
+
+        return unlink($sourceFile);
     }
 
     /**
@@ -126,13 +144,13 @@ class FileManager
      */
     public function markAsFailed(string $filename): bool
     {
-        $sourceFile = $this->inputDir . '\\' . $filename;
+        $sourceFile = $this->getInputDir() . basename($filename);
         
         if (!file_exists($sourceFile)) {
             return false;
         }
 
-        $destination = $this->failedDir . '\\' . $filename;
+        $destination = $this->getFailedDir() . basename($filename);
         return rename($sourceFile, $destination);
     }
 
@@ -141,35 +159,116 @@ class FileManager
      */
     public function getInputFiles(): array
     {
-        if (!is_dir($this->inputDir)) {
+        $inputDir = $this->getInputDir();
+        if (!is_dir($inputDir)) {
             return [];
         }
 
-        $files = array_diff(scandir($this->inputDir), ['.', '..']);
+        $files = array_diff(scandir($inputDir), ['.', '..']);
         return array_values($files);
     }
 
     /**
-     * Get list of archived files grouped by date
+     * Get list of archived files grouped by date with full details
      */
-    public function getArchivedFiles(): array
+    public function getArchivedFilesWithDetails(): array
     {
-        if (!is_dir($this->archiveDir)) {
+        $archiveDir = $this->getArchiveDir();
+        $outputDir = $this->getOutputDir();
+
+        if (!is_dir($archiveDir)) {
             return [];
         }
 
         $archived = [];
-        $dateFolders = array_diff(scandir($this->archiveDir), ['.', '..']);
+        $dateFolders = array_diff(scandir($archiveDir), ['.', '..']);
+        rsort($dateFolders); // Latest date first
 
         foreach ($dateFolders as $dateFolder) {
-            $fullPath = $this->archiveDir . '\\' . $dateFolder;
+            $fullPath = $archiveDir . $dateFolder;
             if (is_dir($fullPath)) {
                 $files = array_diff(scandir($fullPath), ['.', '..']);
-                $archived[$dateFolder] = array_values($files);
+                $fileList = [];
+
+                foreach ($files as $file) {
+                    $filePath = $fullPath . '/' . $file;
+                    if (is_file($filePath)) {
+                        $ext = strtolower(pathinfo($file, PATHINFO_EXTENSION));
+                        if (!in_array($ext, ['jpg', 'jpeg', 'png', 'djvu'])) {
+                            continue;
+                        }
+
+                        $size = filesize($filePath) ?: 0;
+                        $mtime = filemtime($filePath) ?: time();
+                        $baseName = pathinfo($file, PATHINFO_FILENAME);
+                        $jsonExists = is_file($outputDir . $baseName . '.json');
+
+                        $fileList[] = [
+                            'filename' => $file,
+                            'date_folder' => $dateFolder,
+                            'size' => $size,
+                            'size_human' => $this->formatBytes($size),
+                            'mtime' => $mtime,
+                            'formatted_date' => date('d.m.Y H:i', $mtime),
+                            'has_json' => $jsonExists,
+                        ];
+                    }
+                }
+
+                if (!empty($fileList)) {
+                    usort($fileList, static fn($a, $b) => $b['mtime'] <=> $a['mtime']);
+                    $archived[$dateFolder] = $fileList;
+                }
             }
         }
 
         return $archived;
+    }
+
+    /**
+     * Get overall storage and file counts
+     */
+    public function getStats(): array
+    {
+        $archivedDetails = $this->getArchivedFilesWithDetails();
+        $totalFiles = 0;
+        $totalBytes = 0;
+        $folderCount = count($archivedDetails);
+
+        foreach ($archivedDetails as $fileList) {
+            foreach ($fileList as $item) {
+                $totalFiles++;
+                $totalBytes += $item['size'];
+            }
+        }
+
+        $failedDir = $this->getFailedDir();
+        $failedCount = 0;
+        if (is_dir($failedDir)) {
+            $failedFiles = array_diff(scandir($failedDir), ['.', '..']);
+            $failedCount = count($failedFiles);
+        }
+
+        return [
+            'total_archived' => $totalFiles,
+            'total_bytes' => $totalBytes,
+            'total_bytes_human' => $this->formatBytes($totalBytes),
+            'folder_count' => $folderCount,
+            'failed_count' => $failedCount,
+        ];
+    }
+
+    /**
+     * Format bytes to human readable string
+     */
+    private function formatBytes(int $bytes): string
+    {
+        if ($bytes <= 0) {
+            return '0 B';
+        }
+        $units = ['B', 'KB', 'MB', 'GB'];
+        $i = (int) floor(log($bytes, 1024));
+        return round($bytes / (1024 ** $i), 1) . ' ' . ($units[$i] ?? 'B');
     }
 
     /**
@@ -180,27 +279,9 @@ class FileManager
         $ext = pathinfo($originalName, PATHINFO_EXTENSION);
         $basename = pathinfo($originalName, PATHINFO_FILENAME);
         
-        // Remove special characters
         $basename = preg_replace('/[^a-zA-Z0-9_-]/', '_', $basename);
-        
-        // Add timestamp to prevent collisions
         $timestamp = time();
         
         return $basename . '_' . $timestamp . '.' . $ext;
-    }
-
-    public function getInputDir(): string
-    {
-        return $this->inputDir;
-    }
-
-    public function getOutputDir(): string
-    {
-        return $this->outputDir;
-    }
-
-    public function getArchiveDir(): string
-    {
-        return $this->archiveDir;
     }
 }

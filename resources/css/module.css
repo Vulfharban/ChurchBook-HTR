@@ -1,24 +1,9 @@
-/* Theme-compatible menu icon style */
-/* We rely on the theme's standard menu layout (usually text-align: center) */
+/* Webtrees HTR Plugin Module Styles */
+/* Theme-compatible menu icon: inherits layout, sizing and alignment from the active Webtrees theme */
+
+.menu-htr > a::before,
 .menu-htr .nav-link::before {
-    content: "";
-    display: block;
-    /* Forces icon to float above text */
-    width: 50px;
-    /* Matches standard large icons */
-    height: 50px;
-    background-image: url('../images/htr-icon.png');
-    background-position: center;
-    background-repeat: no-repeat;
-    background-size: contain;
-    margin: 0 auto 2px auto;
-    /* Center horizontally and add small gap */
-}
-
-
-
-/* Ensure the icon is visible even if theme overrides some nav-link properties */
-.menu-htr .nav-link:hover {
-    background-color: rgba(0, 0, 0, 0.05);
-    /* Subtle highlight on hover */
+    font-family: "Font Awesome 5 Free", "Font Awesome 6 Free", FontAwesome, sans-serif;
+    font-weight: 900;
+    content: "\f573"; /* fa-file-signature */
 }

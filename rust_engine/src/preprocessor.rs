@@ -8,18 +8,21 @@ use imageproc::contrast::adaptive_threshold;
 /// 2. Apply Adaptive Thresholding (Binarization) to handle uneven lighting/stains.
 /// 3. Invert if necessary (we want black text on white background usually, but models might vary).
 pub fn preprocess_image(img: &DynamicImage) -> GrayImage {
-    // 1. Convert to Grayscale
-    let gray = img.to_luma8();
-
-    // Optional: Denoise removed for now to fix compile error
-    // gray = ...
+    // 1. Convert to Grayscale & downscale if image is huge (>2500px) to prevent
+    // integral_image u32 overflow in imageproc.
+    let (width, height) = (img.width(), img.height());
+    let max_dim = width.max(height);
+    let gray = if max_dim > 2500 {
+        let nwidth = (width as f64 * 2500.0 / max_dim as f64) as u32;
+        let nheight = (height as f64 * 2500.0 / max_dim as f64) as u32;
+        img.resize(nwidth, nheight, image::imageops::FilterType::Triangle).to_luma8()
+    } else {
+        img.to_luma8()
+    };
 
     // 2. Adaptive Thresholding
-    // Block radius: 10 (context size), Threshold offset: -10 (bias)
-    // This is good for "dirty" documents like church books.
-    let binarized = adaptive_threshold(&gray, 20);
-
-    binarized
+    // Block radius: 20 (context size)
+    adaptive_threshold(&gray, 20)
 }
 
 /// Simple Line Segmentation using Horizontal Projection Profile.

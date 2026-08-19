@@ -29,21 +29,19 @@ pub fn transcribe_batch(
         .context("Failed to get project root")?
         .to_path_buf();
 
-    let python_exe = if cfg!(windows) {
-        project_root
-            .join(".venv")
-            .join("Scripts")
-            .join("python.exe")
+    let venv_py = if cfg!(windows) {
+        project_root.join(".venv").join("Scripts").join("python.exe")
     } else {
         project_root.join(".venv").join("bin").join("python")
     };
 
-    if !python_exe.exists() {
-        anyhow::bail!(
-            "Python virtual environment not found at {}. Please run setup first.",
-            python_exe.display()
-        );
-    }
+    let python_exe = if venv_py.exists() {
+        venv_py
+    } else if cfg!(windows) {
+        PathBuf::from("python")
+    } else {
+        PathBuf::from("python3")
+    };
 
     // Path to inference script
     let script_path = project_root.join("training").join("htr_inference.py");
