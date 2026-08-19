@@ -80,7 +80,13 @@ def load_model(model_name='kurrent'):
         
         print(f"📚 Model: {model_config['description']}", file=sys.stderr)
         print(f"Loading processor from {model_config['processor']}...", file=sys.stderr)
-        processor = TrOCRProcessor.from_pretrained(model_config['processor'])
+        try:
+            processor = TrOCRProcessor.from_pretrained(model_config['processor'])
+        except Exception:
+            from transformers import RobertaTokenizer, ViTImageProcessor
+            tokenizer = RobertaTokenizer.from_pretrained(model_config['processor'])
+            image_processor = ViTImageProcessor.from_pretrained(model_config['processor'])
+            processor = TrOCRProcessor(image_processor=image_processor, tokenizer=tokenizer)
         
         print(f"Loading model from {model_config['model']}...", file=sys.stderr)
         model = VisionEncoderDecoderModel.from_pretrained(model_config['model'])

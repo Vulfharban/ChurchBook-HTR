@@ -116,12 +116,18 @@ fn main() -> Result<()> {
                     if let Some(extension) = path.extension() {
                         let ext = extension.to_string_lossy().to_lowercase();
                         if ["jpg", "jpeg", "png", "tif", "tiff", "djvu"].contains(&ext.as_str()) {
+                            let filename = path.file_stem().unwrap().to_string_lossy();
+                            let output_file = output.join(format!("{}.json", filename));
+
+                            if output_file.exists() {
+                                println!("Skipping already processed file (JSON exists): {:?}", path);
+                                continue;
+                            }
+
                             println!("Processing file: {:?}", path);
 
                             match process_image_to_json(&path, None) {
                                 Ok(json_content) => {
-                                    let filename = path.file_stem().unwrap().to_string_lossy();
-                                    let output_file = output.join(format!("{}.json", filename));
                                     std::fs::write(&output_file, json_content)
                                         .context("Failed to write output JSON")?;
                                     println!("Saved result to: {:?}", output_file);
@@ -129,7 +135,6 @@ fn main() -> Result<()> {
                                 }
                                 Err(e) => {
                                     eprintln!("Failed to process file {:?}: {}", path, e);
-                                    // Could move to failed directory here if we wanted logic in Rust
                                 }
                             }
                         }

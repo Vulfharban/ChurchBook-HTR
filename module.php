@@ -519,6 +519,14 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             return response('Zugriff verweigert', 403);
         }
 
+        // Prevent PHP 30-second timeout during deep learning AI inference
+        if (function_exists('set_time_limit')) {
+            @set_time_limit(0);
+        }
+        if (function_exists('ignore_user_abort')) {
+            @ignore_user_abort(true);
+        }
+
         $files = $request->getUploadedFiles();
         
         // Check for empty files (often due to post_max_size limit)
