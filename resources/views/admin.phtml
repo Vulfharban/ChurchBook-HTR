@@ -197,9 +197,14 @@
                     
                     if (count > 0) {
                         const btn = document.createElement('button');
+                        btn.type = 'button';
+                        btn.id = 'btn-start-upload';
                         btn.innerText = '<?= I18N::translate('Jetzt hochladen') ?> (' + count + ' <?= I18N::translate('Dateien') ?>)';
-                        btn.style.cssText = 'padding: 10px 20px; background: #4CAF50; color: white; border: none; border-radius: 4px; font-weight: bold; cursor: pointer; margin-top: 10px;';
-                        btn.onclick = () => uploadFiles(files);
+                        btn.style.cssText = 'padding: 10px 20px; background: #4CAF50; color: white; border: none; border-radius: 4px; font-weight: bold; cursor: pointer; margin-top: 10px; display: block;';
+                        btn.onclick = function(e) {
+                            if (e) e.preventDefault();
+                            uploadFiles(files);
+                        };
                         list.appendChild(btn);
                     }
                 }
@@ -210,31 +215,41 @@
                         formData.append('images[]', files[i]);
                     }
 
+                    const resultDiv = document.getElementById('upload-result');
+                    resultDiv.innerHTML = '';
                     document.getElementById('upload-progress').style.display = 'block';
                     const progressBar = document.getElementById('progress-bar');
                     const progressText = document.getElementById('progress-text');
+                    progressBar.style.width = '0%';
+                    progressText.innerText = '0%';
 
                     const xhr = new XMLHttpRequest();
-                    // Separate Action: ProcessUpload (POST)
                     let uploadUrl = '<?= route('module', ['module' => $module, 'action' => 'ProcessUpload']) ?>';
                     
                     <?php if (!empty($treeName)): ?>
-                        // Explicitly add tree as query param to ensure correct routing
                         uploadUrl += (uploadUrl.includes('?') ? '&' : '?') + 'tree=<?= e($treeName) ?>';
                     <?php endif; ?>
 
                     xhr.open('POST', uploadUrl, true);
                     
-                    // Add CSRF Token (robust check)
-                    // Webtrees uses 'csrf' as the meta name
-                    let csrfToken = document.querySelector('meta[name="csrf"]');
-                    if (!csrfToken) csrfToken = document.querySelector('meta[name="csrf-token"]');
-                    
-                    if (csrfToken) {
-                        xhr.setRequestHeader('X-CSRF-TOKEN', csrfToken.content);
-                        formData.append('X-CSRF-TOKEN', csrfToken.content);
+                    // Comprehensive CSRF Token Lookup
+                    let tokenValue = null;
+                    let csrfMeta = document.querySelector('meta[name="csrf"]') || document.querySelector('meta[name="csrf-token"]');
+                    if (csrfMeta && csrfMeta.content) {
+                        tokenValue = csrfMeta.content;
                     } else {
-                        console.warn('CSRF Token not found! Expected meta[name="csrf"]');
+                        let csrfInput = document.querySelector('input[name="csrf_token"]') || document.querySelector('input[name="_token"]');
+                        if (csrfInput && csrfInput.value) {
+                            tokenValue = csrfInput.value;
+                        } else if (typeof csrf_token === 'string') {
+                            tokenValue = csrf_token;
+                        }
+                    }
+                    
+                    if (tokenValue) {
+                        xhr.setRequestHeader('X-CSRF-TOKEN', tokenValue);
+                        formData.append('X-CSRF-TOKEN', tokenValue);
+                        formData.append('csrf_token', tokenValue);
                     }
                     
                     xhr.upload.onprogress = function(e) {
@@ -246,18 +261,27 @@
                     };
 
                     xhr.onload = function() {
-                        if (xhr.status == 200) {
-                            document.getElementById('upload-result').innerHTML = xhr.responseText;
-                            document.getElementById('upload-progress').style.display = 'none';
+                        document.getElementById('upload-progress').style.display = 'none';
+                        if (xhr.status === 200) {
+                            resultDiv.innerHTML = xhr.responseText;
                             document.getElementById('file-list').innerHTML = '';
                             
-                            // UX Polish: Refresh the processed files list immediately
                             if (typeof loadProcessedFiles === 'function') {
                                 loadProcessedFiles();
                             }
                         } else {
-                            alert('<?= I18N::translate('Fehler beim Upload:') ?> ' + xhr.statusText);
+                            resultDiv.innerHTML = '<div style="margin-top: 20px; padding: 15px; background: #f8d7da; color: #842029; border-radius: 4px;">' +
+                                '<strong>Upload-Fehler (' + xhr.status + '):</strong> ' +
+                                (xhr.responseText || xhr.statusText || 'Unbekannter Serverfehler') +
+                                '</div>';
                         }
+                    };
+
+                    xhr.onerror = function() {
+                        document.getElementById('upload-progress').style.display = 'none';
+                        resultDiv.innerHTML = '<div style="margin-top: 20px; padding: 15px; background: #f8d7da; color: #842029; border-radius: 4px;">' +
+                            '<strong>Netzwerkfehler:</strong> Die Verbindung zum Server konnte nicht hergestellt werden.' +
+                            '</div>';
                     };
 
                     xhr.send(formData);

@@ -6,7 +6,8 @@ Alle relevanten Änderungen am **Webtrees HTR Plugin** (Handschriftenerkennung &
 
 ### 🚩 Mehrzeilige Datensatz-Abgrenzung & 4-Phasen-Erweiterungspaket
 
-#### 🚩 Datensatz-Abgrenzung (Mehrzeilige & Seitenübergreifende Einträge)
+#### 🚩 Datensatz-Abgrenzung & Upload-Fixes
+- **Upload-Button Event Fix (`resources/views/admin.phtml`):** Expliziter `type="button"` Typ und Robuste Event-Handler (`e.preventDefault()`), erweiterte CSRF-Token-Erkennung (`input[name="csrf_token"]` / `meta[name="csrf"]`) sowie präzise Fehler-Rückmeldung im UI.
 - **Zeilen-Flags `🚩 START` & `🏁 ENDE` (`resources/views/editor/rendering.js` & `events.js`):** Manuelle Markierung von Datensatzgrenzen direkt in den Editorzeilen inklusive Tastatur-Shortcuts `S` (Start) und `E` (Ende).
 - **Dual-Level Dataset Extractor (`Services/DatasetCollectorService.php`):** Sammeln von zeilenweisen Bildausschnitten (`saveSample`) sowie vollständigen Mehrzeilen- / Record-Samples (`saveRecordSample`) unter `training/datasets/<script>/records/`.
 - **Rust Engine Entry Grouping (`rust_engine/src/entry_grouping.rs`):** Erweiterung von `EntryLine` um `is_start_flag` und `is_end_flag`.
