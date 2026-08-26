@@ -668,9 +668,9 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             return response('Kein Dateiname angegeben', 400);
         }
 
-        $path = \Genea\ChurchBookHtr\Services\ScanPaths::inputDir() . $filename;
+        $path = \Genea\ChurchBookHtr\Services\ScanPaths::findImageFile($filename);
 
-        if (!file_exists($path)) {
+        if (!$path || !file_exists($path)) {
             return response('Datei nicht gefunden: ' . $filename, 404);
         }
 
@@ -871,26 +871,13 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         $filename = $request->getAttribute('filename') ?? $request->getQueryParams()['filename'] ?? '';
         $filename = basename($filename);
         
-        // Check if files exist (try with extensions if exact match fails)
-        $basePath = \Genea\ChurchBookHtr\Services\ScanPaths::inputDir() . $filename;
-        $realFilename = $filename;
-        
-        if (!file_exists($basePath)) {
-            $found = false;
-            foreach (['.jpg', '.jpeg', '.png', '.djvu', '.JPG', '.JPEG', '.PNG'] as $ext) {
-                if (file_exists($basePath . $ext)) {
-                    $realFilename = $filename . $ext;
-                    $found = true;
-                    break;
-                }
-            }
-            
-            if (!$found) {
-                 return response("Bilddatei nicht gefunden (Suche nach $filename)", 404);
-            }
+        // Smart Image Lookup using ScanPaths::findImageFile (searches input, base, archive + ext)
+        $foundPath = \Genea\ChurchBookHtr\Services\ScanPaths::findImageFile($filename);
+        if (!$foundPath) {
+             return response("Bilddatei nicht gefunden (Suche nach $filename)", 404);
         }
         
-        $filename = $realFilename; // Use the found filename with extension
+        $filename = basename($foundPath); // Use the found filename with extension
 
         $tree = Validator::attributes($request)->treeOptional();
 

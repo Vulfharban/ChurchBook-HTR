@@ -99,40 +99,74 @@ class ScanPaths
             return $pref;
         }
 
-        // Auto-detect relative to this module directory
-        $moduleRoot = dirname(__DIR__);
-        $candidates = [
-            $moduleRoot . '/rust_engine/target/release/htr-engine.exe',
-            $moduleRoot . '/rust_engine/target/debug/htr-engine.exe',
-            $moduleRoot . '/rust_engine/target/release/htr-engine',
-            $moduleRoot . '/rust_engine/target/debug/htr-engine',
-        ];
-
-        foreach ($candidates as $candidate) {
-            if (is_file($candidate)) {
-                return $candidate;
-            }
+        // Auto-detect relative to plugin dir
+        $defaultPath = __DIR__ . '/../rust_engine/target/release/htr-engine.exe';
+        if (is_file($defaultPath)) {
+            return $defaultPath;
         }
 
-        return $pref !== '' ? $pref : ($moduleRoot . '/rust_engine/target/debug/htr-engine.exe');
+        $debugPath = __DIR__ . '/../rust_engine/target/debug/htr-engine.exe';
+        if (is_file($debugPath)) {
+            return $debugPath;
+        }
+
+        return 'htr-engine.exe';
     }
 
     /**
-     * Resolve a scan image file: exact filename first, then with common
-     * extensions. Returns the full path or null if not found.
+     * Smart Image File Finder
+     * Searches inputDir, baseDir, archiveDir (and subfolders) for $filename
+     * supporting all case extensions (.jpg, .jpeg, .png, .djvu, .tif, .webp, etc.)
      */
-    public static function imageFile(string $filename): ?string
+    public static function findImageFile(string $filename): ?string
     {
-        $filename = basename($filename);
-        $exact = self::inputDir() . $filename;
-        if (is_file($exact)) {
-            return $exact;
-        }
-        foreach (['.jpg', '.jpeg', '.png', '.djvu', '.JPG', '.JPEG', '.PNG'] as $ext) {
-            if (is_file($exact . $ext)) {
-                return $exact . $ext;
+        $cleanName = basename($filename);
+        $nameWithoutExt = pathinfo($cleanName, PATHINFO_FILENAME);
+        $extensions = ['', '.jpg', '.jpeg', '.png', '.djvu', '.tif', '.tiff', '.webp', '.bmp', '.JPG', '.JPEG', '.PNG', '.DJVU'];
+
+        $searchDirs = [
+            self::inputDir(),
+            self::baseDir(),
+            self::archiveDir(),
+        ];
+
+        // 1. Direct search in key scan directories
+        foreach ($searchDirs as $dir) {
+            if (!is_dir($dir)) continue;
+            foreach ($extensions as $ext) {
+                $target = rtrim($dir, '/\\') . '/' . $nameWithoutExt . $ext;
+                if (is_file($target)) {
+                    return $target;
+                }
+                $targetExact = rtrim($dir, '/\\') . '/' . $cleanName . $ext;
+                if (is_file($targetExact)) {
+                    return $targetExact;
+                }
             }
         }
+
+        // 2. Recursive search in baseDir as fallback
+        $base = self::baseDir();
+        if (is_dir($base)) {
+            try {
+                $iterator = new \RecursiveIteratorIterator(
+                    new \RecursiveDirectoryIterator($base, \RecursiveDirectoryIterator::SKIP_DOTS),
+                    \RecursiveIteratorIterator::SELF_FIRST
+                );
+                foreach ($iterator as $fileInfo) {
+                    if ($fileInfo->isFile()) {
+                        $currentBaseName = $fileInfo->getBasename();
+                        $currentNameNoExt = pathinfo($currentBaseName, PATHINFO_FILENAME);
+                        if (strcasecmp($currentNameNoExt, $nameWithoutExt) === 0 || strcasecmp($currentBaseName, $cleanName) === 0) {
+                            return $fileInfo->getPathname();
+                        }
+                    }
+                }
+            } catch (\Exception $e) {
+                // Ignore filesystem exceptions
+            }
+        }
+
         return null;
     }
 }
