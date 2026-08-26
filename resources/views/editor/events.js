@@ -186,11 +186,24 @@
             }
         }
 
-        // E: Toggle edit mode (when in baseline mode)
-        if (e.key === 'e' && !e.ctrlKey && !e.altKey) {
+        // S: Toggle Start-Flag for active line
+        if ((e.key === 's' || e.key === 'S') && !e.ctrlKey) {
+            if (document.activeElement.tagName !== 'TEXTAREA' && document.activeElement.tagName !== 'INPUT') {
+                const idx = state.activeLineIndex !== undefined ? state.activeLineIndex : 0;
+                if (window.toggleStartFlag) {
+                    window.toggleStartFlag(idx);
+                }
+            }
+        }
+
+        // E: Toggle edit mode (in baseline mode) OR toggle End-Flag for active line
+        if ((e.key === 'e' || e.key === 'E') && !e.ctrlKey) {
             if (document.activeElement.tagName !== 'TEXTAREA' && document.activeElement.tagName !== 'INPUT') {
                 if (state.baselineMode && window.toggleEditMode) {
                     window.toggleEditMode();
+                } else if (window.toggleEndFlag) {
+                    const idx = state.activeLineIndex !== undefined ? state.activeLineIndex : 0;
+                    window.toggleEndFlag(idx);
                 }
             }
         }

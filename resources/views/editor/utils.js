@@ -212,4 +212,70 @@
     // Export pushToUndo for other modules
     window.pushToUndo = pushToUndo;
 
+    /**
+     * Live Pre-Parser for Kurrent/Sütterlin church book record texts
+     * Extracts name, birth/baptism/marriage/death dates, place names
+     */
+    window.extractEntryMetadata = function (fullText) {
+        if (!fullText || typeof fullText !== 'string') return {};
+
+        const data = {};
+        const text = fullText.trim();
+
+        // 1. Date Extraction (e.g. "den 14. Mai 1842", "14.05.1842", "am 3. October 1899")
+        const months = {
+            'januar': '01', 'jänner': '01', 'jan': '01',
+            'februar': '02', 'feb': '02',
+            'märz': '03', 'maerz': '03', 'mar': '03',
+            'april': '04', 'apr': '04',
+            'mai': '05',
+            'juni': '06', 'jun': '06',
+            'juli': '07', 'jul': '07',
+            'august': '08', 'aug': '08',
+            'september': '09', 'sept': '09', 'sep': '09',
+            'oktober': '10', 'october': '10', 'okt': '10',
+            'november': '11', 'nov': '11',
+            'dezember': '12', 'december': '12', 'dez': '12'
+        };
+
+        const dateRegex = /(?:den|am|die)?\s*(\d{1,2})\.?\s+([A-Za-zäöüÄÖÜ]+|\d{1,2}\.?)\s+(\d{4})/i;
+        const dateMatch = text.match(dateRegex);
+        if (dateMatch) {
+            const day = dateMatch[1].padStart(2, '0');
+            const monthRaw = dateMatch[2].toLowerCase().replace('.', '');
+            const year = dateMatch[3];
+            let month = months[monthRaw] || monthRaw.padStart(2, '0');
+            if (month.length === 2) {
+                data.event_date = `${year}-${month}-${day}`;
+            } else {
+                data.event_date = `${day}. ${dateMatch[2]} ${year}`;
+            }
+        }
+
+        // 2. Event Type (Taufe / Geburt / Heirats / Sterbe)
+        if (/getauft|geboren|gebohren|taufe/i.test(text)) {
+            data.event_type = 'BIRT/BAPM';
+        } else if (/gestorben|verstorben|begraben|tod/i.test(text)) {
+            data.event_type = 'DEAT';
+        } else if (/getraut|heirat|ehe|copulirt|verheirathet/i.test(text)) {
+            data.event_type = 'MARR';
+        }
+
+        // 3. Name Extraction
+        const nameRegex = /(?:kind(?:es)?|getauft|namens|verstorbene[rn]?|verheirathet mit)\s*:?\s*([A-ZÄÖÜ][a-zäöüß]+(?:\s+[A-ZÄÖÜ][a-zäöüß]+){1,2})/i;
+        const nameMatch = text.match(nameRegex);
+        if (nameMatch) {
+            data.name = nameMatch[1].trim();
+        }
+
+        // 4. Place Extraction
+        const placeRegex = /(?:in|zu|aus|in der Pfarrei)\s+([A-ZÄÖÜ][a-zäöüß]+(?:stadt|dorf|berg|burg|au|ow|ka)?)/i;
+        const placeMatch = text.match(placeRegex);
+        if (placeMatch) {
+            data.place = placeMatch[1].trim();
+        }
+
+        return data;
+    };
+
 })(window);

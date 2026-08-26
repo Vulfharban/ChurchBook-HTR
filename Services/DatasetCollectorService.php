@@ -106,6 +106,46 @@ class DatasetCollectorService
     }
 
     /**
+     * Save a multi-line or cross-page record (full text + structured extracted data) into the records training dataset.
+     */
+    public function saveRecordSample(
+        string $scriptType,
+        string $recordId,
+        string $fullText,
+        array $linesMetadata = [],
+        array $extractedData = []
+    ): array {
+        $script = $this->normalizeScriptType($scriptType);
+        $recDir = $this->baseDir . '/' . $script . '/records';
+        if (!is_dir($recDir)) {
+            @mkdir($recDir, 0755, true);
+        }
+
+        $sampleId = 'record_' . date('Ymd_His') . '_' . preg_replace('/[^a-zA-Z0-9_-]/', '', $recordId);
+        $lblPath = $recDir . '/' . $sampleId . '.json';
+
+        $recordData = [
+            'id' => $sampleId,
+            'record_id' => $recordId,
+            'script_type' => $script,
+            'full_text' => trim($fullText),
+            'line_count' => count($linesMetadata),
+            'lines' => $linesMetadata,
+            'extracted_data' => $extractedData,
+            'created_at' => date('c'),
+        ];
+
+        file_put_contents($lblPath, json_encode($recordData, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
+
+        return [
+            'success' => true,
+            'sample_id' => $sampleId,
+            'script_type' => $script,
+            'line_count' => count($linesMetadata),
+        ];
+    }
+
+    /**
      * Get dataset statistics per script type.
      */
     public function getDatasetStats(?string $scriptType = null): array

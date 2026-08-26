@@ -15,6 +15,11 @@ pub struct EntryLine {
     /// Deterministic word boxes in line-local coordinates (deskewed crop)
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub words: Vec<crate::word_segmentation::WordBox>,
+    /// Record boundary flags for user-controlled start/end marking
+    #[serde(default)]
+    pub is_start_flag: bool,
+    #[serde(default)]
+    pub is_end_flag: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -84,7 +89,10 @@ pub fn group_lines_to_entries(
 
         if let Some(entry_num) = detected_num {
             // New entry detected
-            if let Some(entry) = current_entry.take() {
+            if let Some(mut entry) = current_entry.take() {
+                if let Some(last_line) = entry.lines.last_mut() {
+                    last_line.is_end_flag = true;
+                }
                 eprintln!(
                     "  ✅ Finalized entry {} with {} lines",
                     entry.entry_id.unwrap_or(0),
@@ -104,6 +112,8 @@ pub fn group_lines_to_entries(
                     polygon,
                     confidence,
                     words,
+                    is_start_flag: true,
+                    is_end_flag: false,
                 }],
                 extracted_data: None,
             });
@@ -122,6 +132,8 @@ pub fn group_lines_to_entries(
                     polygon,
                     confidence,
                     words,
+                    is_start_flag: false,
+                    is_end_flag: false,
                 });
                 eprintln!(
                     "  ➕ Added line {} to entry #{}",
@@ -141,6 +153,8 @@ pub fn group_lines_to_entries(
                         polygon,
                         confidence,
                         words,
+                        is_start_flag: true,
+                        is_end_flag: false,
                     }],
                     extracted_data: None,
                 });
@@ -150,7 +164,10 @@ pub fn group_lines_to_entries(
     }
 
     // Add last entry
-    if let Some(entry) = current_entry {
+    if let Some(mut entry) = current_entry {
+        if let Some(last_line) = entry.lines.last_mut() {
+            last_line.is_end_flag = true;
+        }
         eprintln!(
             "  ✅ Finalized entry {} with {} lines",
             entry.entry_id.unwrap_or(0),

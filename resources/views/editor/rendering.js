@@ -6,6 +6,30 @@
 (function (window) {
     'use strict';
 
+    window.groupLinesByFlags = function (lines) {
+        if (!lines || !Array.isArray(lines) || lines.length === 0) return [];
+        const entries = [];
+        let currentEntry = null;
+        let entryCount = 0;
+
+        lines.forEach((line, idx) => {
+            if (!currentEntry || line.is_start_flag) {
+                entryCount++;
+                currentEntry = {
+                    entry_id: entryCount,
+                    lines: []
+                };
+                entries.push(currentEntry);
+            }
+            currentEntry.lines.push(line);
+            if (line.is_end_flag && idx < lines.length - 1) {
+                currentEntry = null;
+            }
+        });
+
+        return entries;
+    };
+
     /**
      * Main rendering function for line data
      * Supports multiple input formats (entries, pages, flat lines)
@@ -14,20 +38,15 @@
         const state = window.editorState;
         const els = window.editorElements;
 
-        // Parse data into flat lines array with Entry Context
-        // We need to preserve the Entry grouping structure for rendering headers
         let entriesToRender = [];
 
         if (data) {
             if (data.entries && Array.isArray(data.entries)) {
                 entriesToRender = data.entries;
-
-                // Also flatten for state.lines (used for index-based access)
                 state.lines = [];
                 entriesToRender.forEach(entry => {
                     if (entry.lines) {
                         entry.lines.forEach(line => {
-                            // Link line back to its entry data for easy access
                             line._entryData = entry.extracted_data;
                             line._entryId = entry.entry_id;
                         });
@@ -35,17 +54,21 @@
                     }
                 });
             } else if (data.pages && Array.isArray(data.pages)) {
-                // ... logic for legacy format (convert to pseudo-entries)
                 let lines = [];
                 data.pages.forEach(p => { if (p.lines) lines = lines.concat(p.lines); });
                 state.lines = lines;
-                entriesToRender = [{ lines: lines }]; // Treat as one big entry
             } else if (data.lines && Array.isArray(data.lines)) {
                 state.lines = data.lines;
-                entriesToRender = [{ lines: data.lines }];
             } else if (Array.isArray(data)) {
                 state.lines = data;
-                entriesToRender = [{ lines: data }];
+            }
+        }
+
+        // Dynamically re-group entries by Start/End flags if present
+        if (state.lines && state.lines.length > 0) {
+            const hasFlags = state.lines.some(l => l.is_start_flag || l.is_end_flag);
+            if (hasFlags || (!data || !data.entries)) {
+                entriesToRender = window.groupLinesByFlags(state.lines);
             }
         }
 
@@ -78,15 +101,21 @@
             entryTitle.textContent = entry.entry_id ? `#${entry.entry_id}` : `Eintrag ohne Nr.`;
             entryHeader.appendChild(entryTitle);
 
-            // Show Extracted Data if available
-            if (entry.extracted_data) {
-                const info = document.createElement('small');
-                info.style.color = '#495057';
-                let infoText = [];
-                if (entry.extracted_data.name) infoText.push(`👤 ${entry.extracted_data.name}`);
-                if (entry.extracted_data.birth_date) infoText.push(`🎂 ${entry.extracted_data.birth_date}`);
-                if (entry.extracted_data.death_date) infoText.push(`✝️ ${entry.extracted_data.death_date}`);
+            // Show Live Pre-Parsed Stammdaten (Phase 2)
+            const fullText = (entry.lines || []).map(l => l.text || '').join(' ');
+            const liveMeta = window.extractEntryMetadata ? window.extractEntryMetadata(fullText) : {};
+            const metaData = Object.assign({}, entry.extracted_data || {}, liveMeta);
 
+            const info = document.createElement('small');
+            info.style.color = '#2c3e50';
+            info.style.fontWeight = '500';
+            let infoText = [];
+            if (metaData.name) infoText.push(`👤 ${metaData.name}`);
+            if (metaData.event_date || metaData.birth_date) infoText.push(`🎂 ${metaData.event_date || metaData.birth_date}`);
+            if (metaData.death_date) infoText.push(`✝️ ${metaData.death_date}`);
+            if (metaData.place) infoText.push(`📍 ${metaData.place}`);
+
+            if (infoText.length > 0) {
                 info.textContent = infoText.join(' | ');
                 entryHeader.appendChild(info);
             }
@@ -126,6 +155,35 @@
                     label.className = 'line-label';
                     label.textContent = line.line_number || ('z' + (lineIndexInEntry + 1));
                     lineDiv.appendChild(label);
+
+                    // === Record Boundary Flags (Option C) ===
+                    const flagBtns = document.createElement('div');
+                    flagBtns.className = 'line-flag-btns';
+                    flagBtns.style.display = 'inline-flex';
+                    flagBtns.style.gap = '3px';
+                    flagBtns.style.marginRight = '8px';
+
+                    const startBtn = document.createElement('button');
+                    startBtn.type = 'button';
+                    startBtn.className = 'btn btn-xs ' + (line.is_start_flag ? 'btn-success' : 'btn-outline-secondary');
+                    startBtn.style.padding = '1px 4px';
+                    startBtn.style.fontSize = '0.7em';
+                    startBtn.innerHTML = '🚩 Start';
+                    startBtn.title = 'Datensatz-Start hier markieren (Shortcut: S)';
+                    startBtn.onclick = (e) => { e.stopPropagation(); window.toggleStartFlag(currentIndex); };
+                    flagBtns.appendChild(startBtn);
+
+                    const endBtn = document.createElement('button');
+                    endBtn.type = 'button';
+                    endBtn.className = 'btn btn-xs ' + (line.is_end_flag ? 'btn-danger' : 'btn-outline-secondary');
+                    endBtn.style.padding = '1px 4px';
+                    endBtn.style.fontSize = '0.7em';
+                    endBtn.innerHTML = '🏁 Ende';
+                    endBtn.title = 'Datensatz-Ende hier markieren (Shortcut: E)';
+                    endBtn.onclick = (e) => { e.stopPropagation(); window.toggleEndFlag(currentIndex); };
+                    flagBtns.appendChild(endBtn);
+
+                    lineDiv.appendChild(flagBtns);
 
                     const contentDiv = document.createElement('div');
                     contentDiv.style.flex = '1';
@@ -605,6 +663,24 @@
 
         if (window.renderData) {
             window.renderData();
+        }
+    };
+
+    window.toggleStartFlag = function (lineIndex) {
+        const state = window.editorState;
+        if (!state.lines || !state.lines[lineIndex]) return;
+        state.lines[lineIndex].is_start_flag = !state.lines[lineIndex].is_start_flag;
+        if (window.renderData) {
+            window.renderData({ lines: state.lines });
+        }
+    };
+
+    window.toggleEndFlag = function (lineIndex) {
+        const state = window.editorState;
+        if (!state.lines || !state.lines[lineIndex]) return;
+        state.lines[lineIndex].is_end_flag = !state.lines[lineIndex].is_end_flag;
+        if (window.renderData) {
+            window.renderData({ lines: state.lines });
         }
     };
 
