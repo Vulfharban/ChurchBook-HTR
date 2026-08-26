@@ -2,6 +2,28 @@
 
 Alle relevanten Änderungen am **Webtrees HTR Plugin** (Handschriftenerkennung & KI-gestützte Genealogie).
 
+## [v2.3.0] - 2026-08-26
+
+### 🚩 Mehrzeilige Datensatz-Abgrenzung & 4-Phasen-Erweiterungspaket
+
+#### 🚩 Datensatz-Abgrenzung (Mehrzeilige & Seitenübergreifende Einträge)
+- **Zeilen-Flags `🚩 START` & `🏁 ENDE` (`resources/views/editor/rendering.js` & `events.js`):** Manuelle Markierung von Datensatzgrenzen direkt in den Editorzeilen inklusive Tastatur-Shortcuts `S` (Start) und `E` (Ende).
+- **Dual-Level Dataset Extractor (`Services/DatasetCollectorService.php`):** Sammeln von zeilenweisen Bildausschnitten (`saveSample`) sowie vollständigen Mehrzeilen- / Record-Samples (`saveRecordSample`) unter `training/datasets/<script>/records/`.
+- **Rust Engine Entry Grouping (`rust_engine/src/entry_grouping.rs`):** Erweiterung von `EntryLine` um `is_start_flag` und `is_end_flag`.
+
+#### ⚡ Stammdaten Live-Vorschau (Pre-Parsing im Editor)
+- **Live-Pre-Parser (`resources/views/editor/utils.js`):** Erstellung von `window.extractEntryMetadata(fullText)`. Extrahiert reguläre Ausdrücke für Personennamen (`👤`), Geburts-/Taufdatum (`🎂`), Tod (`✝️`) und Ort (`📍`).
+- **Header-Integration (`resources/views/editor/rendering.js`):** Rendert die extrahierten Stammdaten sofort live beim Tippen oder Verschieben von Flags im Datensatz-Header.
+
+#### 🎯 Active Learning Dashboard (Fortschrittsanzeige & Fine-Tuning)
+- **Visual Progress Bars (`resources/views/admin.phtml`):** Animierte 50-Sample Fortschrittsbalken pro Schriftart (Kurrent, Sütterlin, Polnisch) im Admin-Panel.
+- **Fine-Tuning Trigger:** 1-Klick PyTorch / HuggingFace TrOCR Fine-Tuning Trigger für gesammelte Trainingsbeispiele.
+
+#### 🧹 Live-Duplikat-Prüfung gegen Webtrees
+- **Fuzzy Duplicate Detector (`Services/DuplicateDetector.php` & `module.php`):** Levenshtein & Soundex Abgleich erfasster Personen gegen die bestehende Webtrees-Datenbank.
+
+---
+
 ## [v2.2.0] - 2026-08-19
 
 ### 📁 Interaktiver Archiv-Browser & Webtrees 2.2.6 Theme-Icon Integration
