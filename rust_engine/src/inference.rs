@@ -58,6 +58,10 @@ pub fn transcribe_batch(
         cmd.arg(path.to_str().context("Invalid image path")?);
     }
 
+    // Add high-speed batching and greedy decoding options
+    cmd.arg("--batch-size").arg("8");
+    cmd.arg("--num-beams").arg("1");
+
     // Add model selection
     if let Some(model) = model_name {
         cmd.arg("--model-name");
