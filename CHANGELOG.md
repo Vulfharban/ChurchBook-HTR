@@ -1,5 +1,22 @@
 # Changelog – ChurchBook HTR Plugin (Webtrees)
 
+## [2.0.0-alpha.4] - 2026-12-22
+
+### Lokale Feld-Extraktion, GEDCOM-Normalisierung & Webtrees-Transaktionsfix
+
+- **Regelbasierter `EntityExtractor` (`src/Services/EntityExtractor.php`, `module.php`, `editor.phtml`, `editor.js`):**
+  - Automatische Erkennung aus historischen deutschen Kirchenbuch-Texten (inkl. `Xbr`/`9br`/`7br`, `dito`, zeilenübergreifender Namen, Orten nach `zu`/`in`/`ex`, Berufen und Paten nach `Gefattern`/`Gevattern`/`Paten`/`Testes`).
+  - Neuer Button **`Felder aus Text erkennen`** im Editor sowie automatische Extraktion beim Speichern/Übernehmen leerer Entitäten.
+  - Zeilenübergreifendes 3-Farben-Highlighting (`\s+`-Matching).
+- **Webtrees-Import- & GEDCOM-Fixes (`src/Services/BaptismImporter.php`, `module.php`, `editor.phtml`, `editor.js`):**
+  - Namensfelder werden exakt wie in Webtrees geschrieben: `1 NAME Vorname /Nachname/`, `2 TYPE birth`, `2 GIVN`, `2 SURN`.
+  - Historische Daten (`d. 23 Xbr (Dezember)`, `d. 26. dito`, `7br`/`8br`/`9br`/`10br`/`eod.`) werden zu gültigen GEDCOM-Daten normalisiert (`23 DEC 1676`, `26 DEC 1676`); `dito` erbt Monat und Jahr vom Geburtsdatum.
+  - Neues kompaktes **`Jahr`**-Feld neben `Buchseite` und `Eintrag Nr.` für Einträge ohne Jahreszahl im Block-Text.
+  - Ziel-Stammbaum wird bevorzugt vom Projekt (`tree_name`) übernommen und direkt neben **„In Webtrees einfügen“** angezeigt.
+  - Eigene Inline-Statuszeile direkt unter dem Import-Button inkl. Scroll-to-Error bei Validierungs-/HTTP-Fehlern.
+- **Datenbank-Transaktionsfix (`module.php`, `src/Database/Migrations.php`):**
+  - `Migrations::run()` wird jetzt in `boot()` aufgerufen und überspringt DDL innerhalb aktiver Webtrees-PDO-Transaktionen (`There is no active transaction`-Fix für MySQL/MariaDB).
+
 ## [2.0.0-alpha.3] - 2026-12-22
 
 ### Webtrees-Quellenformat (OFB Plate), `htr-engine`-Fix & Sync-Schutz
