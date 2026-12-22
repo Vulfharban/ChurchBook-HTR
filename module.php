@@ -719,6 +719,168 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         return response(json_encode(['success' => true]), 200, ['Content-Type' => 'application/json']);
     }
 
+    public function postRecognizeBlockAction(ServerRequestInterface $request): ResponseInterface
+    {
+        $this->requireAdmin($request);
+        $repo = $this->repo();
+        $payload = json_decode((string) $request->getBody(), true) ?: (array) ($request->getParsedBody() ?? []);
+        $pageId = (int) ($payload['page_id'] ?? 0);
+        $onlyBlockId = isset($payload['block_id']) && (int) $payload['block_id'] > 0 ? (int) $payload['block_id'] : 0;
+
+        $page = $repo->getPage($pageId);
+        if (!$page || !is_file((string) $page->storage_path)) {
+            return response(json_encode(['success' => false, 'error' => 'Seite oder Scan-Datei nicht gefunden.']), 404, ['Content-Type' => 'application/json']);
+        }
+
+        $targets = [];
+        if ($onlyBlockId > 0) {
+            $b = $repo->getBlock($onlyBlockId);
+            if ($b && (int) $b->page_id === $pageId) {
+                $targets[] = $b;
+            }
+        } else {
+            $targets = $repo->listBlocks($pageId);
+        }
+
+        if ($targets === []) {
+            return response(json_encode(['success' => false, 'error' => 'Keine Blöcke zum Erkennen vorhanden.']), 400, ['Content-Type' => 'application/json']);
+        }
+
+        $chain = ProviderChain::fromSettings($repo, __DIR__);
+        $updated = [];
+        $errors = [];
+        $lastProvider = 'none';
+
+        foreach ($targets as $blk) {
+            $cropPath = $this->cropBlockToTemp(
+                (string) $page->storage_path,
+                (float) $blk->x,
+                (float) $blk->y,
+                (float) $blk->w,
+                (float) $blk->h
+            );
+            $imgToSend = $cropPath ?: (string) $page->storage_path;
+
+            $res = $chain->recognizePage(
+                $imgToSend,
+                (string) $page->language,
+                (string) $blk->entry_type,
+                'single',
+                0.5
+            );
+            if ($cropPath) {
+                @unlink($cropPath);
+            }
+
+            if (!empty($res['errors'])) {
+                $errors = array_merge($errors, $res['errors']);
+            }
+            $lastProvider = (string) ($res['provider'] ?? 'none');
+            if ($lastProvider === 'none' || empty($res['blocks'])) {
+                continue;
+            }
+
+            // Merge returned blocks inside this cropped snippet into the single user block
+            $texts = [];
+            $lines = [];
+            $entities = [];
+            $confSum = 0.0;
+            $confCnt = 0;
+
+            foreach ($res['blocks'] as $rb) {
+                $t = trim((string) ($rb['text'] ?? ''));
+                if ($t !== '') {
+                    $texts[] = $t;
+                }
+                $confSum += (float) ($rb['confidence'] ?? 0.5);
+                $confCnt++;
+
+                foreach (($rb['lines'] ?? []) as $ln) {
+                    $lines[] = [
+                        'x'          => (float) $blk->x + ((float) ($ln['x'] ?? 0.02)) * (float) $blk->w,
+                        'y'          => (float) $blk->y + ((float) ($ln['y'] ?? 0.05)) * (float) $blk->h,
+                        'w'          => max(0.01, ((float) ($ln['w'] ?? 0.96)) * (float) $blk->w),
+                        'h'          => max(0.01, ((float) ($ln['h'] ?? 0.08)) * (float) $blk->h),
+                        'text'       => (string) ($ln['text'] ?? ''),
+                        'confidence' => (float) ($ln['confidence'] ?? 0.5),
+                    ];
+                }
+                foreach (($rb['entities'] ?? []) as $ent) {
+                    if (!empty($ent['value'])) {
+                        $entities[] = $ent;
+                    }
+                }
+            }
+
+            $mergedText = implode("\n", $texts);
+            $avgConf = $confCnt > 0 ? ($confSum / $confCnt) : 0.0;
+            $repo->updateBlockRecognition((int) $blk->id, $mergedText, $avgConf, $lines, $entities);
+
+            $updated[] = [
+                'id'             => (int) $blk->id,
+                'raw_text'       => $mergedText,
+                'corrected_text' => $mergedText,
+                'status'         => 'detected',
+                'confidence'     => $avgConf,
+                'lines'          => $repo->listLines((int) $blk->id),
+                'entities'       => $repo->listEntities((int) $blk->id),
+            ];
+        }
+
+        if ($updated === []) {
+            $hint = $errors !== []
+                ? implode(' | ', array_unique($errors))
+                : 'Kein aktiver HTR-Provider konfiguriert. Bitte unter „Provider & API“ z. B. Gemini Free Tier oder lokales Ollama eintragen.';
+            return response(json_encode(['success' => false, 'error' => $hint], JSON_UNESCAPED_UNICODE), 400, ['Content-Type' => 'application/json']);
+        }
+
+        $repo->updatePage($pageId, [
+            'provider_used' => $lastProvider,
+            'error_message' => $errors !== [] ? implode(' | ', array_unique($errors)) : null,
+        ]);
+
+        return response(json_encode([
+            'success'  => true,
+            'provider' => $lastProvider,
+            'blocks'   => $updated,
+            'warnings' => array_values(array_unique($errors)),
+        ], JSON_UNESCAPED_UNICODE), 200, ['Content-Type' => 'application/json']);
+    }
+
+    /**
+     * Crops a normalized rectangle from a scan image to a temporary PNG using PHP GD.
+     */
+    private function cropBlockToTemp(string $srcPath, float $x, float $y, float $w, float $h): ?string
+    {
+        if (!function_exists('imagecreatefromstring') || !function_exists('imagecrop')) {
+            return null;
+        }
+        $raw = @file_get_contents($srcPath);
+        if ($raw === false) {
+            return null;
+        }
+        $im = @imagecreatefromstring($raw);
+        if (!$im) {
+            return null;
+        }
+        $iw = imagesx($im);
+        $ih = imagesy($im);
+        $cx = max(0, min($iw - 10, (int) floor($x * $iw)));
+        $cy = max(0, min($ih - 10, (int) floor($y * $ih)));
+        $cw = max(10, min($iw - $cx, (int) ceil($w * $iw)));
+        $ch = max(10, min($ih - $cy, (int) ceil($h * $ih)));
+
+        $cropped = @imagecrop($im, ['x' => $cx, 'y' => $cy, 'width' => $cw, 'height' => $ch]);
+        imagedestroy($im);
+        if (!$cropped) {
+            return null;
+        }
+        $tmp = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'htr_crop_' . uniqid('', true) . '.png';
+        $ok = @imagepng($cropped, $tmp);
+        imagedestroy($cropped);
+        return $ok && is_file($tmp) ? $tmp : null;
+    }
+
     // -------------------------------------------------------------------------
     // Webtrees Import (MVP: Taufe)
     // -------------------------------------------------------------------------

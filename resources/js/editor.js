@@ -21,6 +21,14 @@
   const familyEl = document.getElementById('htr-family-xref');
   const drawToggleBtn = document.getElementById('htr-draw-toggle');
   const deleteBtn = document.getElementById('htr-delete-block');
+  const scanImg = document.getElementById('htr-scan-img');
+  const zoomBox = document.getElementById('htr-zoom-box');
+  const zoomCanvas = document.getElementById('htr-zoom-canvas');
+  const zoomLabel = document.getElementById('htr-zoom-label');
+  const zoomToggleBtn = document.getElementById('htr-zoom-toggle');
+  const providerLabel = document.getElementById('htr-provider-label');
+  const helpModal = document.getElementById('htr-help-modal');
+  let zoomOpen = false;
 
   function escHtml(s) {
     return String(s ?? '').replace(/[&<>"']/g, (c) => ({
@@ -229,9 +237,31 @@
     });
   }
 
+  function renderZoom() {
+    if (!zoomBox || !zoomCanvas || !scanImg) return;
+    zoomBox.classList.toggle('open', zoomOpen);
+    if (!zoomOpen) return;
+    const b = blocks[activeIndex];
+    if (!b || !scanImg.complete || scanImg.naturalWidth === 0) return;
+
+    zoomLabel.textContent = `Vergrößerte Ansicht: Block #${activeIndex + 1} (${b.side})`;
+    const sx = Math.max(0, Number(b.x) * scanImg.naturalWidth);
+    const sy = Math.max(0, Number(b.y) * scanImg.naturalHeight);
+    const sw = Math.max(10, Number(b.w) * scanImg.naturalWidth);
+    const sh = Math.max(10, Number(b.h) * scanImg.naturalHeight);
+    const outW = Math.min(1400, Math.max(600, Math.round(sw)));
+    const outH = Math.max(60, Math.round(outW * (sh / sw)));
+    zoomCanvas.width = outW;
+    zoomCanvas.height = outH;
+    const ctx = zoomCanvas.getContext('2d');
+    ctx.clearRect(0, 0, outW, outH);
+    ctx.drawImage(scanImg, sx, sy, sw, sh, 0, 0, outW, outH);
+  }
+
   function renderAll() {
     renderOverlay();
     renderBlockTabs();
+    renderZoom();
     const b = blocks[activeIndex];
     if (!b) {
       textEl.value = '';
@@ -446,6 +476,91 @@
       setStatus(data.error || 'Import fehlgeschlagen.', false);
     }
   });
+
+  // Zoom toggle
+  zoomToggleBtn?.addEventListener('click', () => {
+    zoomOpen = !zoomOpen;
+    renderZoom();
+  });
+  document.getElementById('htr-zoom-close')?.addEventListener('click', () => {
+    zoomOpen = false;
+    renderZoom();
+  });
+  scanImg?.addEventListener('load', () => { if (zoomOpen) renderZoom(); });
+
+  // Help overlay
+  document.getElementById('htr-help-open')?.addEventListener('click', () => helpModal?.classList.add('open'));
+  document.getElementById('htr-help-close')?.addEventListener('click', () => helpModal?.classList.remove('open'));
+  helpModal?.addEventListener('click', (ev) => {
+    if (ev.target === helpModal) helpModal.classList.remove('open');
+  });
+  window.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape') helpModal?.classList.remove('open');
+  });
+
+  // Quick placeholder marker buttons
+  document.querySelectorAll('.htr-marker-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const marker = btn.dataset.marker || '[?]';
+      const start = textEl.selectionStart ?? textEl.value.length;
+      const end = textEl.selectionEnd ?? textEl.value.length;
+      const selected = textEl.value.slice(start, end);
+      let insert = marker;
+      if (marker === '[Wort?]' && selected.trim() !== '') {
+        insert = `[${selected.trim()}?]`;
+      }
+      textEl.value = textEl.value.slice(0, start) + insert + textEl.value.slice(end);
+      const caret = start + insert.length;
+      textEl.focus();
+      textEl.setSelectionRange(caret, caret);
+      const b = blocks[activeIndex];
+      if (b) {
+        b.corrected_text = textEl.value;
+        highlightEl.innerHTML = renderHighlight(textEl.value, b.entities);
+      }
+    });
+  });
+
+  // Recognize single block or all blocks (cropped on server)
+  async function recognizeBlocks(onlyBlockId) {
+    if (!cfg.recognizeUrl) return;
+    setStatus(onlyBlockId ? 'Block wird zugeschnitten & erkannt…' : 'Alle Blöcke werden zugeschnitten & erkannt…', true);
+    const res = await fetch(cfg.recognizeUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': cfg.csrfToken || '' },
+      body: JSON.stringify({
+        _csrf: cfg.csrfToken || '',
+        page_id: cfg.pageId,
+        block_id: onlyBlockId || 0,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!data.success) {
+      setStatus(data.error || 'Texterkennung fehlgeschlagen.', false);
+      return;
+    }
+    if (providerLabel && data.provider) providerLabel.textContent = data.provider;
+    (data.blocks || []).forEach((ub) => {
+      const local = blocks.find((b) => Number(b.id) === Number(ub.id));
+      if (local) {
+        local.raw_text = ub.raw_text;
+        local.corrected_text = ub.corrected_text;
+        local.status = ub.status;
+        local.confidence = ub.confidence;
+        local.lines = ub.lines || [];
+        local.entities = ub.entities || [];
+      }
+    });
+    renderAll();
+    const warn = data.warnings && data.warnings.length ? ` (Hinweis: ${data.warnings.join(' | ')})` : '';
+    setStatus(`${(data.blocks || []).length} Block/Blöcke über „${data.provider}“ erkannt.${warn}`, true);
+  }
+
+  document.getElementById('htr-recognize-one')?.addEventListener('click', () => {
+    const b = blocks[activeIndex];
+    if (b) recognizeBlocks(b.id);
+  });
+  document.getElementById('htr-recognize-all')?.addEventListener('click', () => recognizeBlocks(0));
 
   renderAll();
 })();

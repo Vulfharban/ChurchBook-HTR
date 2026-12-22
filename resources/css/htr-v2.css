@@ -129,6 +129,41 @@ body.htr-v2 {
 .htr-line-item input { flex: 1; padding: 6px 8px; border: 1px solid var(--htr-border); border-radius: 5px; font-size: 13px; }
 .htr-line-item button { padding: 5px 8px; font-size: 12px; }
 
+.htr-marker-bar { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 6px; }
+.htr-marker-btn {
+  padding: 3px 8px; font-size: 12px; font-weight: 600;
+  border: 1px solid var(--htr-border); border-radius: 5px;
+  background: #f8fafc; color: #334155; cursor: pointer;
+}
+.htr-marker-btn:hover { background: #e2e8f0; }
+
+.htr-zoom-box {
+  position: sticky; top: 0; z-index: 10;
+  background: #0f172a; border: 2px solid #f97316; border-radius: 8px;
+  margin-bottom: 10px; overflow: hidden; display: none;
+}
+.htr-zoom-box.open { display: block; }
+.htr-zoom-head {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 4px 10px; color: #f8fafc; font-size: 12px; background: #1e293b;
+}
+.htr-zoom-viewport { width: 100%; overflow: hidden; position: relative; background: #fff; }
+.htr-zoom-viewport img { display: block; transform-origin: top left; max-width: none; }
+
+.htr-modal-backdrop {
+  position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55);
+  display: none; align-items: center; justify-content: center; z-index: 1000;
+  padding: 16px;
+}
+.htr-modal-backdrop.open { display: flex; }
+.htr-modal {
+  background: #fff; border-radius: 10px; max-width: 620px; width: 100%;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.3); padding: 20px 22px;
+}
+.htr-modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+.htr-modal-head h3 { margin: 0; }
+.htr-modal-close { border: none; background: transparent; font-size: 22px; cursor: pointer; color: #647084; }
+
 /* Only 3 inline highlight colors: person, date, entry_type */
 .htr-hl-person { background: var(--htr-person-bg); color: var(--htr-person-fg); padding: 1px 4px; border-radius: 4px; font-weight: 600; }
 .htr-hl-date { background: var(--htr-date-bg); color: var(--htr-date-fg); padding: 1px 4px; border-radius: 4px; font-weight: 600; }

@@ -259,6 +259,19 @@ final class Repository
         }
     }
 
+    public function updateBlockRecognition(int $blockId, string $text, float $confidence, array $lines, array $entities): void
+    {
+        DB::table('htr_blocks')->where('id', $blockId)->update([
+            'raw_text'       => $text,
+            'corrected_text' => $text,
+            'status'         => 'detected',
+            'confidence'     => max(0.0, min(1.0, $confidence)),
+            'updated_at'     => date('Y-m-d H:i:s'),
+        ]);
+        $this->replaceBlockLines($blockId, $lines);
+        $this->replaceBlockEntities($blockId, $entities);
+    }
+
     public function replaceBlockEntities(int $blockId, array $entities): void
     {
         DB::table('htr_entities')->where('block_id', $blockId)->delete();
