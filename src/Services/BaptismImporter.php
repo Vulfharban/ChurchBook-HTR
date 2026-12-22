@@ -9,39 +9,114 @@ use Fisharebest\Webtrees\Tree;
 
 /**
  * MVP Webtrees importer for baptism (Taufe) entries.
- * Supports creating a new Individual (INDI) and optionally attaching as child (CHIL) to an existing Family (FAM).
+ * Generates the exact Webtrees GEDCOM layout:
+ * - BIRT with DATE, PLAC, SOUR (@S...@ or text), PAGE, DATA/TEXT (TRANSKRIPTION + METADATEN)
+ * - CHR with DATE, PLAC, NOTE Paten: ..., SOUR/PAGE
+ * - NO automatic DEAT Y (left open so burial records can be linked later)
+ * - Optional FAMC/CHIL attachment to an existing family
  */
 final class BaptismImporter
 {
     /**
      * @param array<string, string> $fields Keys: child, birth_date, bapt_date, father, mother, place, occupation, godparents
+     * @param array<string, mixed>  $meta   Keys: source_xref, source_label, image_name, side, book_page, entry_no, quality, year
      * @return array{success:bool, xref?:string, target_type?:string, action?:string, message?:string, error?:string}
      */
-    public function import(Tree $tree, array $fields, string $rawText, string $sourceLabel, string $familyXref = ''): array
-    {
+    public function import(
+        Tree $tree,
+        array $fields,
+        string $rawText,
+        string $sourceLabel,
+        string $familyXref = '',
+        array $meta = []
+    ): array {
         $childName = trim((string) ($fields['child'] ?? ''));
         if ($childName === '') {
             return ['success' => false, 'error' => 'Bitte mindestens den Namen des Täuflings angeben.'];
         }
 
-        $gedName = $this->formatGedcomName($childName);
-        $lines = [
-            '0 @@ INDI',
-            '1 NAME ' . $gedName,
-        ];
-
-        $birthDate = trim((string) ($fields['birth_date'] ?? ''));
-        $baptDate  = trim((string) ($fields['bapt_date'] ?? ''));
-        $place     = trim((string) ($fields['place'] ?? ''));
-
-        if ($birthDate !== '') {
-            $lines[] = '1 BIRT';
-            $lines[] = '2 DATE ' . $birthDate;
-            if ($place !== '') {
-                $lines[] = '2 PLAC ' . $place;
-            }
+        $sourceXref = strtoupper(trim((string) ($meta['source_xref'] ?? ''), " @\t\n\r"));
+        if ($sourceXref !== '' && Registry::sourceFactory()->make($sourceXref, $tree) === null) {
+            return ['success' => false, 'error' => 'Quelle @' . $sourceXref . '@ wurde im Stammbaum nicht gefunden.'];
         }
 
+        $birthDate  = trim((string) ($fields['birth_date'] ?? ''));
+        $baptDate   = trim((string) ($fields['bapt_date'] ?? ''));
+        $place      = trim((string) ($fields['place'] ?? ''));
+        $godparents = trim((string) ($fields['godparents'] ?? ''));
+        $bookPage   = trim((string) ($meta['book_page'] ?? ''));
+        $entryNo    = trim((string) ($meta['entry_no'] ?? ''));
+        $quality    = trim((string) ($meta['quality'] ?? 'mäßig lesbar'));
+        $imageName  = trim((string) ($meta['image_name'] ?? ''));
+        $sideRaw    = (string) ($meta['side'] ?? '');
+        $sideLabel  = $sideRaw === 'right' ? 'rechts' : ($sideRaw === 'left' ? 'links' : 'ganze Seite');
+
+        $year = trim((string) ($meta['year'] ?? ''));
+        if ($year === '' && preg_match('/\b(1[5-9]\d{2}|20\d{2})\b/', $birthDate . ' ' . $baptDate . ' ' . $rawText, $ym)) {
+            $year = $ym[1];
+        }
+
+        $pageParts = [];
+        if ($bookPage !== '') {
+            $pageParts[] = 'Seite ' . $bookPage;
+        }
+        $subRef = trim(($year !== '' ? $year . ' ' : '') . ($entryNo !== '' ? 'Nr. ' . $entryNo : ''));
+        if ($subRef !== '') {
+            $pageParts[] = $subRef;
+        }
+        $pageCitation = implode(' / ', $pageParts);
+
+        $lines = [
+            '0 @@ INDI',
+            '1 NAME ' . $this->formatGedcomName($childName),
+        ];
+
+        // 1 BIRT with full source citation + TRANSKRIPTION + METADATEN
+        $lines[] = '1 BIRT';
+        if ($birthDate !== '') {
+            $lines[] = '2 DATE ' . $birthDate;
+        }
+        if ($place !== '') {
+            $lines[] = '2 PLAC ' . $place;
+        }
+
+        $sourValue = $sourceXref !== '' ? '@' . $sourceXref . '@' : ($sourceLabel !== '' ? $sourceLabel : 'Kirchenbuch');
+        $lines[] = '2 SOUR ' . $sourValue;
+        if ($pageCitation !== '') {
+            $lines[] = '3 PAGE ' . $pageCitation;
+        }
+
+        $textLines = ['=== TRANSKRIPTION ==='];
+        $rawLines = preg_split('/\r\n|\r|\n/', trim($rawText)) ?: [];
+        $lineIdx = 1;
+        foreach ($rawLines as $rl) {
+            $rl = trim($rl);
+            if ($rl === '') {
+                continue;
+            }
+            $textLines[] = preg_match('/^Zeile\s+\d+:/i', $rl) ? $rl : ('Zeile ' . $lineIdx . ': ' . $rl);
+            $lineIdx++;
+        }
+        $textLines[] = '';
+        $textLines[] = '=== METADATEN ===';
+        if ($imageName !== '') {
+            $textLines[] = 'Bild: ' . $imageName;
+        }
+        $textLines[] = $sideLabel . ($bookPage !== '' ? ', Seite: ' . $bookPage : '');
+        if ($entryNo !== '' || $year !== '') {
+            $textLines[] = trim(($entryNo !== '' ? 'Eintrag Nr. ' . $entryNo : '') . ($entryNo !== '' && $year !== '' ? ', ' : '') . $year);
+        }
+        if ($quality !== '') {
+            $textLines[] = 'Qualität: ' . $quality;
+        }
+
+        $lines[] = '3 DATA';
+        $lines[] = '4 TEXT ' . array_shift($textLines);
+        foreach ($textLines as $tl) {
+            $lines[] = '5 CONT ' . $tl;
+        }
+
+        // 1 CHR (Taufe) with godparents NOTE and source/page citation
         $lines[] = '1 CHR';
         if ($baptDate !== '') {
             $lines[] = '2 DATE ' . $baptDate;
@@ -49,31 +124,30 @@ final class BaptismImporter
         if ($place !== '') {
             $lines[] = '2 PLAC ' . $place;
         }
+        if ($godparents !== '') {
+            $lines[] = '2 NOTE Paten: ' . $godparents;
+        }
+        $lines[] = '2 SOUR ' . $sourValue;
+        if ($pageCitation !== '') {
+            $lines[] = '3 PAGE ' . $pageCitation;
+        }
 
-        $noteParts = [];
+        // Extra parent / occupation note (when not linked to a family yet)
+        $extraNotes = [];
         if (!empty($fields['father'])) {
-            $noteParts[] = 'Vater: ' . trim($fields['father']);
+            $extraNotes[] = 'Vater: ' . trim($fields['father']);
         }
         if (!empty($fields['mother'])) {
-            $noteParts[] = 'Mutter: ' . trim($fields['mother']);
+            $extraNotes[] = 'Mutter: ' . trim($fields['mother']);
         }
         if (!empty($fields['occupation'])) {
-            $noteParts[] = 'Beruf: ' . trim($fields['occupation']);
+            $extraNotes[] = 'Beruf: ' . trim($fields['occupation']);
         }
-        if (!empty($fields['godparents'])) {
-            $noteParts[] = 'Paten: ' . trim($fields['godparents']);
-        }
-        if ($sourceLabel !== '') {
-            $noteParts[] = 'Quelle: ' . $sourceLabel;
-        }
-        if ($rawText !== '') {
-            $noteParts[] = 'Transkription: ' . preg_replace('/\s+/', ' ', trim($rawText));
+        if ($extraNotes !== []) {
+            $lines[] = '1 NOTE ' . implode(' | ', $extraNotes);
         }
 
-        if ($noteParts !== []) {
-            $lines[] = '1 NOTE ' . implode(' | ', $noteParts);
-        }
-
+        // Optional existing family link
         $familyXref = strtoupper(trim($familyXref, " @\t\n\r"));
         $family = null;
         if ($familyXref !== '') {
@@ -96,7 +170,7 @@ final class BaptismImporter
                     'xref'        => $xref,
                     'target_type' => 'family',
                     'action'      => 'appended',
-                    'message'     => "Person {$xref} angelegt und Familie {$familyXref} als Kind hinzugefügt.",
+                    'message'     => "Person {$xref} angelegt (ohne Tod-Flag) und Familie {$familyXref} als Kind hinzugefügt.",
                 ];
             }
 
@@ -105,7 +179,7 @@ final class BaptismImporter
                 'xref'        => $xref,
                 'target_type' => 'individual',
                 'action'      => 'created',
-                'message'     => "Neue Person {$xref} erfolgreich angelegt.",
+                'message'     => "Neue Person {$xref} erfolgreich angelegt (inkl. Quelle & Transkription, ohne Tod-Flag).",
             ];
         } catch (\Throwable $e) {
             return ['success' => false, 'error' => 'Webtrees-Import fehlgeschlagen: ' . $e->getMessage()];

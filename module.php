@@ -244,6 +244,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         $id = $this->repo()->createProject([
             'name'               => $name,
             'tree_name'          => $tree,
+            'source_xref'        => (string) ($body['source_xref'] ?? ''),
             'default_language'   => $lang,
             'default_entry_type' => $type,
             'default_layout'     => $layout,
@@ -251,6 +252,18 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         ]);
 
         return redirect($this->moduleUrl('ProjectDetail', ['id' => $id, 'tree' => $tree]));
+    }
+
+    public function postUpdateProjectSourceAction(ServerRequestInterface $request): ResponseInterface
+    {
+        $this->requireAdmin($request);
+        $body = (array) ($request->getParsedBody() ?? []);
+        $id = (int) ($body['project_id'] ?? 0);
+        $tree = (string) ($body['tree'] ?? '');
+        if ($id > 0) {
+            $this->repo()->updateProjectSource($id, (string) ($body['source_xref'] ?? ''));
+        }
+        return redirect($this->moduleUrl('ProjectDetail', ['id' => $id, 'tree' => $tree, 'saved' => '1']));
     }
 
     public function getProjectDetailAction(ServerRequestInterface $request): ResponseInterface
@@ -273,6 +286,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             'entryTypes' => EntryTypes::options(),
             'layouts'    => LayoutTypes::options(),
             'error'      => Validator::queryParams($request)->string('error', ''),
+            'saved'      => Validator::queryParams($request)->string('saved', '') === '1',
         ]);
         return response($html);
     }
@@ -915,8 +929,21 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             return response(json_encode(['success' => false, 'error' => 'Keine Berechtigung für diesen Stammbaum.']), 403, ['Content-Type' => 'application/json']);
         }
 
+        $block = $blockId > 0 ? $repo->getBlock($blockId) : null;
+        $page = $block ? $repo->getPage((int) $block->page_id) : null;
+        $project = $page ? $repo->getProject((int) $page->project_id) : null;
+
+        $meta = [
+            'source_xref' => (string) ($payload['source_xref'] ?? ($project->source_xref ?? '')),
+            'image_name'  => (string) ($page->filename ?? ''),
+            'side'        => (string) ($block->side ?? ''),
+            'book_page'   => (string) ($payload['book_page'] ?? ''),
+            'entry_no'    => (string) ($payload['entry_no'] ?? ''),
+            'quality'     => (string) ($payload['quality'] ?? 'mäßig lesbar'),
+        ];
+
         $importer = new BaptismImporter();
-        $result = $importer->import($tree, $fields, $rawText, $source, $familyXref);
+        $result = $importer->import($tree, $fields, $rawText, $source, $familyXref, $meta);
         if (!empty($result['success']) && $blockId > 0) {
             $repo->recordImport($blockId, (string) $result['target_type'], (string) $result['xref'], (string) $result['action']);
         }

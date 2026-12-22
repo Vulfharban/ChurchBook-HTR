@@ -29,15 +29,26 @@ final class Repository
     public function createProject(array $data): int
     {
         $now = date('Y-m-d H:i:s');
+        $srcXref = strtoupper(trim((string) ($data['source_xref'] ?? ''), " @\t\n\r"));
         return (int) DB::table('htr_projects')->insertGetId([
             'name'               => trim((string) ($data['name'] ?? '')),
             'tree_name'          => trim((string) ($data['tree_name'] ?? '')),
+            'source_xref'        => $srcXref !== '' ? $srcXref : null,
             'default_language'   => (string) ($data['default_language'] ?? 'de_kurrent'),
             'default_entry_type' => (string) ($data['default_entry_type'] ?? 'taufe'),
             'default_layout'     => (string) ($data['default_layout'] ?? 'auto'),
             'description'        => isset($data['description']) ? trim((string) $data['description']) : null,
             'created_at'         => $now,
             'updated_at'         => $now,
+        ]);
+    }
+
+    public function updateProjectSource(int $id, string $sourceXref): void
+    {
+        $clean = strtoupper(trim($sourceXref, " @\t\n\r"));
+        DB::table('htr_projects')->where('id', $id)->update([
+            'source_xref' => $clean !== '' ? $clean : null,
+            'updated_at'  => date('Y-m-d H:i:s'),
         ]);
     }
 

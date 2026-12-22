@@ -22,11 +22,16 @@ final class Migrations
                 $table->bigIncrements('id');
                 $table->string('name', 190);
                 $table->string('tree_name', 190)->default('');
+                $table->string('source_xref', 64)->nullable();
                 $table->string('default_language', 32)->default('de_kurrent');
                 $table->string('default_entry_type', 32)->default('taufe');
                 $table->string('default_layout', 32)->default('auto');
                 $table->text('description')->nullable();
                 $table->timestamps();
+            });
+        } elseif (!$schema->hasColumn('htr_projects', 'source_xref')) {
+            $schema->table('htr_projects', static function (Blueprint $table): void {
+                $table->string('source_xref', 64)->nullable()->after('tree_name');
             });
         }
 
