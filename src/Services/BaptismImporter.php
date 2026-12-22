@@ -66,10 +66,18 @@ final class BaptismImporter
         }
         $pageCitation = implode(' / ', $pageParts);
 
+        $nameParts = $this->splitGedcomName($childName);
         $lines = [
             '0 @@ INDI',
-            '1 NAME ' . $this->formatGedcomName($childName),
+            '1 NAME ' . $nameParts['full'],
+            '2 TYPE birth',
         ];
+        if ($nameParts['given'] !== '') {
+            $lines[] = '2 GIVN ' . $nameParts['given'];
+        }
+        if ($nameParts['surname'] !== '') {
+            $lines[] = '2 SURN ' . $nameParts['surname'];
+        }
 
         // 1 BIRT with full source citation + TRANSKRIPTION + METADATEN
         $lines[] = '1 BIRT';
@@ -186,16 +194,35 @@ final class BaptismImporter
         }
     }
 
-    private function formatGedcomName(string $fullName): string
+    /**
+     * @return array{full:string, given:string, surname:string}
+     */
+    private function splitGedcomName(string $fullName): array
     {
-        if (str_contains($fullName, '/')) {
-            return $fullName;
+        $clean = trim($fullName);
+        if (preg_match('/^(.*?)\s*\/([^\/]*)\/(.*)$/', $clean, $m)) {
+            $given = trim($m[1]);
+            $surname = trim($m[2]);
+            return [
+                'full'    => trim($given . ' /' . $surname . '/' . ($m[3] !== '' ? ' ' . trim($m[3]) : '')),
+                'given'   => $given,
+                'surname' => $surname,
+            ];
         }
-        $parts = preg_split('/\s+/', trim($fullName)) ?: [];
+        $parts = preg_split('/\s+/', $clean) ?: [];
         if (count($parts) >= 2) {
-            $surname = array_pop($parts);
-            return implode(' ', $parts) . ' /' . $surname . '/';
+            $surname = (string) array_pop($parts);
+            $given = implode(' ', $parts);
+            return [
+                'full'    => $given . ' /' . $surname . '/',
+                'given'   => $given,
+                'surname' => $surname,
+            ];
         }
-        return $fullName;
+        return [
+            'full'    => $clean,
+            'given'   => $clean,
+            'surname' => '',
+        ];
     }
 }
