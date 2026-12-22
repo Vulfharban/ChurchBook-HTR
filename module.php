@@ -991,6 +991,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             'image_name'  => (string) ($page->filename ?? ''),
             'side'        => (string) ($block->side ?? ''),
             'book_page'   => (string) ($payload['book_page'] ?? ''),
+            'year'        => (string) ($payload['year'] ?? ''),
             'entry_no'    => (string) ($payload['entry_no'] ?? ''),
             'quality'     => (string) ($payload['quality'] ?? 'mäßig lesbar'),
         ];

@@ -503,6 +503,7 @@
           family_xref: familyEl ? familyEl.value.trim() : '',
           source_xref: (document.getElementById('htr-source-xref')?.value || '').trim(),
           book_page: (document.getElementById('htr-book-page')?.value || '').trim(),
+          year: (document.getElementById('htr-entry-year')?.value || '').trim(),
           entry_no: (document.getElementById('htr-entry-no')?.value || '').trim(),
           quality: (document.getElementById('htr-quality')?.value || 'mäßig lesbar').trim(),
           fields: map,
