@@ -476,33 +476,53 @@
 
   document.getElementById('htr-import-block')?.addEventListener('click', async () => {
     const b = blocks[activeIndex];
-    if (!b) return;
+    const importStatusEl = document.getElementById('htr-import-status');
+    function showImportStatus(msg, ok) {
+      setStatus(msg, ok);
+      if (importStatusEl) {
+        importStatusEl.className = 'htr-toast ' + (ok ? 'ok' : 'err');
+        importStatusEl.textContent = msg;
+        importStatusEl.style.display = 'block';
+      }
+    }
+    if (!b) {
+      showImportStatus('Kein Block ausgewählt.', false);
+      return;
+    }
     const { map, entities } = collectFieldsFromUI(b);
     b.entities = entities;
-    const res = await fetch(cfg.importUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': cfg.csrfToken || '' },
-      body: JSON.stringify({
-        _csrf: cfg.csrfToken || '',
-        block_id: b.id,
-        tree: cfg.tree,
-        family_xref: familyEl ? familyEl.value.trim() : '',
-        source_xref: (document.getElementById('htr-source-xref')?.value || '').trim(),
-        book_page: (document.getElementById('htr-book-page')?.value || '').trim(),
-        entry_no: (document.getElementById('htr-entry-no')?.value || '').trim(),
-        quality: (document.getElementById('htr-quality')?.value || 'mäßig lesbar').trim(),
-        fields: map,
-        corrected_text: textEl.value,
-        source: cfg.sourceLabel,
-      }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (data.success) {
-      b.status = 'imported';
-      renderBlockTabs();
-      setStatus(data.message || 'In Webtrees eingefügt.', true);
-    } else {
-      setStatus(data.error || 'Import fehlgeschlagen.', false);
+    showImportStatus('Wird in Webtrees gespeichert…', true);
+    try {
+      const res = await fetch(cfg.importUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': cfg.csrfToken || '' },
+        body: JSON.stringify({
+          _csrf: cfg.csrfToken || '',
+          block_id: b.id,
+          tree: cfg.tree,
+          family_xref: familyEl ? familyEl.value.trim() : '',
+          source_xref: (document.getElementById('htr-source-xref')?.value || '').trim(),
+          book_page: (document.getElementById('htr-book-page')?.value || '').trim(),
+          entry_no: (document.getElementById('htr-entry-no')?.value || '').trim(),
+          quality: (document.getElementById('htr-quality')?.value || 'mäßig lesbar').trim(),
+          fields: map,
+          corrected_text: textEl.value,
+          source: cfg.sourceLabel,
+        }),
+      });
+      const rawText = await res.text();
+      let data = {};
+      try { data = JSON.parse(rawText); } catch (_) { data = {}; }
+      if (res.ok && data.success) {
+        b.status = 'imported';
+        renderBlockTabs();
+        showImportStatus(data.message || 'In Webtrees eingefügt.', true);
+      } else {
+        const msg = data.error || (`HTTP ${res.status}: ${rawText.slice(0, 220) || 'Import fehlgeschlagen.'}`);
+        showImportStatus(msg, false);
+      }
+    } catch (err) {
+      showImportStatus('Netzwerk-/JS-Fehler: ' + (err && err.message ? err.message : String(err)), false);
     }
   });
 
