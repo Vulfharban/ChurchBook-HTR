@@ -113,7 +113,7 @@ final class BaptismImporter
         $lines[] = '3 DATA';
         $lines[] = '4 TEXT ' . array_shift($textLines);
         foreach ($textLines as $tl) {
-            $lines[] = '5 CONT ' . $tl;
+            $lines[] = $tl === '' ? '5 CONT' : ('5 CONT ' . $tl);
         }
 
         // 1 CHR (Taufe) with godparents NOTE and source/page citation

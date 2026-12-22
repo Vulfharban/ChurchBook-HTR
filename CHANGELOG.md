@@ -1,5 +1,21 @@
 # Changelog – ChurchBook HTR Plugin (Webtrees)
 
+## [2.0.0-alpha.3] - 2026-12-22
+
+### Webtrees-Quellenformat (OFB Plate), `htr-engine`-Fix & Sync-Schutz
+
+- **Webtrees-Quellen- & Tauf-GEDCOM (`src/Database/Migrations.php`, `src/Services/Repository.php`, `src/Services/BaptismImporter.php`, `module.php`, `projects.phtml`, `project_detail.phtml`, `editor.phtml`):**
+  - Feste Webtrees-Quellen-XREF am Projekt (`htr_projects.source_xref`), direkt anleg- und änderbar.
+  - Exakte Ausgabe nach bestehendem Webtrees-Stil: `1 BIRT` mit `2 SOUR @S...@`, `3 PAGE Seite {nr} / {jahr} Nr. {eintrag}`, `3 DATA` / `4 TEXT === TRANSKRIPTION ===` (`Zeile 1: …`) + `=== METADATEN ===` (`Bild`, `links|rechts, Seite`, `Eintrag Nr.`, `Qualität`). Leerzeile sauber als `5 CONT` (ohne überflüssiges Leerzeichen).
+  - `1 CHR` mit `2 NOTE Paten: …` und `2 SOUR @S...@` / `3 PAGE …`.
+  - **Kein automatisches `1 DEAT Y`**, damit fehlende Sterbeeinträge später aus den Sterbefällen ergänzt werden können.
+  - Neue Editor-Felder: `Buchseite`, `Eintrag Nr.`, `Qualität`, `Quelle XREF`.
+- **OFB-Plate-Transkriptionsrichtlinien (`editor.phtml`, `editor.js`):**
+  - Schnell-Buttons und `? Hilfe`-Overlay exakt an `_legacy/docs/TRANSKRIPTIONS_RICHTLINIEN.md` angepasst (`Wort?`, `Wo[?]t`, `W[??]t`, `...`, `...?`, `[Auflösung]` z. B. `Xbr [Dezember]`).
+- **Bugfixes (`LocalRustPythonProvider.php`, `editor.js`):**
+  - `htr-engine.exe process` ohne ungültiges `--output`-Flag via `proc_open` aufgerufen; JSON strikt von `STDOUT` gelesen und Pixel-`bbox` sauber auf `0.0–1.0` normalisiert.
+  - `Text übernehmen` überschreibt den Block-Text bei leeren Zeilen nicht mehr und speichert übernommene Zeilentexte direkt automatisch.
+
 ## [2.0.0-alpha.2] - 2026-12-22
 
 ### Doppelseiten-Layout, Block-Crop-Erkennung, Zoom & Hilfe-Overlay

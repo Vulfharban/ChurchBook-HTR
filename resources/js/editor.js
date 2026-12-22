@@ -527,8 +527,10 @@
       const end = textEl.selectionEnd ?? textEl.value.length;
       const selected = textEl.value.slice(start, end);
       let insert = marker;
-      if (marker === '[Wort?]' && selected.trim() !== '') {
-        insert = `[${selected.trim()}?]`;
+      if (marker === 'Wort?' && selected.trim() !== '') {
+        insert = `${selected.trim()}?`;
+      } else if (marker === '[Auflösung]' && selected.trim() !== '') {
+        insert = `[${selected.trim()}]`;
       }
       textEl.value = textEl.value.slice(0, start) + insert + textEl.value.slice(end);
       const caret = start + insert.length;

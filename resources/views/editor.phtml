@@ -83,11 +83,13 @@ $e = static fn($v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8')
         <label>Erkannter Text (bearbeitbar)</label>
         <textarea id="htr-block-text" rows="5"></textarea>
         <div class="htr-marker-bar">
-          <span style="font-size:11px;color:#647084">Platzhalter einfügen:</span>
-          <button type="button" class="htr-marker-btn" data-marker="[?]" title="Ein unleserliches Wort">[?]</button>
-          <button type="button" class="htr-marker-btn" data-marker="[Wort?]" title="Unsichere Lesung (markiert Text)">[Wort?]</button>
-          <button type="button" class="htr-marker-btn" data-marker="[...]" title="Mehrere unleserliche Wörter">[...]</button>
-          <button type="button" class="htr-marker-btn" data-marker="[Lücke]" title="Fehlend / beschädigt (Fleck, Loch)">[Lücke]</button>
+          <span style="font-size:11px;color:#647084">OFB-Plate-Platzhalter:</span>
+          <button type="button" class="htr-marker-btn" data-marker="Wort?" title="Unsichere Lesung des ganzen Wortes (z. B. Sophir?)">Wort?</button>
+          <button type="button" class="htr-marker-btn" data-marker="[?]" title="1 Zeichen unleserlich (z. B. Ha[?]s)">[?]</button>
+          <button type="button" class="htr-marker-btn" data-marker="[??]" title="Mehrere Zeichen unleserlich (z. B. M[??]ler)">[??]</button>
+          <button type="button" class="htr-marker-btn" data-marker="..." title="Ganzes Wort komplett unleserlich">...</button>
+          <button type="button" class="htr-marker-btn" data-marker="...?" title="Fraglich, ob Text vorhanden">...?</button>
+          <button type="button" class="htr-marker-btn" data-marker="[Auflösung]" title="Abbreviatur-Auflösung (z. B. Xbr [Dezember])">[Auflösung]</button>
         </div>
       </div>
 
@@ -150,18 +152,21 @@ $e = static fn($v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8')
       </p>
       <table class="htr-table" style="margin-bottom:12px">
         <thead>
-          <tr><th>Notation</th><th>Bedeutung</th><th>Beispiel</th></tr>
+          <tr><th>Notation</th><th>Bedeutung</th><th>Beispiel (OFB Plate)</th></tr>
         </thead>
         <tbody>
-          <tr><td><code>[?]</code></td><td>1 Wort komplett unleserlich</td><td>gebohren Margaretha <code>[?]</code>, getaufft</td></tr>
-          <tr><td><code>[Wort?]</code></td><td>Unsichere Vermutung</td><td>zu <code>[Banzkow?]</code> gebohren</td></tr>
-          <tr><td><code>[...]</code></td><td>Mehrere Wörter unleserlich</td><td>Gevattern sind <code>[...]</code></td></tr>
-          <tr><td><code>[Lücke]</code></td><td>Beschädigt / fehlend (Fleck, Loch)</td><td>Anno 1677 d. <code>[Lücke]</code> Marty</td></tr>
+          <tr><td><code>Wort?</code></td><td>Unsichere Lesung des ganzen Wortes</td><td><code>Sophir?</code>, <code>Krieserege?</code></td></tr>
+          <tr><td><code>Wo[?]t</code></td><td>1 Zeichen im Wort unleserlich</td><td><code>Ha[?]s</code></td></tr>
+          <tr><td><code>W[??]t</code></td><td>2+ Zeichen unleserlich</td><td><code>M[??]ler</code></td></tr>
+          <tr><td><code>...</code></td><td>Ganzes Wort komplett unleserlich</td><td><code>Hans ... Meyer</code></td></tr>
+          <tr><td><code>...?</code></td><td>Fraglich, ob überhaupt Text vorhanden</td><td><code>1) Hans 2) ...? 3) Maria</code></td></tr>
+          <tr><td><code>Abk [Auflösung]</code></td><td>Historische Abbreviatur mit Auflösung</td><td><code>Xbr [Dezember]</code>, <code>9br [November]</code>, <code>7br [September]</code></td></tr>
         </tbody>
       </table>
       <p style="font-size:12px;color:#647084;margin-bottom:0">
-        Tipp: Über die Schnell-Buttons unter dem Textfeld fügst du den Marker direkt an der Cursor-Position ein.
-        Wenn du ein Wort markierst und auf <code>[Wort?]</code> klickst, wird es automatisch geklammert.
+        Basis: <em>TRANSKRIPTIONS_RICHTLINIEN.md</em> (OFB Plate 1676–1771).
+        Ortsnamen im Format <code>Moderne (Historische)</code>, z. B. <code>Plate (Plote)</code>.
+        Wenn du ein Wort markierst und auf <code>Wort?</code> klickst, wird das <code>?</code> direkt angehängt.
       </p>
     </div>
   </div>
