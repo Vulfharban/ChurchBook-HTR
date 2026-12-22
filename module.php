@@ -34,6 +34,7 @@ use Genea\ChurchBookHtr\Domain\Languages;
 use Genea\ChurchBookHtr\Domain\LayoutTypes;
 use Genea\ChurchBookHtr\Providers\ProviderChain;
 use Genea\ChurchBookHtr\Services\BaptismImporter;
+use Genea\ChurchBookHtr\Services\EntityExtractor;
 use Genea\ChurchBookHtr\Services\Repository;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -685,14 +686,50 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         }
         $repo->updateBlockGeometryAndText($blockId, $update);
 
-        if (isset($payload['entities']) && is_array($payload['entities'])) {
+        $savedEntities = isset($payload['entities']) && is_array($payload['entities']) ? $payload['entities'] : [];
+        if ($savedEntities === [] && trim((string) ($payload['corrected_text'] ?? '')) !== '') {
+            $extractor = new EntityExtractor();
+            $blockEntryType = isset($payload['entry_type']) && EntryTypes::isValid((string) $payload['entry_type'])
+                ? (string) $payload['entry_type']
+                : (string) ($repo->getBlock($blockId)->entry_type ?? 'taufe');
+            $savedEntities = $extractor->extract((string) $payload['corrected_text'], $blockEntryType);
+            $repo->replaceBlockEntities($blockId, $savedEntities);
+        } elseif (isset($payload['entities']) && is_array($payload['entities'])) {
             $repo->replaceBlockEntities($blockId, $payload['entities']);
         }
         if (isset($payload['lines']) && is_array($payload['lines'])) {
             $repo->replaceBlockLines($blockId, $payload['lines']);
         }
 
-        return response(json_encode(['success' => true]), 200, ['Content-Type' => 'application/json']);
+        return response(json_encode([
+            'success'  => true,
+            'entities' => $repo->listEntities($blockId),
+        ], JSON_UNESCAPED_UNICODE), 200, ['Content-Type' => 'application/json']);
+    }
+
+    public function postExtractEntitiesAction(ServerRequestInterface $request): ResponseInterface
+    {
+        $this->requireAdmin($request);
+        $repo = $this->repo();
+        $payload = json_decode((string) $request->getBody(), true) ?: (array) ($request->getParsedBody() ?? []);
+        $blockId = (int) ($payload['block_id'] ?? 0);
+        $text = (string) ($payload['text'] ?? '');
+        $entryType = isset($payload['entry_type']) && EntryTypes::isValid((string) $payload['entry_type'])
+            ? (string) $payload['entry_type']
+            : 'taufe';
+
+        $extractor = new EntityExtractor();
+        $entities = $extractor->extract($text, $entryType);
+
+        if ($blockId > 0 && $repo->getBlock($blockId)) {
+            $repo->replaceBlockEntities($blockId, $entities);
+            $entities = $repo->listEntities($blockId);
+        }
+
+        return response(json_encode([
+            'success'  => true,
+            'entities' => $entities,
+        ], JSON_UNESCAPED_UNICODE), 200, ['Content-Type' => 'application/json']);
     }
 
     public function postCreateBlockAction(ServerRequestInterface $request): ResponseInterface

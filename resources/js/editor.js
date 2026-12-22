@@ -76,8 +76,9 @@
       if (seen.has(key)) return;
       seen.add(key);
       const escaped = escHtml(ent.value);
-      if (escaped && html.includes(escaped)) {
-        html = html.split(escaped).join(`<span class="htr-hl-${ent.entity_type}">${escaped}</span>`);
+      const pattern = escaped.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
+      if (escaped && pattern) {
+        html = html.replace(new RegExp(pattern, 'g'), `<span class="htr-hl-${ent.entity_type}">$&</span>`);
       }
     });
     return html || '<em style="color:#94a3b8">Noch kein Text erkannt – bitte manuell eintragen.</em>';
@@ -440,6 +441,10 @@
     });
     const data = await res.json().catch(() => ({}));
     const ok = !!data.success;
+    if (ok && Array.isArray(data.entities) && data.entities.length > 0) {
+      b.entities = data.entities;
+      renderFields(b);
+    }
     setStatus(ok ? 'Block gespeichert.' : ('Fehler: ' + (data.error || res.status)), ok);
     highlightEl.innerHTML = renderHighlight(b.corrected_text, b.entities);
     return ok;
@@ -583,6 +588,35 @@
     const b = blocks[activeIndex];
     if (b) recognizeBlocks(b.id);
   });
+  document.getElementById('htr-extract-entities')?.addEventListener('click', async () => {
+    const b = blocks[activeIndex];
+    if (!b || !cfg.extractUrl) return;
+    const text = textEl.value.trim();
+    if (text === '') {
+      setStatus('Kein Text vorhanden, aus dem Felder erkannt werden könnten.', false);
+      return;
+    }
+    const res = await fetch(cfg.extractUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': cfg.csrfToken || '' },
+      body: JSON.stringify({
+        _csrf: cfg.csrfToken || '',
+        block_id: b.id,
+        entry_type: typeEl.value || 'taufe',
+        text,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (data.success && Array.isArray(data.entities)) {
+      b.entities = data.entities;
+      renderFields(b);
+      highlightEl.innerHTML = renderHighlight(text, b.entities);
+      setStatus(`${data.entities.length} Felder/Markierungen aus dem Text erkannt.`, true);
+    } else {
+      setStatus(data.error || 'Feld-Erkennung fehlgeschlagen.', false);
+    }
+  });
+
   document.getElementById('htr-recognize-all')?.addEventListener('click', () => recognizeBlocks(0));
 
   renderAll();
