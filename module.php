@@ -130,10 +130,15 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         ], $params));
     }
 
+    private function treeService(): TreeService
+    {
+        return Registry::container()->get(TreeService::class);
+    }
+
     private function requireAdmin(ServerRequestInterface $request): void
     {
         $treeName = Validator::queryParams($request)->string('tree', '');
-        $tree = $treeName !== '' ? app(TreeService::class)->all()->get($treeName) : null;
+        $tree = $treeName !== '' ? $this->treeService()->all()->get($treeName) : null;
         if ($tree instanceof Tree) {
             Auth::checkComponentAccess($this, 'menu', $tree, Auth::user());
             if (!Auth::isManager($tree)) {
@@ -211,7 +216,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         $html = $this->renderView('projects', [
             'title'      => 'HTR-Projekte',
             'tree'       => $tree,
-            'trees'      => app(TreeService::class)->all()->keys()->all(),
+            'trees'      => $this->treeService()->all()->keys()->all(),
             'projects'   => $projects,
             'languages'  => Languages::options(),
             'entryTypes' => EntryTypes::options(),
@@ -590,7 +595,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         $rawText    = (string) ($payload['corrected_text'] ?? '');
         $source     = (string) ($payload['source'] ?? 'HTR-Import');
 
-        $tree = app(TreeService::class)->all()->get($treeName);
+        $tree = $this->treeService()->all()->get($treeName);
         if (!$tree instanceof Tree) {
             return response(json_encode(['success' => false, 'error' => 'Webtrees-Stammbaum nicht gefunden.']), 400, ['Content-Type' => 'application/json']);
         }
