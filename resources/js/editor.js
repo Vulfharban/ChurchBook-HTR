@@ -418,19 +418,9 @@
     renderAll();
   });
 
-  document.getElementById('htr-sync-lines')?.addEventListener('click', () => {
+  async function saveActiveBlock() {
     const b = blocks[activeIndex];
-    if (!b || !Array.isArray(b.lines)) return;
-    const joined = b.lines.map((l) => String(l.text || '').trim()).filter(Boolean).join('\n');
-    b.corrected_text = joined;
-    textEl.value = joined;
-    highlightEl.innerHTML = renderHighlight(joined, b.entities);
-    setStatus('Zeilentext in Block-Text übernommen.', true);
-  });
-
-  document.getElementById('htr-save-block')?.addEventListener('click', async () => {
-    const b = blocks[activeIndex];
-    if (!b) return;
+    if (!b) return false;
     const { entities } = collectFieldsFromUI(b);
     b.entities = entities;
     b.corrected_text = textEl.value;
@@ -449,9 +439,32 @@
       }),
     });
     const data = await res.json().catch(() => ({}));
-    setStatus(data.success ? 'Block gespeichert.' : ('Fehler: ' + (data.error || res.status)), !!data.success);
+    const ok = !!data.success;
+    setStatus(ok ? 'Block gespeichert.' : ('Fehler: ' + (data.error || res.status)), ok);
     highlightEl.innerHTML = renderHighlight(b.corrected_text, b.entities);
+    return ok;
+  }
+
+  document.getElementById('htr-sync-lines')?.addEventListener('click', async () => {
+    const b = blocks[activeIndex];
+    if (!b || !Array.isArray(b.lines) || b.lines.length === 0) {
+      setStatus('Keine Zeilen vorhanden – Block-Text wurde nicht überschrieben.', false);
+      return;
+    }
+    const joined = b.lines.map((l) => String(l.text || '').trim()).filter(Boolean).join('\n');
+    if (joined === '') {
+      setStatus('Die Zeilen sind noch leer – Block-Text wurde nicht überschrieben.', false);
+      return;
+    }
+    b.corrected_text = joined;
+    textEl.value = joined;
+    highlightEl.innerHTML = renderHighlight(joined, b.entities);
+    if (await saveActiveBlock()) {
+      setStatus('Zeilentext in Block-Text übernommen & gespeichert.', true);
+    }
   });
+
+  document.getElementById('htr-save-block')?.addEventListener('click', saveActiveBlock);
 
   document.getElementById('htr-import-block')?.addEventListener('click', async () => {
     const b = blocks[activeIndex];
