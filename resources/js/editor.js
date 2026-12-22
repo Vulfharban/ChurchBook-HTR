@@ -45,6 +45,9 @@
     statusEl.className = 'htr-toast ' + (ok ? 'ok' : 'err');
     statusEl.textContent = msg;
     statusEl.style.display = 'block';
+    if (!ok) {
+      statusEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
   }
 
   function relPoint(ev) {
