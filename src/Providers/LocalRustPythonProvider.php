@@ -6,6 +6,7 @@ namespace Genea\ChurchBookHtr\Providers;
 
 /**
  * Fallback provider wrapping the local Rust engine (rust_engine/target/release/htr-engine).
+ * Note: `htr-engine process` writes JSON to STDOUT and diagnostic logs to STDERR.
  */
 final class LocalRustPythonProvider implements HtrProviderInterface
 {
@@ -72,83 +73,102 @@ final class LocalRustPythonProvider implements HtrProviderInterface
         $modelName = $modelMap[$language] ?? 'kurrent';
 
         if (!$this->isConfigured()) {
-            return ['blocks' => $this->emptyPlaceholderBlocks($entryType, $layoutType, $splitRatio)];
+            throw new \RuntimeException('Lokale Rust-Engine nicht gefunden: ' . $this->binaryPath);
         }
 
-        $tmpOut = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'htr_v2_' . uniqid('', true) . '.json';
+        $imgSize = @getimagesize($imagePath);
+        $imgW = ($imgSize && ($imgSize[0] ?? 0) > 0) ? (float) $imgSize[0] : 1.0;
+        $imgH = ($imgSize && ($imgSize[1] ?? 0) > 0) ? (float) $imgSize[1] : 1.0;
+
         $cmd = escapeshellarg($this->binaryPath)
             . ' process --image ' . escapeshellarg($imagePath)
-            . ' --output ' . escapeshellarg($tmpOut)
             . ' --model-name ' . escapeshellarg($modelName)
-            . ' 2>&1';
-        @exec($cmd, $output, $code);
+            . ' --format json';
 
-        if ($code === 0 && is_file($tmpOut)) {
-            $json = json_decode((string) file_get_contents($tmpOut), true);
-            @unlink($tmpOut);
-            if (is_array($json) && !empty($json['lines'])) {
-                $text = implode("\n", array_filter(array_map(
-                    static fn($l) => trim((string) ($l['text'] ?? '')),
-                    $json['lines']
-                )));
-                $lines = [];
-                foreach ($json['lines'] as $i => $l) {
-                    $lines[] = [
-                        'sort_order' => $i,
-                        'x'          => (float) ($l['x'] ?? 0.05),
-                        'y'          => (float) ($l['y'] ?? (0.05 + $i * 0.05)),
-                        'w'          => (float) ($l['w'] ?? 0.9),
-                        'h'          => (float) ($l['h'] ?? 0.04),
-                        'text'       => (string) ($l['text'] ?? ''),
-                        'confidence' => (float) ($l['confidence'] ?? 0.5),
-                    ];
-                }
-                return [
-                    'blocks' => [[
-                        'side'         => 'full',
-                        'column_index' => 0,
-                        'sort_order'   => 0,
-                        'entry_type'   => $entryType,
-                        'x'            => 0.03,
-                        'y'            => 0.03,
-                        'w'            => 0.94,
-                        'h'            => 0.94,
-                        'text'         => $text,
-                        'confidence'   => 0.5,
-                        'lines'        => $lines,
-                        'entities'     => [],
-                    ]],
-                ];
-            }
+        $descriptors = [
+            0 => ['pipe', 'r'],
+            1 => ['pipe', 'w'], // stdout: JSON
+            2 => ['pipe', 'w'], // stderr: logs
+        ];
+        $proc = @proc_open($cmd, $descriptors, $pipes, dirname($this->binaryPath));
+        if (!is_resource($proc)) {
+            throw new \RuntimeException('htr-engine konnte nicht gestartet werden.');
         }
-        @unlink($tmpOut);
+        fclose($pipes[0]);
+        $stdout = (string) stream_get_contents($pipes[1]);
+        $stderr = (string) stream_get_contents($pipes[2]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        $code = proc_close($proc);
 
-        return ['blocks' => $this->emptyPlaceholderBlocks($entryType, $layoutType, $splitRatio)];
-    }
+        if ($code !== 0) {
+            throw new \RuntimeException('htr-engine Fehler (Exit ' . $code . '): ' . mb_substr(trim($stderr ?: $stdout), 0, 260));
+        }
 
-    /**
-     * @return array<int, array<string, mixed>>
-     */
-    private function emptyPlaceholderBlocks(string $entryType, string $layoutType, float $splitRatio): array
-    {
-        if ($layoutType === 'double_lr') {
-            return [
-                [
-                    'side' => 'left', 'column_index' => 0, 'sort_order' => 0, 'entry_type' => $entryType,
-                    'x' => 0.02, 'y' => 0.05, 'w' => max(0.2, $splitRatio - 0.04), 'h' => 0.90,
-                    'text' => '', 'confidence' => 0.0, 'lines' => [], 'entities' => [],
-                ],
-                [
-                    'side' => 'right', 'column_index' => 1, 'sort_order' => 1, 'entry_type' => $entryType,
-                    'x' => $splitRatio + 0.02, 'y' => 0.05, 'w' => max(0.2, 1.0 - $splitRatio - 0.04), 'h' => 0.90,
-                    'text' => '', 'confidence' => 0.0, 'lines' => [], 'entities' => [],
-                ],
+        // Parse JSON strictly from stdout (fall back to first '{' if anything preceded it)
+        $jsonStr = trim($stdout);
+        $bracePos = strpos($jsonStr, '{');
+        if ($bracePos !== false && $bracePos > 0) {
+            $jsonStr = substr($jsonStr, $bracePos);
+        }
+        $json = json_decode($jsonStr, true);
+        if (!is_array($json)) {
+            throw new \RuntimeException('htr-engine lieferte kein gültiges JSON: ' . mb_substr($stdout, 0, 200));
+        }
+
+        $rawLines = $json['lines'] ?? [];
+        if (!is_array($rawLines) || $rawLines === []) {
+            return ['blocks' => []];
+        }
+
+        $lines = [];
+        $texts = [];
+        foreach ($rawLines as $i => $l) {
+            if (!is_array($l)) {
+                continue;
+            }
+            $bbox = $l['bbox'] ?? null;
+            if (is_array($bbox) && count($bbox) === 4) {
+                $x = max(0.0, min(1.0, ((float) $bbox[0]) / $imgW));
+                $y = max(0.0, min(1.0, ((float) $bbox[1]) / $imgH));
+                $w = max(0.01, min(1.0 - $x, ((float) $bbox[2]) / $imgW));
+                $h = max(0.01, min(1.0 - $y, ((float) $bbox[3]) / $imgH));
+            } else {
+                $x = max(0.0, min(1.0, (float) ($l['x'] ?? 0.02)));
+                $y = max(0.0, min(1.0, (float) ($l['y'] ?? (0.04 + $i * 0.08))));
+                $w = max(0.01, min(1.0, (float) ($l['w'] ?? 0.96)));
+                $h = max(0.01, min(1.0, (float) ($l['h'] ?? 0.06)));
+            }
+            $lineText = trim((string) ($l['text'] ?? ''));
+            if ($lineText !== '') {
+                $texts[] = $lineText;
+            }
+            $lines[] = [
+                'sort_order' => $i,
+                'x'          => $x,
+                'y'          => $y,
+                'w'          => $w,
+                'h'          => $h,
+                'text'       => $lineText,
+                'confidence' => (float) ($l['confidence'] ?? 0.5),
             ];
         }
-        return [[
-            'side' => 'full', 'column_index' => 0, 'sort_order' => 0, 'entry_type' => $entryType,
-            'x' => 0.03, 'y' => 0.05, 'w' => 0.94, 'h' => 0.90,
-            'text' => '', 'confidence' => 0.0, 'lines' => [], 'entities' => [],
-        ]];
+
+        return [
+            'blocks' => [[
+                'side'         => 'full',
+                'column_index' => 0,
+                'sort_order'   => 0,
+                'entry_type'   => $entryType,
+                'x'            => 0.0,
+                'y'            => 0.0,
+                'w'            => 1.0,
+                'h'            => 1.0,
+                'text'         => implode("\n", $texts),
+                'confidence'   => 0.5,
+                'lines'        => $lines,
+                'entities'     => [],
+            ]],
+        ];
     }
 }
