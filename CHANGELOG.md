@@ -1,5 +1,24 @@
 # Changelog – ChurchBook HTR Plugin (Webtrees)
 
+## [2.0.0-alpha.2] - 2026-12-22
+
+### Doppelseiten-Layout, Block-Crop-Erkennung, Zoom & Hilfe-Overlay
+
+- **Webtrees-Kompatibilität (`module.php`):**
+  - Undefinierten `app()`-Helper durch `Registry::container()->get(TreeService::class)` ersetzt (`treeService()`-Helper).
+  - CSS & JS werden direkt eingebettet (`$inlineCss` / `$inlineJs`), sodass die Oberfläche unabhängig vom Webtrees-Asset-Routing sauber stylt und funktioniert.
+- **Layout-Bestätigung & Doppelseiten (`resources/views/layout_confirm.phtml`, `src/Providers/ProviderChain.php`, `module.php`):**
+  - Querformat-Fallback (`w / h >= 1.28` → `double_lr` mit `0.72` Konfidenz).
+  - Interaktive orangefarbene Trennlinie (Buchfalz) direkt auf dem Bild verschiebbar, Rand-Korrektur links/rechts (%).
+  - **`0` Abschnitte pro Seite erlaubt** (z. B. reine Pastoren-Seite links überspringen).
+  - Alle Vorschau-Abschnitte frei **verschiebbar**, **an allen 4 Kanten & Ecke skalierbar**, einzeln **hinzufüg- und löschbar** (`+ Abschnitt links/rechts`, `Raster neu erzeugen`, `×`).
+  - Exakte Übernahme der manuell gesetzten Blöcke via `custom_blocks_json`.
+- **Editor-Erweiterungen (`module.php`, `Repository.php`, `editor.phtml`, `editor.js`, `htr-v2.css`):**
+  - **`Block erkennen` & `Alle Blöcke erkennen`:** Jeder Block wird per PHP-GD scharf zugeschnitten (`cropBlockToTemp`) und an den konfigurierten Provider gesendet; Zeilenkoordinaten werden auf die Gesamtseite zurückprojiziert. Bereits importierte Blöcke werden beim Sammellauf geschützt; leere Fallback-Antworten werden nicht fälschlich als erkannt gespeichert.
+  - **Schnell-Platzhalter-Buttons** unter dem Textfeld: `[?]`, `[Wort?]`, `[...]`, `[Lücke]` (inkl. Klammern von markiertem Text bei `[Wort?]`).
+  - **`🔍 Block-Zoom`:** Vergrößerte Live-Canvas-Ansicht des aktiven Blocks (sticky oben links, leert sich sauber wenn kein Block aktiv ist).
+  - **`? Hilfe`-Overlay:** Übersicht aller Transkriptions-Platzhalter inkl. Beispielen (schließbar per `×`, Klick auf Hintergrund oder `Esc`).
+
 ## [2.0.0-alpha.1] - 2026-12-22
 
 ### Neuaufbau (v2) – Projektorientierte, layoutbewusste HTR-Architektur

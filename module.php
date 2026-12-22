@@ -739,7 +739,10 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
                 $targets[] = $b;
             }
         } else {
-            $targets = $repo->listBlocks($pageId);
+            $targets = array_values(array_filter(
+                $repo->listBlocks($pageId),
+                static fn(object $b): bool => (string) $b->status !== 'imported'
+            ));
         }
 
         if ($targets === []) {
@@ -813,6 +816,9 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             }
 
             $mergedText = implode("\n", $texts);
+            if ($mergedText === '' && $lines === []) {
+                continue;
+            }
             $avgConf = $confCnt > 0 ? ($confSum / $confCnt) : 0.0;
             $repo->updateBlockRecognition((int) $blk->id, $mergedText, $avgConf, $lines, $entities);
 

@@ -242,7 +242,11 @@
     zoomBox.classList.toggle('open', zoomOpen);
     if (!zoomOpen) return;
     const b = blocks[activeIndex];
-    if (!b || !scanImg.complete || scanImg.naturalWidth === 0) return;
+    if (!b || !scanImg.complete || scanImg.naturalWidth === 0) {
+      const ctx = zoomCanvas.getContext('2d');
+      ctx?.clearRect(0, 0, zoomCanvas.width, zoomCanvas.height);
+      return;
+    }
 
     zoomLabel.textContent = `Vergrößerte Ansicht: Block #${activeIndex + 1} (${b.side})`;
     const sx = Math.max(0, Number(b.x) * scanImg.naturalWidth);
