@@ -16,6 +16,59 @@ $e = static fn($v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8')
   <meta charset="utf-8">
   <title><?= $e($title) ?> – ChurchBook HTR</title>
   <style><?= $inlineCss ?? '' ?></style>
+  <style>
+    .htr-pblock {
+      position: absolute;
+      box-sizing: border-box;
+      cursor: move;
+      touch-action: none;
+    }
+    .htr-pblock.selected {
+      box-shadow: 0 0 0 2px #f97316;
+      z-index: 5;
+    }
+    .htr-pblock-head {
+      position: absolute;
+      top: 1px;
+      left: 2px;
+      right: 2px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      pointer-events: none;
+    }
+    .htr-pblock-tag {
+      background: #0f172a;
+      color: #fff;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 5px;
+      border-radius: 3px;
+    }
+    .htr-pblock-del {
+      pointer-events: auto;
+      background: rgba(153, 27, 27, 0.9);
+      color: #fff;
+      border: none;
+      border-radius: 3px;
+      font-size: 11px;
+      line-height: 1;
+      padding: 2px 5px;
+      cursor: pointer;
+    }
+    .htr-phandle {
+      position: absolute;
+      z-index: 6;
+    }
+    .htr-phandle-n  { top: -4px; left: 10px; right: 10px; height: 8px; cursor: ns-resize; }
+    .htr-phandle-s  { bottom: -4px; left: 10px; right: 10px; height: 8px; cursor: ns-resize; }
+    .htr-phandle-w  { left: -4px; top: 10px; bottom: 10px; width: 8px; cursor: ew-resize; }
+    .htr-phandle-e  { right: -4px; top: 10px; bottom: 10px; width: 8px; cursor: ew-resize; }
+    .htr-phandle-se {
+      right: -5px; bottom: -5px; width: 11px; height: 11px;
+      background: #f97316; border: 2px solid #fff; border-radius: 2px; cursor: nwse-resize;
+    }
+  </style>
 </head>
 <body class="htr-v2">
   <div class="htr-topbar">
@@ -31,14 +84,15 @@ $e = static fn($v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8')
       <h2 style="margin-top:0">Seitenaufteilung bestätigen oder anpassen</h2>
       <p style="color:#647084;font-size:14px;margin-top:0">
         Automatische Konfidenz: <strong><?= round(((float) $page->layout_confidence) * 100) ?>%</strong>.
-        Bei einer <strong>Doppelseite (Links / Rechts)</strong> ziehe die <strong>orangene Trennlinie</strong> direkt auf den Buchfalz.
-        Mit <strong>Abschnitte links / rechts</strong> kannst du die Blöcke für den Editor direkt grob vorschneiden (danach im Editor frei verschieben, teilen oder neue zeichnen).
+        Jeder Abschnitt lässt sich <strong>direkt auf dem Bild frei verschieben</strong> (Mitte ziehen) und <strong>an allen Kanten / der Ecke unten rechts in der Größe ändern</strong>.
+        Setze <strong>Abschnitte links</strong> oder <strong>rechts</strong> auf <strong>0</strong>, um eine Seite komplett zu überspringen.
       </p>
 
-      <form method="post" action="<?= $e($moduleUrl('ConfirmLayout', ['tree' => $tree])) ?>">
+      <form method="post" id="htr-layout-form" action="<?= $e($moduleUrl('ConfirmLayout', ['tree' => $tree])) ?>">
         <?= $csrf ?>
         <input type="hidden" name="page_id" value="<?= (int) $page->id ?>">
         <input type="hidden" name="tree" value="<?= $e($tree) ?>">
+        <input type="hidden" name="custom_blocks_json" id="htr-custom-blocks-json" value="">
 
         <div class="htr-row" style="margin-bottom:12px">
           <div class="htr-field">
@@ -55,11 +109,11 @@ $e = static fn($v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8')
           </div>
           <div class="htr-field" style="max-width:130px">
             <label>Abschnitte links</label>
-            <input type="number" name="sections_left" id="htr-sec-left" min="1" max="30" value="4">
+            <input type="number" name="sections_left" id="htr-sec-left" min="0" max="30" value="0">
           </div>
           <div class="htr-field" id="htr-sec-right-wrap" style="max-width:130px">
             <label>Abschnitte rechts</label>
-            <input type="number" name="sections_right" id="htr-sec-right" min="1" max="30" value="4">
+            <input type="number" name="sections_right" id="htr-sec-right" min="0" max="30" value="4">
           </div>
           <div class="htr-field" style="max-width:120px">
             <label>Rand links (%)</label>
@@ -73,16 +127,22 @@ $e = static fn($v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8')
           </div>
         </div>
 
-        <button class="htr-btn" type="submit">Layout übernehmen & Editor starten</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <button class="htr-btn" type="submit">Layout übernehmen & Editor starten</button>
+          <button class="htr-btn htr-btn-secondary" type="button" id="htr-add-left">+ Abschnitt links</button>
+          <button class="htr-btn htr-btn-secondary" type="button" id="htr-add-right">+ Abschnitt rechts</button>
+          <button class="htr-btn htr-btn-secondary" type="button" id="htr-reset-grid">Raster neu erzeugen</button>
+          <span id="htr-block-count" style="font-size:13px;color:#647084;margin-left:auto"></span>
+        </div>
       </form>
     </div>
 
     <div class="htr-card" style="text-align:center;background:#111827;padding:12px">
       <div id="htr-preview-wrap" style="position:relative;display:inline-block;max-width:100%;user-select:none">
-        <img src="<?= $e($imageUrl) ?>" alt="Scan" style="max-width:100%;max-height:72vh;display:block;pointer-events:none">
-        <div id="htr-blocks-preview" style="position:absolute;inset:0;pointer-events:none"></div>
+        <img src="<?= $e($imageUrl) ?>" alt="Scan" style="max-width:100%;max-height:74vh;display:block;pointer-events:none">
+        <div id="htr-blocks-preview" style="position:absolute;inset:0"></div>
         <div id="htr-split-line" title="Ziehen, um den Buchfalz einzustellen"
-             style="position:absolute;top:0;bottom:0;left:<?= ((float) $page->split_ratio) * 100 ?>%;width:4px;margin-left:-2px;background:#f97316;cursor:ew-resize;box-shadow:0 0 0 1px rgba(0,0,0,.6)"></div>
+             style="position:absolute;top:0;bottom:0;left:<?= ((float) $page->split_ratio) * 100 ?>%;width:4px;margin-left:-2px;background:#f97316;cursor:ew-resize;z-index:8;box-shadow:0 0 0 1px rgba(0,0,0,.6)"></div>
       </div>
     </div>
   </div>
@@ -101,12 +161,24 @@ $e = static fn($v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8')
     const mRPct = document.getElementById('htr-margin-right-pct');
     const mL = document.getElementById('htr-margin-left');
     const mR = document.getElementById('htr-margin-right');
+    const jsonOut = document.getElementById('htr-custom-blocks-json');
+    const countEl = document.getElementById('htr-block-count');
+    const addLeftBtn = document.getElementById('htr-add-left');
+    const addRightBtn = document.getElementById('htr-add-right');
+    const resetBtn = document.getElementById('htr-reset-grid');
 
-    function drawPreview() {
+    let previewBlocks = [];
+    let selectedIdx = -1;
+
+    function clamp(v, lo, hi) {
+      return Math.max(lo, Math.min(hi, v));
+    }
+
+    function syncSplitUI() {
       const isDouble = sel.value === 'double_lr';
       const split = parseFloat(rng.value);
-      const ml = Math.max(0, Math.min(0.45, (parseFloat(mLPct.value) || 0) / 100));
-      const mr = Math.max(0, Math.min(0.45, (parseFloat(mRPct.value) || 0) / 100));
+      const ml = clamp((parseFloat(mLPct.value) || 0) / 100, 0, 0.45);
+      const mr = clamp((parseFloat(mRPct.value) || 0) / 100, 0, 0.45);
       mL.value = ml.toFixed(3);
       mR.value = mr.toFixed(3);
 
@@ -114,53 +186,184 @@ $e = static fn($v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8')
       line.style.left = (split * 100) + '%';
       line.style.display = isDouble ? 'block' : 'none';
       secRWrap.style.display = isDouble ? 'flex' : 'none';
-
-      blocksPrev.innerHTML = '';
-      const padY = 0.03;
-      const usableH = 1 - 2 * padY;
-
-      function addRect(x, y, w, h, color, label) {
-        const d = document.createElement('div');
-        d.style.cssText = `position:absolute;left:${x*100}%;top:${y*100}%;width:${w*100}%;height:${h*100}%;border:2px solid ${color};background:${color}1f;box-sizing:border-box;`;
-        d.innerHTML = `<span style="position:absolute;top:2px;left:4px;background:#0f172a;color:#fff;font-size:10px;padding:1px 4px;border-radius:3px">${label}</span>`;
-        blocksPrev.appendChild(d);
-      }
-
-      if (isDouble) {
-        const nl = Math.max(1, parseInt(secL.value, 10) || 1);
-        const nr = Math.max(1, parseInt(secR.value, 10) || 1);
-        const lx0 = Math.min(ml, split - 0.08);
-        const lw = Math.max(0.06, split - lx0 - 0.01);
-        const lh = usableH / nl;
-        for (let i = 0; i < nl; i++) addRect(lx0, padY + i * lh, lw, Math.max(0.02, lh - 0.008), '#38bdf8', 'L' + (i + 1));
-
-        const rx0 = Math.min(split + 0.01, 1 - mr - 0.08);
-        const rw = Math.max(0.06, (1 - mr) - rx0);
-        const rh = usableH / nr;
-        for (let i = 0; i < nr; i++) addRect(rx0, padY + i * rh, rw, Math.max(0.02, rh - 0.008), '#22c55e', 'R' + (i + 1));
-      } else {
-        const n = Math.max(1, parseInt(secL.value, 10) || 1);
-        const w = Math.max(0.1, 1 - ml - mr);
-        const h = usableH / n;
-        for (let i = 0; i < n; i++) addRect(ml, padY + i * h, w, Math.max(0.02, h - 0.008), '#38bdf8', '#' + (i + 1));
-      }
+      addRightBtn.style.display = isDouble ? 'inline-flex' : 'none';
+      addLeftBtn.textContent = isDouble ? '+ Abschnitt links' : '+ Abschnitt';
+      return { isDouble, split, ml, mr };
     }
 
-    // Drag the orange split line directly on the image
-    let dragging = false;
-    line.addEventListener('mousedown', (e) => { dragging = true; e.preventDefault(); });
-    window.addEventListener('mouseup', () => { dragging = false; });
-    window.addEventListener('mousemove', (e) => {
-      if (!dragging) return;
+    function generateGrid() {
+      const { isDouble, split, ml, mr } = syncSplitUI();
+      const padY = 0.03;
+      const usableH = 1 - 2 * padY;
+      previewBlocks = [];
+
+      if (isDouble) {
+        const nl = Math.max(0, Math.min(30, parseInt(secL.value, 10) || 0));
+        const nr = Math.max(0, Math.min(30, parseInt(secR.value, 10) || 0));
+        if (nl > 0) {
+          const lx0 = Math.min(ml, split - 0.08);
+          const lw = Math.max(0.06, split - lx0 - 0.01);
+          const lh = usableH / nl;
+          for (let i = 0; i < nl; i++) {
+            previewBlocks.push({ side: 'left', x: lx0, y: padY + i * lh, w: lw, h: Math.max(0.025, lh - 0.008) });
+          }
+        }
+        if (nr > 0) {
+          const rx0 = Math.min(split + 0.01, 1 - mr - 0.08);
+          const rw = Math.max(0.06, (1 - mr) - rx0);
+          const rh = usableH / nr;
+          for (let i = 0; i < nr; i++) {
+            previewBlocks.push({ side: 'right', x: rx0, y: padY + i * rh, w: rw, h: Math.max(0.025, rh - 0.008) });
+          }
+        }
+      } else {
+        const n = Math.max(0, Math.min(30, parseInt(secL.value, 10) || 0));
+        const w = Math.max(0.1, 1 - ml - mr);
+        if (n > 0) {
+          const h = usableH / n;
+          for (let i = 0; i < n; i++) {
+            previewBlocks.push({ side: 'full', x: ml, y: padY + i * h, w, h: Math.max(0.025, h - 0.008) });
+          }
+        }
+      }
+      selectedIdx = previewBlocks.length > 0 ? 0 : -1;
+      renderBlocks();
+    }
+
+    function startInteract(ev, idx, mode) {
+      ev.stopPropagation();
+      ev.preventDefault();
+      selectedIdx = idx;
+      const b = previewBlocks[idx];
       const r = wrap.getBoundingClientRect();
-      const x = Math.max(0.15, Math.min(0.85, (e.clientX - r.left) / Math.max(r.width, 1)));
+      const startX = (ev.clientX - r.left) / Math.max(r.width, 1);
+      const startY = (ev.clientY - r.top) / Math.max(r.height, 1);
+      const orig = { x: b.x, y: b.y, w: b.w, h: b.h };
+      const minSize = 0.025;
+
+      function onMove(mv) {
+        const px = clamp((mv.clientX - r.left) / Math.max(r.width, 1), 0, 1);
+        const py = clamp((mv.clientY - r.top) / Math.max(r.height, 1), 0, 1);
+        const dx = px - startX;
+        const dy = py - startY;
+
+        if (mode === 'move') {
+          b.x = clamp(orig.x + dx, 0, 1 - orig.w);
+          b.y = clamp(orig.y + dy, 0, 1 - orig.h);
+        } else {
+          if (mode.includes('e')) {
+            b.w = clamp(orig.w + dx, minSize, 1 - orig.x);
+          }
+          if (mode.includes('s')) {
+            b.h = clamp(orig.h + dy, minSize, 1 - orig.y);
+          }
+          if (mode.includes('w')) {
+            const nx = clamp(orig.x + dx, 0, orig.x + orig.w - minSize);
+            b.w = orig.w + (orig.x - nx);
+            b.x = nx;
+          }
+          if (mode.includes('n')) {
+            const ny = clamp(orig.y + dy, 0, orig.y + orig.h - minSize);
+            b.h = orig.h + (orig.y - ny);
+            b.y = ny;
+          }
+        }
+        renderBlocks();
+      }
+
+      function onUp() {
+        window.removeEventListener('mousemove', onMove);
+        window.removeEventListener('mouseup', onUp);
+      }
+
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onUp);
+    }
+
+    function renderBlocks() {
+      blocksPrev.innerHTML = '';
+      let lc = 0, rc = 0, fc = 0;
+
+      previewBlocks.forEach((b, idx) => {
+        const color = b.side === 'right' ? '#22c55e' : '#38bdf8';
+        const label = b.side === 'left' ? 'L' + (++lc) : (b.side === 'right' ? 'R' + (++rc) : '#' + (++fc));
+        const d = document.createElement('div');
+        d.className = 'htr-pblock' + (idx === selectedIdx ? ' selected' : '');
+        d.style.cssText = `left:${b.x*100}%;top:${b.y*100}%;width:${b.w*100}%;height:${b.h*100}%;border:2px solid ${color};background:${color}1f;`;
+
+        d.innerHTML = `
+          <div class="htr-pblock-head">
+            <span class="htr-pblock-tag">${label}</span>
+            <button type="button" class="htr-pblock-del" title="Abschnitt entfernen">×</button>
+          </div>
+          <div class="htr-phandle htr-phandle-n" data-mode="n"></div>
+          <div class="htr-phandle htr-phandle-s" data-mode="s"></div>
+          <div class="htr-phandle htr-phandle-w" data-mode="w"></div>
+          <div class="htr-phandle htr-phandle-e" data-mode="e"></div>
+          <div class="htr-phandle htr-phandle-se" data-mode="se"></div>
+        `;
+
+        d.addEventListener('mousedown', (ev) => {
+          if (ev.target.classList.contains('htr-pblock-del')) return;
+          const mode = ev.target.dataset && ev.target.dataset.mode ? ev.target.dataset.mode : 'move';
+          startInteract(ev, idx, mode);
+        });
+
+        d.querySelector('.htr-pblock-del').addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          previewBlocks.splice(idx, 1);
+          selectedIdx = Math.min(selectedIdx, previewBlocks.length - 1);
+          renderBlocks();
+        });
+
+        blocksPrev.appendChild(d);
+      });
+
+      countEl.textContent = `${previewBlocks.length} Abschnitt${previewBlocks.length === 1 ? '' : 'e'} aktiv`;
+      jsonOut.value = JSON.stringify(previewBlocks);
+    }
+
+    function addBlock(side) {
+      const { isDouble, split, ml, mr } = syncSplitUI();
+      if (!isDouble) side = 'full';
+      const x = side === 'right' ? Math.min(split + 0.01, 1 - mr - 0.12) : ml;
+      const w = side === 'right' ? Math.max(0.1, (1 - mr) - x) : (side === 'left' ? Math.max(0.1, split - ml - 0.01) : Math.max(0.15, 1 - ml - mr));
+      const sameSide = previewBlocks.filter((b) => b.side === side);
+      const last = sameSide[sameSide.length - 1];
+      const y = last ? clamp(last.y + last.h + 0.01, 0.02, 0.88) : 0.04;
+      previewBlocks.push({ side, x, y, w, h: 0.10 });
+      selectedIdx = previewBlocks.length - 1;
+      renderBlocks();
+    }
+
+    addLeftBtn.addEventListener('click', () => addBlock('left'));
+    addRightBtn.addEventListener('click', () => addBlock('right'));
+    resetBtn.addEventListener('click', generateGrid);
+
+    // Drag the orange split line directly on the image
+    let draggingSplit = false;
+    line.addEventListener('mousedown', (e) => { draggingSplit = true; e.preventDefault(); e.stopPropagation(); });
+    window.addEventListener('mouseup', () => { draggingSplit = false; });
+    window.addEventListener('mousemove', (e) => {
+      if (!draggingSplit) return;
+      const r = wrap.getBoundingClientRect();
+      const x = clamp((e.clientX - r.left) / Math.max(r.width, 1), 0.15, 0.85);
       rng.value = x.toFixed(3);
-      drawPreview();
+      syncSplitUI();
     });
 
-    [sel, rng, secL, secR, mLPct, mRPct].forEach((el) => el.addEventListener('input', drawPreview));
-    [sel].forEach((el) => el.addEventListener('change', drawPreview));
-    drawPreview();
+    sel.addEventListener('change', generateGrid);
+    secL.addEventListener('input', generateGrid);
+    secR.addEventListener('input', generateGrid);
+    mLPct.addEventListener('input', generateGrid);
+    mRPct.addEventListener('input', generateGrid);
+    rng.addEventListener('input', syncSplitUI);
+
+    document.getElementById('htr-layout-form').addEventListener('submit', () => {
+      jsonOut.value = JSON.stringify(previewBlocks);
+    });
+
+    generateGrid();
   </script>
 </body>
 </html>

@@ -400,10 +400,38 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             $layout = 'single';
         }
         $split = max(0.15, min(0.85, (float) ($body['split_ratio'] ?? 0.5)));
-        $sectionsLeft  = max(1, min(30, (int) ($body['sections_left'] ?? 1)));
-        $sectionsRight = max(1, min(30, (int) ($body['sections_right'] ?? 1)));
+        $sectionsLeft  = max(0, min(30, (int) ($body['sections_left'] ?? 1)));
+        $sectionsRight = max(0, min(30, (int) ($body['sections_right'] ?? 1)));
         $marginLeft    = max(0.0, min(0.45, (float) ($body['margin_left'] ?? 0.0)));
         $marginRight   = max(0.0, min(0.45, (float) ($body['margin_right'] ?? 0.0)));
+
+        $customBlocks = [];
+        $rawCustom = trim((string) ($body['custom_blocks_json'] ?? ''));
+        if ($rawCustom !== '') {
+            $decoded = json_decode($rawCustom, true);
+            if (is_array($decoded)) {
+                foreach (array_values($decoded) as $i => $cb) {
+                    if (!is_array($cb)) {
+                        continue;
+                    }
+                    $side = in_array((string) ($cb['side'] ?? 'full'), ['full', 'left', 'right'], true) ? (string) $cb['side'] : 'full';
+                    $customBlocks[] = [
+                        'side'         => $side,
+                        'column_index' => $side === 'right' ? 1 : 0,
+                        'sort_order'   => $i,
+                        'entry_type'   => (string) $page->entry_type,
+                        'x'            => max(0.0, min(0.98, (float) ($cb['x'] ?? 0.0))),
+                        'y'            => max(0.0, min(0.98, (float) ($cb['y'] ?? 0.0))),
+                        'w'            => max(0.02, min(1.0, (float) ($cb['w'] ?? 0.4))),
+                        'h'            => max(0.02, min(1.0, (float) ($cb['h'] ?? 0.1))),
+                        'text'         => '',
+                        'confidence'   => 1.0,
+                        'lines'        => [],
+                        'entities'     => [],
+                    ];
+                }
+            }
+        }
 
         $repo->updatePage($pageId, [
             'layout_type'      => $layout,
@@ -413,7 +441,16 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         ]);
 
         $chain = ProviderChain::fromSettings($repo, __DIR__);
-        $this->runRecognition($repo, $pageId, $chain, $sectionsLeft, $sectionsRight, $marginLeft, $marginRight);
+        if ($customBlocks !== []) {
+            $repo->saveRecognizedBlocks($pageId, $customBlocks);
+            $repo->updatePage($pageId, [
+                'status'        => 'ready',
+                'provider_used' => 'manual',
+                'error_message' => null,
+            ]);
+        } else {
+            $this->runRecognition($repo, $pageId, $chain, $sectionsLeft, $sectionsRight, $marginLeft, $marginRight);
+        }
 
         return redirect($this->moduleUrl('Editor', ['page_id' => $pageId, 'tree' => $tree]));
     }
@@ -502,43 +539,49 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         $order = 0;
 
         if ($layoutType === 'double_lr') {
-            $lx0 = min($marginLeft, $splitRatio - 0.08);
-            $lw  = max(0.06, $splitRatio - $lx0 - 0.01);
-            $lh  = $usableH / max(1, $sectionsLeft);
-            for ($i = 0; $i < $sectionsLeft; $i++) {
-                $blocks[] = [
-                    'side' => 'left', 'column_index' => 0, 'sort_order' => $order++,
-                    'entry_type' => $entryType,
-                    'x' => $lx0, 'y' => $padY + $i * $lh, 'w' => $lw, 'h' => max(0.03, $lh - 0.008),
-                    'text' => '', 'confidence' => 0.0, 'lines' => [], 'entities' => [],
-                ];
+            if ($sectionsLeft > 0) {
+                $lx0 = min($marginLeft, $splitRatio - 0.08);
+                $lw  = max(0.06, $splitRatio - $lx0 - 0.01);
+                $lh  = $usableH / $sectionsLeft;
+                for ($i = 0; $i < $sectionsLeft; $i++) {
+                    $blocks[] = [
+                        'side' => 'left', 'column_index' => 0, 'sort_order' => $order++,
+                        'entry_type' => $entryType,
+                        'x' => $lx0, 'y' => $padY + $i * $lh, 'w' => $lw, 'h' => max(0.03, $lh - 0.008),
+                        'text' => '', 'confidence' => 0.0, 'lines' => [], 'entities' => [],
+                    ];
+                }
             }
 
-            $rx0 = min($splitRatio + 0.01, 1.0 - $marginRight - 0.08);
-            $rw  = max(0.06, (1.0 - $marginRight) - $rx0);
-            $rh  = $usableH / max(1, $sectionsRight);
-            for ($i = 0; $i < $sectionsRight; $i++) {
-                $blocks[] = [
-                    'side' => 'right', 'column_index' => 1, 'sort_order' => $order++,
-                    'entry_type' => $entryType,
-                    'x' => $rx0, 'y' => $padY + $i * $rh, 'w' => $rw, 'h' => max(0.03, $rh - 0.008),
-                    'text' => '', 'confidence' => 0.0, 'lines' => [], 'entities' => [],
-                ];
+            if ($sectionsRight > 0) {
+                $rx0 = min($splitRatio + 0.01, 1.0 - $marginRight - 0.08);
+                $rw  = max(0.06, (1.0 - $marginRight) - $rx0);
+                $rh  = $usableH / $sectionsRight;
+                for ($i = 0; $i < $sectionsRight; $i++) {
+                    $blocks[] = [
+                        'side' => 'right', 'column_index' => 1, 'sort_order' => $order++,
+                        'entry_type' => $entryType,
+                        'x' => $rx0, 'y' => $padY + $i * $rh, 'w' => $rw, 'h' => max(0.03, $rh - 0.008),
+                        'text' => '', 'confidence' => 0.0, 'lines' => [], 'entities' => [],
+                    ];
+                }
             }
             return $blocks;
         }
 
         $x0 = $marginLeft;
         $w  = max(0.10, 1.0 - $marginLeft - $marginRight);
-        $count = max(1, $sectionsLeft);
-        $h = $usableH / $count;
-        for ($i = 0; $i < $count; $i++) {
-            $blocks[] = [
-                'side' => 'full', 'column_index' => 0, 'sort_order' => $order++,
-                'entry_type' => $entryType,
-                'x' => $x0, 'y' => $padY + $i * $h, 'w' => $w, 'h' => max(0.03, $h - 0.008),
-                'text' => '', 'confidence' => 0.0, 'lines' => [], 'entities' => [],
-            ];
+        $count = $sectionsLeft;
+        if ($count > 0) {
+            $h = $usableH / $count;
+            for ($i = 0; $i < $count; $i++) {
+                $blocks[] = [
+                    'side' => 'full', 'column_index' => 0, 'sort_order' => $order++,
+                    'entry_type' => $entryType,
+                    'x' => $x0, 'y' => $padY + $i * $h, 'w' => $w, 'h' => max(0.03, $h - 0.008),
+                    'text' => '', 'confidence' => 0.0, 'lines' => [], 'entities' => [],
+                ];
+            }
         }
         return $blocks;
     }
