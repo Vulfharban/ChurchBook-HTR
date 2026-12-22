@@ -15,6 +15,13 @@ final class Migrations
 {
     public static function run(): void
     {
+        // MySQL/MariaDB implicitly commits on DDL (CREATE/ALTER TABLE), which breaks
+        // Webtrees' UseTransaction middleware if executed inside an active transaction.
+        $conn = DB::connection();
+        if ($conn->transactionLevel() > 0) {
+            return;
+        }
+
         $schema = DB::schema();
 
         if (!$schema->hasTable('htr_projects')) {

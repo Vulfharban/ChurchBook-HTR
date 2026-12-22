@@ -86,6 +86,11 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         return 90;
     }
 
+    public function boot(): void
+    {
+        $this->ensureMigrated();
+    }
+
     public function getMenu(Tree $tree): ?Menu
     {
         if (!Auth::isManager($tree)) {
