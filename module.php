@@ -646,7 +646,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
 
         $html = $this->renderView('editor', [
             'title'      => 'Editor – ' . $page->filename,
-            'tree'       => $tree !== '' ? $tree : (string) ($project->tree_name ?? ''),
+            'tree'       => !empty($project->tree_name) ? (string) $project->tree_name : $tree,
             'project'    => $project,
             'page'       => $page,
             'blocksJson' => json_encode($enriched, JSON_UNESCAPED_UNICODE),
@@ -963,17 +963,28 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         $rawText    = (string) ($payload['corrected_text'] ?? '');
         $source     = (string) ($payload['source'] ?? 'HTR-Import');
 
+        $block = $blockId > 0 ? $repo->getBlock($blockId) : null;
+        $page = $block ? $repo->getPage((int) $block->page_id) : null;
+        $project = $page ? $repo->getProject((int) $page->project_id) : null;
+
+        if ($treeName === '' && !empty($project->tree_name)) {
+            $treeName = (string) $project->tree_name;
+        }
         $tree = $this->treeService()->all()->get($treeName);
+        if (!$tree instanceof Tree && !empty($project->tree_name)) {
+            $treeName = (string) $project->tree_name;
+            $tree = $this->treeService()->all()->get($treeName);
+        }
         if (!$tree instanceof Tree) {
-            return response(json_encode(['success' => false, 'error' => 'Webtrees-Stammbaum nicht gefunden.']), 400, ['Content-Type' => 'application/json']);
+            $available = implode(', ', $this->treeService()->all()->keys()->all());
+            return response(json_encode([
+                'success' => false,
+                'error'   => "Webtrees-Stammbaum „{$treeName}“ nicht gefunden. Verfügbar: {$available}",
+            ], JSON_UNESCAPED_UNICODE), 400, ['Content-Type' => 'application/json']);
         }
         if (!Auth::isManager($tree)) {
             return response(json_encode(['success' => false, 'error' => 'Keine Berechtigung für diesen Stammbaum.']), 403, ['Content-Type' => 'application/json']);
         }
-
-        $block = $blockId > 0 ? $repo->getBlock($blockId) : null;
-        $page = $block ? $repo->getPage((int) $block->page_id) : null;
-        $project = $page ? $repo->getProject((int) $page->project_id) : null;
 
         $meta = [
             'source_xref' => (string) ($payload['source_xref'] ?? ($project->source_xref ?? '')),
