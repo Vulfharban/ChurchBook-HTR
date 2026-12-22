@@ -1,0 +1,85 @@
+<?php
+/** @var string $title */
+/** @var string $tree */
+/** @var string $preferredProvider */
+/** @var string $geminiApiKey */
+/** @var string $geminiModel */
+/** @var string $ollamaUrl */
+/** @var string $ollamaModel */
+/** @var bool $rustAvailable */
+/** @var callable $moduleUrl */
+/** @var string $cssUrl */
+/** @var string $csrf */
+$e = static fn($v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
+?>
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <title><?= $e($title) ?> – ChurchBook HTR</title>
+  <link rel="stylesheet" href="<?= $e($cssUrl) ?>">
+</head>
+<body class="htr-v2">
+  <div class="htr-topbar">
+    <div>
+      <a class="htr-brand" href="<?= $e($moduleUrl('Projects', ['tree' => $tree])) ?>">ChurchBook HTR v2</a>
+      <a href="<?= $e($moduleUrl('Projects', ['tree' => $tree])) ?>">← Projekte</a>
+    </div>
+    <div>Provider & API</div>
+  </div>
+
+  <div class="htr-container">
+    <?php if (!empty($saved)): ?>
+      <div class="htr-toast ok">Einstellungen wurden gespeichert.</div>
+    <?php endif; ?>
+    <div class="htr-card">
+      <h2 style="margin-top:0">HTR- & Layout-Provider konfigurieren</h2>
+      <p style="color:#647084;font-size:14px">
+        Die Provider werden als Kette genutzt: zuerst der bevorzugte Provider (z. B. kostenloses Gemini Free Tier oder lokales Ollama Vision), danach Fallback auf die lokale Rust/Python-Engine.
+      </p>
+      <form method="post" action="<?= $e($moduleUrl('SaveSettings', ['tree' => $tree])) ?>">
+        <?= $csrf ?>
+        <input type="hidden" name="tree" value="<?= $e($tree) ?>">
+
+        <div class="htr-field" style="margin-bottom:14px;max-width:360px">
+          <label>Bevorzugter Provider</label>
+          <select name="preferred_provider">
+            <option value="gemini" <?= $preferredProvider === 'gemini' ? 'selected' : '' ?>>Gemini Vision API (Free Tier)</option>
+            <option value="ollama" <?= $preferredProvider === 'ollama' ? 'selected' : '' ?>>Ollama Vision (lokal & kostenlos)</option>
+            <option value="local_rust" <?= $preferredProvider === 'local_rust' ? 'selected' : '' ?>>Lokal (Rust / Python Fallback)</option>
+          </select>
+        </div>
+
+        <div class="htr-row" style="margin-bottom:14px">
+          <div class="htr-field">
+            <label>Gemini API-Key (Google AI Studio Free Tier)</label>
+            <input type="password" name="gemini_api_key" value="<?= $e($geminiApiKey) ?>" placeholder="AIza...">
+          </div>
+          <div class="htr-field" style="max-width:260px">
+            <label>Gemini-Modell</label>
+            <input type="text" name="gemini_model" value="<?= $e($geminiModel) ?>">
+          </div>
+        </div>
+
+        <div class="htr-row" style="margin-bottom:14px">
+          <div class="htr-field">
+            <label>Ollama URL</label>
+            <input type="text" name="ollama_url" value="<?= $e($ollamaUrl) ?>">
+          </div>
+          <div class="htr-field" style="max-width:260px">
+            <label>Ollama Vision-Modell</label>
+            <input type="text" name="ollama_model" value="<?= $e($ollamaModel) ?>" placeholder="qwen2.5vl">
+          </div>
+        </div>
+
+        <p style="font-size:13px;color:#647084">
+          Lokale Rust-Engine Status:
+          <strong><?= $rustAvailable ? '✅ Verfügbar (rust_engine/target/release/htr-engine)' : '⚠️ Nicht gebaut' ?></strong>
+        </p>
+
+        <button class="htr-btn" type="submit">Einstellungen speichern</button>
+      </form>
+    </div>
+  </div>
+</body>
+</html>

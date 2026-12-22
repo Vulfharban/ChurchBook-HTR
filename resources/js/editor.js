@@ -1,0 +1,451 @@
+(() => {
+  'use strict';
+
+  const cfg = window.HTR_EDITOR;
+  if (!cfg) return;
+
+  const blocks = cfg.blocks || [];
+  let activeIndex = 0;
+  let drawMode = false;
+
+  const overlay = document.getElementById('htr-overlay');
+  const canvasWrap = document.querySelector('.htr-canvas-wrap');
+  const paneLeft = document.querySelector('.htr-pane-left');
+  const blockListEl = document.getElementById('htr-block-list');
+  const highlightEl = document.getElementById('htr-highlight-preview');
+  const textEl = document.getElementById('htr-block-text');
+  const typeEl = document.getElementById('htr-block-type');
+  const fieldsEl = document.getElementById('htr-structured-fields');
+  const lineListEl = document.getElementById('htr-line-list');
+  const statusEl = document.getElementById('htr-editor-status');
+  const familyEl = document.getElementById('htr-family-xref');
+  const drawToggleBtn = document.getElementById('htr-draw-toggle');
+  const deleteBtn = document.getElementById('htr-delete-block');
+
+  function escHtml(s) {
+    return String(s ?? '').replace(/[&<>"']/g, (c) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[c]));
+  }
+
+  function clamp(v, lo, hi) {
+    return Math.max(lo, Math.min(hi, v));
+  }
+
+  function setStatus(msg, ok = true) {
+    if (!statusEl) return;
+    statusEl.className = 'htr-toast ' + (ok ? 'ok' : 'err');
+    statusEl.textContent = msg;
+    statusEl.style.display = 'block';
+  }
+
+  function relPoint(ev) {
+    const r = canvasWrap.getBoundingClientRect();
+    return {
+      x: clamp((ev.clientX - r.left) / Math.max(r.width, 1), 0, 1),
+      y: clamp((ev.clientY - r.top) / Math.max(r.height, 1), 0, 1),
+    };
+  }
+
+  function renderHighlight(text, entities) {
+    const ALLOWED = new Set(['person', 'date', 'entry_type']);
+    let html = escHtml(text || '');
+    const tokens = [];
+    (entities || []).forEach((e) => {
+      if (!ALLOWED.has(e.entity_type) || !e.value) return;
+      String(e.value).split(',').forEach((part) => {
+        const clean = part.trim();
+        if (clean.length > 1) {
+          tokens.push({ entity_type: e.entity_type, value: clean });
+        }
+      });
+    });
+    tokens.sort((a, b) => b.value.length - a.value.length);
+
+    const seen = new Set();
+    tokens.forEach((ent) => {
+      const key = ent.entity_type + '::' + ent.value;
+      if (seen.has(key)) return;
+      seen.add(key);
+      const escaped = escHtml(ent.value);
+      if (escaped && html.includes(escaped)) {
+        html = html.split(escaped).join(`<span class="htr-hl-${ent.entity_type}">${escaped}</span>`);
+      }
+    });
+    return html || '<em style="color:#94a3b8">Noch kein Text erkannt – bitte manuell eintragen.</em>';
+  }
+
+  function startDragBlock(ev, idx, mode) {
+    if (drawMode) return;
+    ev.stopPropagation();
+    ev.preventDefault();
+    activeIndex = idx;
+    const b = blocks[idx];
+    const start = relPoint(ev);
+    const orig = { x: Number(b.x), y: Number(b.y), w: Number(b.w), h: Number(b.h) };
+    const origLines = (b.lines || []).map((ln) => ({ x: Number(ln.x), y: Number(ln.y) }));
+
+    function onMove(mv) {
+      const p = relPoint(mv);
+      const dx = p.x - start.x;
+      const dy = p.y - start.y;
+      if (mode === 'move') {
+        const nextX = clamp(orig.x + dx, 0, 1 - orig.w);
+        const nextY = clamp(orig.y + dy, 0, 1 - orig.h);
+        const appliedDx = nextX - orig.x;
+        const appliedDy = nextY - orig.y;
+        b.x = nextX;
+        b.y = nextY;
+        (b.lines || []).forEach((ln, li) => {
+          ln.x = clamp(origLines[li].x + appliedDx, 0, 1);
+          ln.y = clamp(origLines[li].y + appliedDy, 0, 1);
+        });
+      } else {
+        b.w = clamp(orig.w + dx, 0.03, 1 - b.x);
+        b.h = clamp(orig.h + dy, 0.03, 1 - b.y);
+      }
+      renderOverlay();
+    }
+
+    function onUp() {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+      renderAll();
+    }
+
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  }
+
+  function renderOverlay() {
+    if (!overlay) return;
+    overlay.innerHTML = '';
+    blocks.forEach((b, idx) => {
+      const rect = document.createElement('div');
+      rect.className = 'htr-block-rect' + (idx === activeIndex ? ' active' : '');
+      rect.style.left = (b.x * 100) + '%';
+      rect.style.top = (b.y * 100) + '%';
+      rect.style.width = (b.w * 100) + '%';
+      rect.style.height = (b.h * 100) + '%';
+      rect.innerHTML = `<span class="htr-block-label">#${idx + 1} ${escHtml(b.side)}</span>`;
+
+      rect.addEventListener('mousedown', (ev) => startDragBlock(ev, idx, 'move'));
+
+      if (idx === activeIndex && !drawMode) {
+        const handle = document.createElement('div');
+        handle.className = 'htr-resize-handle';
+        handle.addEventListener('mousedown', (ev) => startDragBlock(ev, idx, 'resize'));
+        rect.appendChild(handle);
+      }
+
+      (b.lines || []).forEach((ln) => {
+        const lEl = document.createElement('div');
+        lEl.className = 'htr-line-rect';
+        lEl.style.left = (((Number(ln.x) - Number(b.x)) / Math.max(Number(b.w), 0.01)) * 100) + '%';
+        lEl.style.top = (((Number(ln.y) - Number(b.y)) / Math.max(Number(b.h), 0.01)) * 100) + '%';
+        lEl.style.width = ((Number(ln.w) / Math.max(Number(b.w), 0.01)) * 100) + '%';
+        lEl.style.height = ((Number(ln.h) / Math.max(Number(b.h), 0.01)) * 100) + '%';
+        rect.appendChild(lEl);
+      });
+      overlay.appendChild(rect);
+    });
+  }
+
+  function renderBlockTabs() {
+    if (!blockListEl) return;
+    blockListEl.innerHTML = '';
+    blocks.forEach((b, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'htr-btn ' + (idx === activeIndex ? '' : 'htr-btn-secondary');
+      btn.textContent = `#${idx + 1}` + (b.status === 'imported' ? ' ✓' : '');
+      btn.addEventListener('click', () => { activeIndex = idx; renderAll(); });
+      blockListEl.appendChild(btn);
+    });
+  }
+
+  function getEntityValue(block, entityType, role) {
+    const matches = (block.entities || []).filter((e) => e.entity_type === entityType && (!role || e.role === role));
+    return matches.map((m) => m.value).join(', ');
+  }
+
+  function renderFields(block) {
+    if (!fieldsEl) return;
+    const schema = (cfg.entryTypes && cfg.entryTypes[block.entry_type] && cfg.entryTypes[block.entry_type].fields) || [];
+    fieldsEl.innerHTML = '';
+    schema.forEach((f) => {
+      const wrap = document.createElement('div');
+      wrap.className = 'htr-field';
+      const val = getEntityValue(block, f.entity_type, f.role);
+      wrap.innerHTML = `<label>${escHtml(f.label)}</label><input type="text" data-key="${escHtml(f.key)}" data-etype="${escHtml(f.entity_type)}" data-role="${escHtml(f.role)}" value="${escHtml(val)}">`;
+      fieldsEl.appendChild(wrap);
+    });
+  }
+
+  function collectFieldsFromUI(block) {
+    const map = {};
+    const entities = [];
+    const schemaPairs = new Set();
+    fieldsEl.querySelectorAll('input[data-key]').forEach((inp) => {
+      const val = inp.value.trim();
+      const etype = inp.dataset.etype;
+      const role = inp.dataset.role;
+      schemaPairs.add(etype + '::' + role);
+      map[inp.dataset.key] = val;
+      if (val !== '') {
+        entities.push({ entity_type: etype, role, value: val });
+      }
+    });
+    // Keep entry_type & any extra recognized entities not covered by schema inputs
+    (block.entities || []).forEach((e) => {
+      const key = e.entity_type + '::' + (e.role || '');
+      if (!schemaPairs.has(key)) {
+        entities.push(e);
+      }
+    });
+    return { map, entities };
+  }
+
+  function renderLines(block) {
+    if (!lineListEl) return;
+    lineListEl.innerHTML = '';
+    const lines = block.lines || [];
+    if (lines.length === 0) {
+      lineListEl.innerHTML = '<div style="font-size:12px;color:#647084">Keine einzelnen Zeilen hinterlegt. Nutze „+ Zeile“, um Zeilen anzulegen.</div>';
+      return;
+    }
+    lines.forEach((ln, idx) => {
+      const row = document.createElement('div');
+      row.className = 'htr-line-item';
+      row.innerHTML = `<span>Z${idx + 1}</span><input type="text" value="${escHtml(ln.text || '')}" placeholder="Zeilentext"><button type="button" class="htr-btn htr-btn-secondary" title="Zeile löschen">×</button>`;
+      row.querySelector('input').addEventListener('input', (ev) => {
+        ln.text = ev.target.value;
+      });
+      row.querySelector('button').addEventListener('click', () => {
+        block.lines.splice(idx, 1);
+        renderAll();
+      });
+      lineListEl.appendChild(row);
+    });
+  }
+
+  function renderAll() {
+    renderOverlay();
+    renderBlockTabs();
+    const b = blocks[activeIndex];
+    if (!b) {
+      textEl.value = '';
+      highlightEl.innerHTML = renderHighlight('', []);
+      if (lineListEl) lineListEl.innerHTML = '';
+      fieldsEl.innerHTML = '';
+      return;
+    }
+    textEl.value = b.corrected_text || b.raw_text || '';
+    typeEl.value = b.entry_type || 'taufe';
+    highlightEl.innerHTML = renderHighlight(textEl.value, b.entities);
+    renderLines(b);
+    renderFields(b);
+  }
+
+  // Draw new block directly on scan image
+  drawToggleBtn?.addEventListener('click', () => {
+    drawMode = !drawMode;
+    paneLeft?.classList.toggle('htr-draw-mode', drawMode);
+    drawToggleBtn.textContent = drawMode ? 'Zeichnen abbrechen' : '+ Block zeichnen';
+    setStatus(drawMode ? 'Ziehe ein Rechteck direkt auf dem Scan-Bild auf.' : 'Zeichenmodus beendet.', true);
+    renderOverlay();
+  });
+
+  canvasWrap?.addEventListener('mousedown', (ev) => {
+    if (!drawMode) return;
+    ev.preventDefault();
+    const start = relPoint(ev);
+    const preview = document.createElement('div');
+    preview.className = 'htr-draw-preview';
+    overlay.appendChild(preview);
+
+    let box = { x: start.x, y: start.y, w: 0, h: 0 };
+
+    function onMove(mv) {
+      const p = relPoint(mv);
+      box = {
+        x: Math.min(start.x, p.x),
+        y: Math.min(start.y, p.y),
+        w: Math.abs(p.x - start.x),
+        h: Math.abs(p.y - start.y),
+      };
+      preview.style.left = (box.x * 100) + '%';
+      preview.style.top = (box.y * 100) + '%';
+      preview.style.width = (box.w * 100) + '%';
+      preview.style.height = (box.h * 100) + '%';
+    }
+
+    async function onUp() {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+      preview.remove();
+      if (box.w < 0.03 || box.h < 0.03) return;
+
+      const side = (box.x + box.w / 2) < 0.5 ? 'left' : 'right';
+      const res = await fetch(cfg.createUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': cfg.csrfToken || '' },
+        body: JSON.stringify({
+          _csrf: cfg.csrfToken || '',
+          page_id: cfg.pageId,
+          side,
+          entry_type: typeEl.value || 'taufe',
+          x: box.x, y: box.y, w: box.w, h: box.h,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (data.success && data.block) {
+        blocks.push({
+          id: Number(data.block.id),
+          side: data.block.side,
+          column_index: Number(data.block.column_index || 0),
+          sort_order: Number(data.block.sort_order || blocks.length),
+          entry_type: data.block.entry_type,
+          x: Number(data.block.x),
+          y: Number(data.block.y),
+          w: Number(data.block.w),
+          h: Number(data.block.h),
+          raw_text: '',
+          corrected_text: '',
+          status: 'edited',
+          confidence: 1,
+          lines: [],
+          entities: [],
+          imports: [],
+        });
+        activeIndex = blocks.length - 1;
+        drawMode = false;
+        paneLeft?.classList.remove('htr-draw-mode');
+        drawToggleBtn.textContent = '+ Block zeichnen';
+        renderAll();
+        setStatus('Neuer Block angelegt.', true);
+      } else {
+        setStatus(data.error || 'Block konnte nicht angelegt werden.', false);
+      }
+    }
+
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  });
+
+  deleteBtn?.addEventListener('click', async () => {
+    const b = blocks[activeIndex];
+    if (!b || !confirm(`Block #${activeIndex + 1} wirklich löschen?`)) return;
+    const res = await fetch(cfg.deleteUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': cfg.csrfToken || '' },
+      body: JSON.stringify({ _csrf: cfg.csrfToken || '', block_id: b.id }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (data.success) {
+      blocks.splice(activeIndex, 1);
+      activeIndex = Math.max(0, activeIndex - 1);
+      renderAll();
+      setStatus('Block gelöscht.', true);
+    } else {
+      setStatus(data.error || 'Löschen fehlgeschlagen.', false);
+    }
+  });
+
+  textEl?.addEventListener('input', () => {
+    const b = blocks[activeIndex];
+    if (!b) return;
+    b.corrected_text = textEl.value;
+    highlightEl.innerHTML = renderHighlight(textEl.value, b.entities);
+  });
+
+  typeEl?.addEventListener('change', () => {
+    const b = blocks[activeIndex];
+    if (!b) return;
+    b.entry_type = typeEl.value;
+    renderFields(b);
+  });
+
+  document.getElementById('htr-add-line')?.addEventListener('click', () => {
+    const b = blocks[activeIndex];
+    if (!b) return;
+    if (!Array.isArray(b.lines)) b.lines = [];
+    const n = b.lines.length;
+    const step = Math.max(0.025, Math.min(0.05, b.h / Math.max(n + 2, 4)));
+    b.lines.push({
+      sort_order: n,
+      x: clamp(b.x + 0.01, 0, 1),
+      y: clamp(b.y + Math.min(b.h - step, n * step), 0, 1),
+      w: Math.max(0.05, b.w - 0.02),
+      h: step,
+      text: '',
+      confidence: 1,
+    });
+    renderAll();
+  });
+
+  document.getElementById('htr-sync-lines')?.addEventListener('click', () => {
+    const b = blocks[activeIndex];
+    if (!b || !Array.isArray(b.lines)) return;
+    const joined = b.lines.map((l) => String(l.text || '').trim()).filter(Boolean).join('\n');
+    b.corrected_text = joined;
+    textEl.value = joined;
+    highlightEl.innerHTML = renderHighlight(joined, b.entities);
+    setStatus('Zeilentext in Block-Text übernommen.', true);
+  });
+
+  document.getElementById('htr-save-block')?.addEventListener('click', async () => {
+    const b = blocks[activeIndex];
+    if (!b) return;
+    const { entities } = collectFieldsFromUI(b);
+    b.entities = entities;
+    b.corrected_text = textEl.value;
+    const res = await fetch(cfg.saveUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': cfg.csrfToken || '' },
+      body: JSON.stringify({
+        _csrf: cfg.csrfToken || '',
+        block_id: b.id,
+        entry_type: b.entry_type,
+        corrected_text: b.corrected_text,
+        x: b.x, y: b.y, w: b.w, h: b.h,
+        side: b.side,
+        lines: b.lines || [],
+        entities,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    setStatus(data.success ? 'Block gespeichert.' : ('Fehler: ' + (data.error || res.status)), !!data.success);
+    highlightEl.innerHTML = renderHighlight(b.corrected_text, b.entities);
+  });
+
+  document.getElementById('htr-import-block')?.addEventListener('click', async () => {
+    const b = blocks[activeIndex];
+    if (!b) return;
+    const { map, entities } = collectFieldsFromUI(b);
+    b.entities = entities;
+    const res = await fetch(cfg.importUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': cfg.csrfToken || '' },
+      body: JSON.stringify({
+        _csrf: cfg.csrfToken || '',
+        block_id: b.id,
+        tree: cfg.tree,
+        family_xref: familyEl ? familyEl.value.trim() : '',
+        fields: map,
+        corrected_text: textEl.value,
+        source: cfg.sourceLabel,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (data.success) {
+      b.status = 'imported';
+      renderBlockTabs();
+      setStatus(data.message || 'In Webtrees eingefügt.', true);
+    } else {
+      setStatus(data.error || 'Import fehlgeschlagen.', false);
+    }
+  });
+
+  renderAll();
+})();

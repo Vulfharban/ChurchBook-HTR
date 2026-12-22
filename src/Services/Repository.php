@@ -1,0 +1,312 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Genea\ChurchBookHtr\Services;
+
+use Illuminate\Database\Capsule\Manager as DB;
+
+/**
+ * Data access layer for all htr_* tables.
+ */
+final class Repository
+{
+    /** @return array<int, object> */
+    public function listProjects(): array
+    {
+        return DB::table('htr_projects')
+            ->orderByDesc('updated_at')
+            ->orderByDesc('id')
+            ->get()
+            ->all();
+    }
+
+    public function getProject(int $id): ?object
+    {
+        return DB::table('htr_projects')->where('id', $id)->first();
+    }
+
+    public function createProject(array $data): int
+    {
+        $now = date('Y-m-d H:i:s');
+        return (int) DB::table('htr_projects')->insertGetId([
+            'name'               => trim((string) ($data['name'] ?? '')),
+            'tree_name'          => trim((string) ($data['tree_name'] ?? '')),
+            'default_language'   => (string) ($data['default_language'] ?? 'de_kurrent'),
+            'default_entry_type' => (string) ($data['default_entry_type'] ?? 'taufe'),
+            'default_layout'     => (string) ($data['default_layout'] ?? 'auto'),
+            'description'        => isset($data['description']) ? trim((string) $data['description']) : null,
+            'created_at'         => $now,
+            'updated_at'         => $now,
+        ]);
+    }
+
+    public function deleteProject(int $id): void
+    {
+        DB::table('htr_projects')->where('id', $id)->delete();
+    }
+
+    public function countPagesForProject(int $projectId): int
+    {
+        return (int) DB::table('htr_pages')->where('project_id', $projectId)->count();
+    }
+
+    /** @return array<int, object> */
+    public function listPages(int $projectId): array
+    {
+        return DB::table('htr_pages')
+            ->where('project_id', $projectId)
+            ->orderByDesc('id')
+            ->get()
+            ->all();
+    }
+
+    public function getPage(int $id): ?object
+    {
+        return DB::table('htr_pages')->where('id', $id)->first();
+    }
+
+    public function createPage(array $data): int
+    {
+        $now = date('Y-m-d H:i:s');
+        return (int) DB::table('htr_pages')->insertGetId([
+            'project_id'        => (int) $data['project_id'],
+            'filename'          => (string) $data['filename'],
+            'storage_path'      => (string) $data['storage_path'],
+            'width'             => (int) ($data['width'] ?? 0),
+            'height'            => (int) ($data['height'] ?? 0),
+            'language'          => (string) ($data['language'] ?? 'de_kurrent'),
+            'entry_type'        => (string) ($data['entry_type'] ?? 'taufe'),
+            'layout_type'       => (string) ($data['layout_type'] ?? 'single'),
+            'layout_confidence' => (float) ($data['layout_confidence'] ?? 0.0),
+            'layout_confirmed'  => (bool) ($data['layout_confirmed'] ?? false),
+            'split_ratio'       => (float) ($data['split_ratio'] ?? 0.5),
+            'status'            => (string) ($data['status'] ?? 'layout_pending'),
+            'provider_used'     => $data['provider_used'] ?? null,
+            'error_message'     => $data['error_message'] ?? null,
+            'created_at'        => $now,
+            'updated_at'        => $now,
+        ]);
+    }
+
+    public function updatePage(int $id, array $data): void
+    {
+        $data['updated_at'] = date('Y-m-d H:i:s');
+        DB::table('htr_pages')->where('id', $id)->update($data);
+    }
+
+    /** @return array<int, object> */
+    public function listBlocks(int $pageId): array
+    {
+        return DB::table('htr_blocks')
+            ->where('page_id', $pageId)
+            ->orderBy('side')
+            ->orderBy('column_index')
+            ->orderBy('sort_order')
+            ->orderBy('id')
+            ->get()
+            ->all();
+    }
+
+    /** @return array<int, object> */
+    public function listLines(int $blockId): array
+    {
+        return DB::table('htr_lines')
+            ->where('block_id', $blockId)
+            ->orderBy('sort_order')
+            ->orderBy('id')
+            ->get()
+            ->all();
+    }
+
+    /** @return array<int, object> */
+    public function listEntities(int $blockId): array
+    {
+        return DB::table('htr_entities')
+            ->where('block_id', $blockId)
+            ->orderBy('entity_type')
+            ->orderBy('id')
+            ->get()
+            ->all();
+    }
+
+    /** @return array<int, object> */
+    public function listImports(int $blockId): array
+    {
+        return DB::table('htr_imports')
+            ->where('block_id', $blockId)
+            ->orderByDesc('id')
+            ->get()
+            ->all();
+    }
+
+    public function saveRecognizedBlocks(int $pageId, array $blocks): void
+    {
+        DB::table('htr_blocks')->where('page_id', $pageId)->delete();
+        $now = date('Y-m-d H:i:s');
+        foreach ($blocks as $i => $b) {
+            $blockId = (int) DB::table('htr_blocks')->insertGetId([
+                'page_id'        => $pageId,
+                'side'           => (string) ($b['side'] ?? 'full'),
+                'column_index'   => (int) ($b['column_index'] ?? 0),
+                'sort_order'     => (int) ($b['sort_order'] ?? $i),
+                'entry_type'     => (string) ($b['entry_type'] ?? 'taufe'),
+                'x'              => (float) ($b['x'] ?? 0.0),
+                'y'              => (float) ($b['y'] ?? 0.0),
+                'w'              => (float) ($b['w'] ?? 1.0),
+                'h'              => (float) ($b['h'] ?? 0.25),
+                'raw_text'       => (string) ($b['text'] ?? ''),
+                'corrected_text' => (string) ($b['text'] ?? ''),
+                'status'         => 'detected',
+                'confidence'     => (float) ($b['confidence'] ?? 0.0),
+                'created_at'     => $now,
+                'updated_at'     => $now,
+            ]);
+
+            foreach (($b['lines'] ?? []) as $li => $line) {
+                DB::table('htr_lines')->insert([
+                    'block_id'      => $blockId,
+                    'sort_order'    => (int) ($line['sort_order'] ?? $li),
+                    'x'             => (float) ($line['x'] ?? ($b['x'] ?? 0.0)),
+                    'y'             => (float) ($line['y'] ?? ($b['y'] ?? 0.0)),
+                    'w'             => (float) ($line['w'] ?? ($b['w'] ?? 1.0)),
+                    'h'             => (float) ($line['h'] ?? 0.04),
+                    'baseline_json' => isset($line['baseline']) ? json_encode($line['baseline']) : null,
+                    'text'          => (string) ($line['text'] ?? ''),
+                    'confidence'    => (float) ($line['confidence'] ?? 0.0),
+                ]);
+            }
+
+            foreach (($b['entities'] ?? []) as $ent) {
+                if (empty($ent['value'])) {
+                    continue;
+                }
+                DB::table('htr_entities')->insert([
+                    'block_id'         => $blockId,
+                    'entity_type'      => (string) ($ent['entity_type'] ?? 'note'),
+                    'role'             => (string) ($ent['role'] ?? ''),
+                    'value'            => mb_substr((string) $ent['value'], 0, 500),
+                    'normalized_value' => isset($ent['normalized_value']) ? mb_substr((string) $ent['normalized_value'], 0, 255) : null,
+                    'start_offset'     => isset($ent['start_offset']) ? (int) $ent['start_offset'] : null,
+                    'end_offset'       => isset($ent['end_offset']) ? (int) $ent['end_offset'] : null,
+                ]);
+            }
+        }
+    }
+
+    public function getBlock(int $blockId): ?object
+    {
+        return DB::table('htr_blocks')->where('id', $blockId)->first();
+    }
+
+    public function createBlock(int $pageId, array $data): int
+    {
+        $now = date('Y-m-d H:i:s');
+        $maxOrder = (int) DB::table('htr_blocks')->where('page_id', $pageId)->max('sort_order');
+        return (int) DB::table('htr_blocks')->insertGetId([
+            'page_id'        => $pageId,
+            'side'           => (string) ($data['side'] ?? 'full'),
+            'column_index'   => (int) ($data['column_index'] ?? 0),
+            'sort_order'     => (int) ($data['sort_order'] ?? ($maxOrder + 1)),
+            'entry_type'     => (string) ($data['entry_type'] ?? 'taufe'),
+            'x'              => max(0.0, min(1.0, (float) ($data['x'] ?? 0.05))),
+            'y'              => max(0.0, min(1.0, (float) ($data['y'] ?? 0.05))),
+            'w'              => max(0.02, min(1.0, (float) ($data['w'] ?? 0.40))),
+            'h'              => max(0.02, min(1.0, (float) ($data['h'] ?? 0.15))),
+            'raw_text'       => (string) ($data['text'] ?? ''),
+            'corrected_text' => (string) ($data['text'] ?? ''),
+            'status'         => 'edited',
+            'confidence'     => 1.0,
+            'created_at'     => $now,
+            'updated_at'     => $now,
+        ]);
+    }
+
+    public function deleteBlock(int $blockId): void
+    {
+        DB::table('htr_blocks')->where('id', $blockId)->delete();
+    }
+
+    public function updateBlockGeometryAndText(int $blockId, array $data): void
+    {
+        $update = ['updated_at' => date('Y-m-d H:i:s')];
+        foreach (['side', 'column_index', 'sort_order', 'entry_type', 'x', 'y', 'w', 'h', 'corrected_text', 'status'] as $k) {
+            if (array_key_exists($k, $data) && $data[$k] !== null) {
+                $update[$k] = $data[$k];
+            }
+        }
+        DB::table('htr_blocks')->where('id', $blockId)->update($update);
+    }
+
+    public function replaceBlockLines(int $blockId, array $lines): void
+    {
+        DB::table('htr_lines')->where('block_id', $blockId)->delete();
+        foreach (array_values($lines) as $idx => $ln) {
+            if (!is_array($ln)) {
+                continue;
+            }
+            DB::table('htr_lines')->insert([
+                'block_id'      => $blockId,
+                'sort_order'    => $idx,
+                'x'             => max(0.0, min(1.0, (float) ($ln['x'] ?? 0.0))),
+                'y'             => max(0.0, min(1.0, (float) ($ln['y'] ?? 0.0))),
+                'w'             => max(0.01, min(1.0, (float) ($ln['w'] ?? 0.5))),
+                'h'             => max(0.01, min(1.0, (float) ($ln['h'] ?? 0.03))),
+                'baseline_json' => isset($ln['baseline']) ? json_encode($ln['baseline']) : null,
+                'text'          => (string) ($ln['text'] ?? ''),
+                'confidence'    => max(0.0, min(1.0, (float) ($ln['confidence'] ?? 1.0))),
+            ]);
+        }
+    }
+
+    public function replaceBlockEntities(int $blockId, array $entities): void
+    {
+        DB::table('htr_entities')->where('block_id', $blockId)->delete();
+        foreach ($entities as $ent) {
+            if (empty(trim((string) ($ent['value'] ?? '')))) {
+                continue;
+            }
+            DB::table('htr_entities')->insert([
+                'block_id'         => $blockId,
+                'entity_type'      => (string) ($ent['entity_type'] ?? 'note'),
+                'role'             => (string) ($ent['role'] ?? ''),
+                'value'            => mb_substr(trim((string) $ent['value']), 0, 500),
+                'normalized_value' => isset($ent['normalized_value']) ? mb_substr((string) $ent['normalized_value'], 0, 255) : null,
+                'start_offset'     => isset($ent['start_offset']) ? (int) $ent['start_offset'] : null,
+                'end_offset'       => isset($ent['end_offset']) ? (int) $ent['end_offset'] : null,
+            ]);
+        }
+    }
+
+    public function recordImport(int $blockId, string $targetType, string $xref, string $action): void
+    {
+        DB::table('htr_imports')->insert([
+            'block_id'    => $blockId,
+            'target_type' => $targetType,
+            'xref'        => $xref,
+            'action'      => $action,
+            'imported_at' => date('Y-m-d H:i:s'),
+        ]);
+        DB::table('htr_blocks')->where('id', $blockId)->update([
+            'status'     => 'imported',
+            'updated_at' => date('Y-m-d H:i:s'),
+        ]);
+    }
+
+    public function getSetting(string $key, string $default = ''): string
+    {
+        $row = DB::table('htr_settings')->where('key', $key)->first();
+        return $row !== null ? (string) $row->value : $default;
+    }
+
+    public function setSetting(string $key, string $value): void
+    {
+        $now = date('Y-m-d H:i:s');
+        $exists = DB::table('htr_settings')->where('key', $key)->exists();
+        if ($exists) {
+            DB::table('htr_settings')->where('key', $key)->update(['value' => $value, 'updated_at' => $now]);
+        } else {
+            DB::table('htr_settings')->insert(['key' => $key, 'value' => $value, 'created_at' => $now, 'updated_at' => $now]);
+        }
+    }
+}

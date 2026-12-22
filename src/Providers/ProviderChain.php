@@ -1,0 +1,101 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Genea\ChurchBookHtr\Providers;
+
+use Genea\ChurchBookHtr\Services\Repository;
+
+/**
+ * Tries configured HTR providers in order (Vision-LLM first, local Rust/Python fallback).
+ */
+final class ProviderChain
+{
+    /** @var array<int, HtrProviderInterface> */
+    private array $providers = [];
+
+    public function __construct(array $providers)
+    {
+        $this->providers = $providers;
+    }
+
+    public static function fromSettings(Repository $repo, string $pluginRoot): self
+    {
+        $geminiKey  = $repo->getSetting('gemini_api_key', '');
+        $geminiMod  = $repo->getSetting('gemini_model', 'gemini-2.0-flash');
+        $ollamaUrl  = $repo->getSetting('ollama_url', 'http://localhost:11434');
+        $ollamaMod  = $repo->getSetting('ollama_model', '');
+        $preferred  = $repo->getSetting('preferred_provider', 'gemini');
+
+        $all = [
+            'gemini'     => new GeminiVisionProvider($geminiKey, $geminiMod),
+            'ollama'     => new OllamaVisionProvider($ollamaUrl, $ollamaMod),
+            'local_rust' => new LocalRustPythonProvider($pluginRoot),
+        ];
+
+        $order = array_unique([$preferred, 'gemini', 'ollama', 'local_rust']);
+        $list = [];
+        foreach ($order as $id) {
+            if (isset($all[$id])) {
+                $list[] = $all[$id];
+            }
+        }
+        return new self($list);
+    }
+
+    /**
+     * @return array{provider:string, layout_type:string, confidence:float, split_ratio:float, reasoning?:string}
+     */
+    public function analyzeLayout(string $imagePath, string $language, string $entryType): array
+    {
+        $errors = [];
+        foreach ($this->providers as $p) {
+            if (!$p->isConfigured()) {
+                continue;
+            }
+            try {
+                $res = $p->analyzeLayout($imagePath, $language, $entryType);
+                $res['provider'] = $p->id();
+                return $res;
+            } catch (\Throwable $e) {
+                $errors[] = $p->id() . ': ' . $e->getMessage();
+            }
+        }
+        return [
+            'provider'    => 'heuristic',
+            'layout_type' => 'single',
+            'confidence'  => 0.0,
+            'split_ratio' => 0.5,
+            'reasoning'   => implode(' | ', $errors),
+        ];
+    }
+
+    /**
+     * @return array{provider:string, blocks:array<int, array<string, mixed>>, errors:array<int, string>}
+     */
+    public function recognizePage(
+        string $imagePath,
+        string $language,
+        string $entryType,
+        string $layoutType,
+        float $splitRatio = 0.5
+    ): array {
+        $errors = [];
+        foreach ($this->providers as $p) {
+            if (!$p->isConfigured()) {
+                continue;
+            }
+            try {
+                $res = $p->recognizePage($imagePath, $language, $entryType, $layoutType, $splitRatio);
+                return [
+                    'provider' => $p->id(),
+                    'blocks'   => $res['blocks'] ?? [],
+                    'errors'   => $errors,
+                ];
+            } catch (\Throwable $e) {
+                $errors[] = $p->id() . ': ' . $e->getMessage();
+            }
+        }
+        return ['provider' => 'none', 'blocks' => [], 'errors' => $errors];
+    }
+}

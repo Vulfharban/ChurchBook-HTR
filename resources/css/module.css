@@ -1,9 +1,0 @@
-/* Webtrees HTR Plugin Module Styles */
-/* Theme-compatible menu icon: inherits layout, sizing and alignment from the active Webtrees theme */
-
-.menu-htr > a::before,
-.menu-htr .nav-link::before {
-    font-family: "Font Awesome 5 Free", "Font Awesome 6 Free", FontAwesome, sans-serif;
-    font-weight: 900;
-    content: "\f573"; /* fa-file-signature */
-}

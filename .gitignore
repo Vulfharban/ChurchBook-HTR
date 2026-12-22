@@ -20,3 +20,6 @@ Thumbs.db
 
 # HTR training cache / local datasets temporary files
 /training/cache/
+
+# Uploaded church book scans (v2)
+/storage/

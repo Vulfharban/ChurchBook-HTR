@@ -4,1427 +4,648 @@ declare(strict_types=1);
 
 namespace Genea\ChurchBookHtr;
 
-// Register PSR-4 autoloader for module classes
 spl_autoload_register(static function (string $class): void {
     $prefix = 'Genea\\ChurchBookHtr\\';
-    if (str_starts_with($class, $prefix)) {
-        $relativeClass = substr($class, strlen($prefix));
-        $file = __DIR__ . '/' . str_replace('\\', '/', $relativeClass) . '.php';
-        if (file_exists($file)) {
-            require $file;
-        }
+    if (!str_starts_with($class, $prefix)) {
+        return;
+    }
+    $relative = substr($class, strlen($prefix));
+    $file = __DIR__ . '/src/' . str_replace('\\', '/', $relative) . '.php';
+    if (is_file($file)) {
+        require $file;
     }
 });
 
+use Fisharebest\Webtrees\Auth;
+use Fisharebest\Webtrees\I18N;
+use Fisharebest\Webtrees\Menu;
 use Fisharebest\Webtrees\Module\AbstractModule;
 use Fisharebest\Webtrees\Module\ModuleCustomInterface;
 use Fisharebest\Webtrees\Module\ModuleCustomTrait;
 use Fisharebest\Webtrees\Module\ModuleMenuInterface;
 use Fisharebest\Webtrees\Module\ModuleMenuTrait;
-use Fisharebest\Webtrees\Menu;
-use Fisharebest\Webtrees\I18N;
-use Fisharebest\Webtrees\Module\ModuleGlobalInterface;
-use Fisharebest\Webtrees\Auth;
+use Fisharebest\Webtrees\Registry;
+use Fisharebest\Webtrees\Services\TreeService;
+use Fisharebest\Webtrees\Tree;
+use Fisharebest\Webtrees\Validator;
+use Genea\ChurchBookHtr\Database\Migrations;
+use Genea\ChurchBookHtr\Domain\EntryTypes;
+use Genea\ChurchBookHtr\Domain\Languages;
+use Genea\ChurchBookHtr\Domain\LayoutTypes;
+use Genea\ChurchBookHtr\Providers\ProviderChain;
+use Genea\ChurchBookHtr\Services\BaptismImporter;
+use Genea\ChurchBookHtr\Services\Repository;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
-use Fisharebest\Webtrees\Validator;
+
+use function redirect;
+use function response;
 
 /**
- * ChurchBook HTR Module - Handwriting Recognition for Church Books
+ * ChurchBook HTR v2 — Project-based, layout-aware church book transcription for Webtrees.
  */
-class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterface, ModuleMenuInterface, ModuleGlobalInterface
+class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterface, ModuleMenuInterface
 {
     use ModuleCustomTrait;
     use ModuleMenuTrait;
 
-    /**
-     * How should this module be identified in the control panel, etc.?
-     */
+    private bool $migrated = false;
+
     public function title(): string
     {
-        return I18N::translate('ChurchBook HTR (Handschriftenerkennung)');
+        return I18N::translate('ChurchBook HTR');
     }
 
-    /**
-     * A sentence describing what this module does.
-     */
     public function description(): string
     {
-        return I18N::translate('Erkennung von Handschriften in Kirchenbüchern und automatische Erstellung von Datensätzen');
+        return I18N::translate('Projektorientierte Handschriftenerkennung für Kirchenbücher (v2).');
     }
 
-    /**
-     * The person or organisation who created this module.
-     */
     public function customModuleAuthorName(): string
     {
         return 'Genea Web';
     }
 
-    /**
-     * The version of this module.
-     */
     public function customModuleVersion(): string
     {
-        return '0.5.0';
+        return '2.0.0-alpha.1';
     }
 
-    /**
-     * A URL that will provide the latest version of this module.
-     */
     public function customModuleLatestVersionUrl(): string
     {
         return '';
     }
 
-    /**
-     * Where to get support for this module. Perhaps a GitHub repository?
-     */
     public function customModuleSupportUrl(): string
     {
         return '';
     }
 
-    /**
-     * Check if current user has access to HTR module
-     * Administrators always have access
-     * Other users must be explicitly allowed
-     */
-    private function checkAccess(): bool
+    public function defaultMenuOrder(): int
     {
-        // Check if user is logged in
-        if (!Auth::check()) {
-            return false;
-        }
-
-        // Admins always have access
-        if (Auth::isAdmin()) {
-            return true;
-        }
-
-        // Check if user is in allowed list
-        $allowedUsers = $this->getPreference('allowed_users', '');
-        if (empty($allowedUsers)) {
-            return false;
-        }
-
-        $allowedUsernames = explode(',', $allowedUsers);
-        $currentUsername = Auth::user()->userName();
-        
-        return in_array($currentUsername, $allowedUsernames);
-        return in_array($currentUsername, $allowedUsernames);
+        return 90;
     }
 
-    /**
-     * Add global content to the page header - this ensures our CSS is loaded globally for the menu icon
-     */
-    public function headContent(): string
+    public function getMenu(Tree $tree): ?Menu
     {
-        return '<link rel="stylesheet" href="' . e($this->assetUrl('css/module.css')) . '">';
-    }
-
-    /**
-     * Add global content to the page body
-     */
-    public function bodyContent(): string
-    {
-        return '';
-    }
-
-    /**
-     * Main menu - only visible for authorized users
-     */
-    public function getMenu(\Fisharebest\Webtrees\Tree $tree): ?\Fisharebest\Webtrees\Menu
-    {
-        // Don't show menu if user doesn't have access
-        if (!$this->checkAccess()) {
+        if (!Auth::isManager($tree)) {
             return null;
         }
-
-        return new Menu(
-            'ChurchBook HTR',
-            route('module', ['module' => $this->name(), 'action' => 'Admin', 'tree' => $tree->name()]),
-            'menu-htr'
-        );
+        $url = route('module', [
+            'module' => $this->name(),
+            'action' => 'Projects',
+            'tree'   => $tree->name(),
+        ]);
+        return new Menu($this->title(), $url, 'menu-htr-v2');
     }
 
-    /**
-     * Custom module stylesheets
-     *
-     * @return string[]
-     */
-    public function customModuleStylesheets(): array
+    private function ensureMigrated(): void
     {
-        return [
-            $this->assetUrl('css/module.css'),
-        ];
-    }
-
-    /**
-     * Where does this module store its resources
-     */
-    public function resourcesFolder(): string
-    {
-        return __DIR__ . '/resources/';
-    }
-
-    /**
-     * Boot the module
-     */
-    public function boot(): void
-    {
-        // Register view namespace for .phtml support
-        // Must use static call as $this->components is not available in AbstractModule
-        \Fisharebest\Webtrees\View::registerNamespace($this->name(), $this->resourcesFolder() . 'views/');
-
-        // Bind path resolution to this module (resolves scan_* preferences)
-        \Genea\ChurchBookHtr\Services\ScanPaths::bindModule($this);
-    }
-    public function getAdminAction(ServerRequestInterface $request): ResponseInterface
-    {
-        // Check access permissions
-        if (!$this->checkAccess()) {
-            return response(
-                '<h2>Zugriff verweigert</h2>
-                <p>Sie haben keine Berechtigung, auf das ChurchBook HTR Plugin zuzugreifen.</p>
-                <p>Nur Administratoren können diese Funktion nutzen.</p>',
-                403
-            );
+        if (!$this->migrated) {
+            Migrations::run();
+            $this->migrated = true;
         }
-
-        return $this->getUploadAction($request);
     }
 
-    /**
-     * Icon handler - serves the menu icon
-     */
-    public function getIconAction(ServerRequestInterface $request): ResponseInterface
+    private function storageDir(): string
     {
-        $iconPath = __DIR__ . '/resources/images/htr-icon.png';
-        
-        if (file_exists($iconPath)) {
-            $iconData = file_get_contents($iconPath);
-            return response($iconData, 200, [
-                'Content-Type' => 'image/png',
-                'Cache-Control' => 'public, max-age=3600',
-            ]);
+        $dir = __DIR__ . '/storage/scans';
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0775, true);
         }
-        
-        return response('Icon not found', 404);
+        return $dir;
     }
 
-    /**
-     * Menu icon handler - serves small icon for navigation menu
-     */
-    public function getMenuIconAction(ServerRequestInterface $request): ResponseInterface
+    private function repo(): Repository
     {
-        $iconPath = __DIR__ . '/resources/images/menu-icon.png';
-        
-        if (file_exists($iconPath)) {
-            $iconData = file_get_contents($iconPath);
-            return response($iconData, 200, [
-                'Content-Type' => 'image/png',
-                'Cache-Control' => 'public, max-age=86400',
-            ]);
+        $this->ensureMigrated();
+        return new Repository();
+    }
+
+    private function moduleUrl(string $action, array $params = []): string
+    {
+        return route('module', array_merge([
+            'module' => $this->name(),
+            'action' => $action,
+        ], $params));
+    }
+
+    private function requireAdmin(ServerRequestInterface $request): void
+    {
+        $treeName = Validator::queryParams($request)->string('tree', '');
+        $tree = $treeName !== '' ? app(TreeService::class)->all()->get($treeName) : null;
+        if ($tree instanceof Tree) {
+            Auth::checkComponentAccess($this, 'menu', $tree, Auth::user());
+            if (!Auth::isManager($tree)) {
+                throw new \Fisharebest\Webtrees\Http\Exceptions\HttpAccessDeniedException();
+            }
+            return;
         }
-        
-        return response('', 404);
-    }
-
-    /**
-     * Save configuration handler (GET and POST)
-     */
-    public function postSaveConfigAction(ServerRequestInterface $request): ResponseInterface
-    {
-        return $this->getSaveConfigAction($request);
-    }
-
-    public function getSaveConfigAction(ServerRequestInterface $request): ResponseInterface
-    {
-        // Only admins can save config
         if (!Auth::isAdmin()) {
-            return response('Zugriff verweigert', 403);
+            throw new \Fisharebest\Webtrees\Http\Exceptions\HttpAccessDeniedException();
+        }
+    }
+
+    private function renderView(string $template, array $data = []): string
+    {
+        $data['moduleName'] = $this->name();
+        $data['moduleUrl']  = fn(string $action, array $params = []): string => $this->moduleUrl($action, $params);
+        $data['cssUrl']     = $this->moduleUrl('Asset', ['file' => 'css/htr-v2.css']);
+        $data['jsUrl']      = $this->moduleUrl('Asset', ['file' => 'js/editor.js']);
+        $data['csrf']       = csrf_field();
+
+        extract($data, EXTR_SKIP);
+        ob_start();
+        require __DIR__ . '/resources/views/' . $template . '.phtml';
+        return (string) ob_get_clean();
+    }
+
+    // -------------------------------------------------------------------------
+    // Assets & Images
+    // -------------------------------------------------------------------------
+
+    public function getAssetAction(ServerRequestInterface $request): ResponseInterface
+    {
+        $file = ltrim(str_replace(['..', '\\'], ['', '/'], Validator::queryParams($request)->string('file', '')), '/');
+        $allowed = [
+            'css/htr-v2.css'      => 'text/css; charset=utf-8',
+            'js/editor.js'        => 'application/javascript; charset=utf-8',
+            'images/htr-icon.png' => 'image/png',
+        ];
+        if (!isset($allowed[$file])) {
+            return response('Not found', 404);
+        }
+        $path = __DIR__ . '/resources/' . $file;
+        if (!is_file($path)) {
+            return response('Not found', 404);
+        }
+        return response((string) file_get_contents($path), 200, ['Content-Type' => $allowed[$file]]);
+    }
+
+    public function getScanImageAction(ServerRequestInterface $request): ResponseInterface
+    {
+        $this->requireAdmin($request);
+        $pageId = Validator::queryParams($request)->integer('page_id', 0);
+        $page = $this->repo()->getPage($pageId);
+        if (!$page || !is_file((string) $page->storage_path)) {
+            return response('Scan not found', 404);
+        }
+        $mime = mime_content_type((string) $page->storage_path) ?: 'image/jpeg';
+        return response((string) file_get_contents((string) $page->storage_path), 200, ['Content-Type' => $mime]);
+    }
+
+    // -------------------------------------------------------------------------
+    // Projects
+    // -------------------------------------------------------------------------
+
+    public function getProjectsAction(ServerRequestInterface $request): ResponseInterface
+    {
+        $this->requireAdmin($request);
+        $repo = $this->repo();
+        $tree = Validator::queryParams($request)->string('tree', '');
+        $projects = $repo->listProjects();
+        foreach ($projects as $p) {
+            $p->page_count = $repo->countPagesForProject((int) $p->id);
         }
 
-        $params = (array) $request->getParsedBody();
-        $allowedUsers = $params['allowed_users'] ?? null;
-        $htrModel = $params['htr_model'] ?? null;
-
-        // Scan path configuration (server-specific paths)
-        foreach (['scan_base_dir', 'scan_input_dir', 'scan_output_dir', 'rust_engine_bin'] as $pathPref) {
-            if (isset($params[$pathPref])) {
-                $val = trim((string) $params[$pathPref]);
-                // Normalize Windows slashes
-                $val = str_replace('\\', '/', $val);
-                $this->setPreference($pathPref, $val);
-            }
-        }
-        \Genea\ChurchBookHtr\Services\ScanPaths::bindModule($this);
-
-        // Clean up the user list if provided
-        if ($allowedUsers !== null) {
-            $usernames = array_map('trim', explode(',', $allowedUsers));
-            $usernames = array_filter($usernames);
-            $usernames = array_unique($usernames);
-            $cleanedList = implode(',', $usernames);
-            $this->setPreference('allowed_users', $cleanedList);
-        }
-        
-        // Save HTR Model preference if provided
-        if ($htrModel !== null) {
-            $validModels = ['kurrent', 'suetterlin', 'polish', 'cyrillic', 'latin'];
-            if (in_array($htrModel, $validModels, true)) {
-                $this->setPreference('htr_model', $htrModel);
-            }
-        }
-
-        $tree = \Fisharebest\Webtrees\Validator::attributes($request)->treeOptional();
-        $treeName = $tree ? $tree->name() : null;
-
-        $adminUrl = route('module', array_filter(['module' => $this->name(), 'action' => 'Admin', 'tree' => $treeName]));
-
-        // Return a clean success page with automatic redirect back to config tab
-        $html = '
-            <div style="max-width: 800px; margin: 50px auto; padding: 30px; background: #fff; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); font-family: sans-serif;">
-                <h2 style="color: #4CAF50; margin-top: 0;">✓ Einstellungen erfolgreich gespeichert</h2>
-                <p>Die Konfiguration wurde gespeichert.</p>
-                <ul>
-                    <li><strong>Rust Engine Binary:</strong> <code>' . e($this->getPreference('rust_engine_bin', '---')) . '</code></li>
-                    <li><strong>Input-Verzeichnis:</strong> <code>' . e($this->getPreference('scan_input_dir', '---')) . '</code></li>
-                    <li><strong>Output-Verzeichnis:</strong> <code>' . e($this->getPreference('scan_output_dir', '---')) . '</code></li>
-                    <li><strong>HTR-Modell:</strong> <code>' . e($this->getPreference('htr_model', 'kurrent')) . '</code></li>
-                </ul>
-                <a href="' . e($adminUrl) . '#config" style="display: inline-block; margin-top: 15px; padding: 10px 20px; background: #4CAF50; color: white; text-decoration: none; border-radius: 4px; font-weight: bold;">
-                    ← Zurück zur Konfiguration
-                </a>
-            </div>
-            <script>setTimeout(function() { window.location.href = "' . e($adminUrl) . '"; }, 2000);</script>
-        ';
-        
+        $html = $this->renderView('projects', [
+            'title'      => 'HTR-Projekte',
+            'tree'       => $tree,
+            'trees'      => app(TreeService::class)->all()->keys()->all(),
+            'projects'   => $projects,
+            'languages'  => Languages::options(),
+            'entryTypes' => EntryTypes::options(),
+            'layouts'    => LayoutTypes::options(),
+            'error'      => Validator::queryParams($request)->string('error', ''),
+        ]);
         return response($html);
     }
 
-    /**
-     * Get dataset statistics (JSON)
-     */
-    public function getGetDatasetStatsAction(ServerRequestInterface $request): ResponseInterface
+    public function postCreateProjectAction(ServerRequestInterface $request): ResponseInterface
     {
-        if (!$this->checkAccess()) {
-            return response(json_encode(['error' => 'Zugriff verweigert']), 403, ['Content-Type' => 'application/json']);
+        $this->requireAdmin($request);
+        $body = (array) ($request->getParsedBody() ?? []);
+        $name = trim((string) ($body['name'] ?? ''));
+        $tree = trim((string) ($body['tree_name'] ?? ''));
+        if ($name === '') {
+            return redirect($this->moduleUrl('Projects', ['tree' => $tree, 'error' => 'Projektname fehlt']));
         }
+        $lang   = Languages::isValid((string) ($body['default_language'] ?? '')) ? (string) $body['default_language'] : 'de_kurrent';
+        $type   = EntryTypes::isValid((string) ($body['default_entry_type'] ?? '')) ? (string) $body['default_entry_type'] : 'taufe';
+        $layout = LayoutTypes::isValid((string) ($body['default_layout'] ?? '')) ? (string) $body['default_layout'] : 'auto';
 
-        $collector = new \Genea\ChurchBookHtr\Services\DatasetCollectorService();
-        $stats = $collector->getDatasetStats();
+        $id = $this->repo()->createProject([
+            'name'               => $name,
+            'tree_name'          => $tree,
+            'default_language'   => $lang,
+            'default_entry_type' => $type,
+            'default_layout'     => $layout,
+            'description'        => (string) ($body['description'] ?? ''),
+        ]);
 
-        return response(json_encode($stats), 200, ['Content-Type' => 'application/json']);
+        return redirect($this->moduleUrl('ProjectDetail', ['id' => $id, 'tree' => $tree]));
     }
 
-    /**
-     * Save active learning dataset sample from user correction/confirmation
-     */
-    public function postSaveActiveLearningSampleAction(ServerRequestInterface $request): ResponseInterface
+    public function getProjectDetailAction(ServerRequestInterface $request): ResponseInterface
     {
-        if (!$this->checkAccess()) {
-            return response(json_encode(['error' => 'Zugriff verweigert']), 403, ['Content-Type' => 'application/json']);
+        $this->requireAdmin($request);
+        $repo = $this->repo();
+        $id   = Validator::queryParams($request)->integer('id', 0);
+        $tree = Validator::queryParams($request)->string('tree', '');
+        $project = $repo->getProject($id);
+        if (!$project) {
+            return redirect($this->moduleUrl('Projects', ['tree' => $tree]));
         }
 
-        $params = (array) $request->getParsedBody();
-        $scriptType = $params['script_type'] ?? $this->getPreference('htr_model', 'kurrent');
-        $imageData = $params['image_data'] ?? '';
-        $textLabel = $params['text_label'] ?? '';
-
-        if (empty($imageData) || empty($textLabel)) {
-            return response(json_encode(['error' => 'Fehlende Bild- oder Textdaten']), 400, ['Content-Type' => 'application/json']);
-        }
-
-        $collector = new \Genea\ChurchBookHtr\Services\DatasetCollectorService();
-        $result = $collector->saveSample($scriptType, $imageData, $textLabel);
-
-        // Auto-trigger fine-tuning if N = 50 reached
-        if ($result['should_trigger_fine_tuning'] ?? false) {
-            $jobManager = new \Genea\ChurchBookHtr\Services\FineTuningJob();
-            $jobResult = $jobManager->runFineTuning($scriptType, 5);
-            $result['fine_tuning_triggered'] = true;
-            $result['fine_tuning_result'] = $jobResult;
-        }
-
-        return response(json_encode($result), 200, ['Content-Type' => 'application/json']);
+        $html = $this->renderView('project_detail', [
+            'title'      => $project->name,
+            'tree'       => $tree !== '' ? $tree : (string) $project->tree_name,
+            'project'    => $project,
+            'pages'      => $repo->listPages($id),
+            'languages'  => Languages::options(),
+            'entryTypes' => EntryTypes::options(),
+            'layouts'    => LayoutTypes::options(),
+            'error'      => Validator::queryParams($request)->string('error', ''),
+        ]);
+        return response($html);
     }
 
-    /**
-     * Batch endpoint: persist corrected/verified/rejected lines from the editor
-     * into the Active-Learning training dataset (server-side crop + deskew).
-     *
-     * Payload (JSON):
-     * {
-     *   "filename": "scan_123.jpg",          // original scan in input dir
-     *   "script_type": "kurrent",            // optional, defaults to htr_model pref
-     *   "lines": [
-     *     {
-     *       "bbox": {"x": 10.0, "y": 20.0, "w": 500.0, "h": 25.0},
-     *       "baseline": [[10, 32], [510, 30]],
-     *       "original_text": "N´┐¢ werde",
-     *       "corrected_text": "Nächste werde",
-     *       "status": "corrected",           // unverified|verified|corrected|rejected
-     *       "word_corrections": [{"index": 0, "from": "N´┐¢", "to": "Nächste"}]
-     *     }
-     *   ]
-     * }
-     */
-    public function postSaveLineCorrectionsAction(ServerRequestInterface $request): ResponseInterface
+    // -------------------------------------------------------------------------
+    // Scan Import & Layout Analysis
+    // -------------------------------------------------------------------------
+
+    public function postUploadPageAction(ServerRequestInterface $request): ResponseInterface
     {
-        if (!$this->checkAccess()) {
-            return response(json_encode(['error' => 'Zugriff verweigert']), 403, ['Content-Type' => 'application/json']);
+        $this->requireAdmin($request);
+        $repo = $this->repo();
+        $body = (array) ($request->getParsedBody() ?? []);
+        $projectId = (int) ($body['project_id'] ?? 0);
+        $project = $repo->getProject($projectId);
+        if (!$project) {
+            return redirect($this->moduleUrl('Projects'));
         }
-
-        $body = json_decode($request->getBody()->getContents(), true);
-        if (!is_array($body)) {
-            return response(json_encode(['error' => 'Ungültiges JSON']), 400, ['Content-Type' => 'application/json']);
-        }
-
-        $filename = basename((string) ($body['filename'] ?? ''));
-        $scriptType = (string) ($body['script_type'] ?? $this->getPreference('htr_model', 'kurrent'));
-        $lines = $body['lines'] ?? [];
-
-        if ($filename === '' || !is_array($lines) || $lines === []) {
-            return response(json_encode(['error' => 'filename und lines[] erforderlich']), 400, ['Content-Type' => 'application/json']);
-        }
-
-        $service = new \Genea\ChurchBookHtr\Services\LineCorrectionService();
-        $summary = ['created' => 0, 'updated' => 0, 'skipped' => 0, 'rejected' => 0, 'errors' => 0];
-        $results = [];
-
-        foreach ($lines as $line) {
-            if (!isset($line['bbox']) || !isset($line['corrected_text'])) {
-                $summary['errors']++;
-                $results[] = ['error' => 'Zeile ohne bbox/corrected_text übersprungen'];
-                continue;
-            }
-
-            $result = $service->saveLineCorrection(
-                $scriptType,
-                $filename,
-                $line['bbox'],
-                (array) ($line['baseline'] ?? []),
-                (string) ($line['original_text'] ?? ''),
-                (string) $line['corrected_text'],
-                (string) ($line['status'] ?? \Genea\ChurchBookHtr\Services\LineCorrectionService::STATUS_UNVERIFIED),
-                (array) ($line['word_corrections'] ?? []),
-                $filename,
-            );
-
-            $results[] = $result;
-            if (!($result['success'] ?? false)) {
-                $summary['errors']++;
-                continue;
-            }
-            $action = $result['action'] ?? '';
-            $status = (string) ($line['status'] ?? \Genea\ChurchBookHtr\Services\LineCorrectionService::STATUS_UNVERIFIED);
-            if ($status === \Genea\ChurchBookHtr\Services\LineCorrectionService::STATUS_REJECTED) {
-                $summary['rejected']++;
-            } elseif (isset($summary[$action])) {
-                $summary[$action]++;
-            }
-        }
-
-        // Fine-tuning is NOT triggered synchronously here (would block the
-        // request). The UI shows the count; training runs via the admin
-        // trigger or the threshold check in postSaveActiveLearningSampleAction.
-        $stats = (new \Genea\ChurchBookHtr\Services\DatasetCollectorService())->getDatasetStats($scriptType);
-
-        return response(json_encode([
-            'success' => true,
-            'summary' => $summary,
-            'results' => $results,
-            'dataset_stats' => $stats,
-        ], JSON_UNESCAPED_UNICODE), 200, ['Content-Type' => 'application/json']);
-    }
-
-    /**
-     * Trigger fine-tuning manually
-     */
-    public function postTriggerFineTuningAction(ServerRequestInterface $request): ResponseInterface
-    {
-        if (!Auth::isAdmin()) {
-            return response(json_encode(['error' => 'Zugriff verweigert']), 403, ['Content-Type' => 'application/json']);
-        }
-
-        $params = (array) $request->getParsedBody();
-        $scriptType = $params['script_type'] ?? 'kurrent';
-
-        $jobManager = new \Genea\ChurchBookHtr\Services\FineTuningJob();
-        $result = $jobManager->runFineTuning($scriptType, 5);
-
-        return response(json_encode($result), 200, ['Content-Type' => 'application/json']);
-    }
-
-    /**
-     * Save record natively to Webtrees (JSON)
-     */
-    public function postSaveRecordToWebtreesAction(ServerRequestInterface $request): ResponseInterface
-    {
-        if (!$this->checkAccess()) {
-            return response(json_encode(['error' => 'Zugriff verweigert']), 403, ['Content-Type' => 'application/json']);
-        }
-
-        $params = (array) $request->getParsedBody();
-        $treeName = $params['tree'] ?? '';
-        $entryData = $params['entry_data'] ?? [];
-        $mediaFilename = $params['filename'] ?? null;
-
-        $tree = \Fisharebest\Webtrees\Registry::treeFactory()->make($treeName);
-        if (!$tree) {
-            return response(json_encode(['success' => false, 'error' => 'Stammbaum nicht gefunden']), 404, ['Content-Type' => 'application/json']);
-        }
-
-        $bridge = new \Genea\ChurchBookHtr\Services\WebtreesFormBridge();
-        $result = $bridge->createPersonFromEntry($tree, $entryData, $mediaFilename);
-
-        return response(json_encode($result), 200, ['Content-Type' => 'application/json']);
-    }
-
-    /**
-     * Link record event to existing tree person (JSON)
-     */
-    public function postLinkRecordToTreeAction(ServerRequestInterface $request): ResponseInterface
-    {
-        if (!$this->checkAccess()) {
-            return response(json_encode(['error' => 'Zugriff verweigert']), 403, ['Content-Type' => 'application/json']);
-        }
-
-        $params = (array) $request->getParsedBody();
-        $treeName = $params['tree'] ?? '';
-        $personXref = $params['xref'] ?? '';
-        $entryData = $params['entry_data'] ?? [];
-        $mediaFilename = $params['filename'] ?? null;
-
-        $tree = \Fisharebest\Webtrees\Registry::treeFactory()->make($treeName);
-        if (!$tree) {
-            return response(json_encode(['success' => false, 'error' => 'Stammbaum nicht gefunden']), 404, ['Content-Type' => 'application/json']);
-        }
-
-        $bridge = new \Genea\ChurchBookHtr\Services\WebtreesFormBridge();
-        $result = $bridge->linkEventToExistingPerson($tree, $personXref, $entryData, $mediaFilename);
-
-        return response(json_encode($result), 200, ['Content-Type' => 'application/json']);
-    }
-
-    /**
-     * Process file upload (POST)
-     */
-    public function postProcessUploadAction(ServerRequestInterface $request): ResponseInterface
-    {
-        // Only authorized users
-        if (!$this->checkAccess()) {
-            return response('Zugriff verweigert', 403);
-        }
-
-        // Prevent PHP 30-second timeout during deep learning AI inference
-        if (function_exists('set_time_limit')) {
-            @set_time_limit(0);
-        }
-        if (function_exists('ignore_user_abort')) {
-            @ignore_user_abort(true);
-        }
+        $tree = (string) ($body['tree'] ?? $project->tree_name);
 
         $files = $request->getUploadedFiles();
-        
-        // Check for empty files (often due to post_max_size limit)
-        if (empty($files['images'])) {
-            $maxSize = ini_get('post_max_size');
-            return response("Upload fehlgeschlagen. Keine Dateien empfangen. <br>Mögliche Ursache: Dateien sind größer als das Server-Limit ($maxSize).", 400);
+        $upload = $files['scan'] ?? null;
+        if (!$upload || $upload->getError() !== UPLOAD_ERR_OK) {
+            return redirect($this->moduleUrl('ProjectDetail', ['id' => $projectId, 'tree' => $tree, 'error' => 'Upload fehlgeschlagen']));
         }
 
-        $uploadDir = \Genea\ChurchBookHtr\Services\ScanPaths::inputDir();
-        if (!is_dir($uploadDir)) {
-            mkdir($uploadDir, 0777, true);
+        $origName = (string) $upload->getClientFilename();
+        $ext = strtolower(pathinfo($origName, PATHINFO_EXTENSION));
+        if (!in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true)) {
+            return redirect($this->moduleUrl('ProjectDetail', ['id' => $projectId, 'tree' => $tree, 'error' => 'Bitte JPG, PNG oder WEBP hochladen (TIFF wird vom Browser nicht direkt angezeigt).']));
         }
 
-        $uploadedCount = 0;
-        $errors = [];
-
-        foreach ($files['images'] as $file) {
-            $errorCode = $file->getError();
-            
-            if ($errorCode === UPLOAD_ERR_OK) {
-                $filename = $file->getClientFilename();
-                // Sanitize filename
-                $filename = preg_replace('/[^a-zA-Z0-9._-]/', '', $filename);
-                $targetPath = $uploadDir . $filename;
-                
-                try {
-                    $file->moveTo($targetPath);
-                    $uploadedCount++;
-                } catch (\Exception $e) {
-                    $errors[] = "Fehler beim Speichern von $filename: " . $e->getMessage();
-                }
-            } else {
-                // Detaillierte Fehlermeldungen
-                $errorMessages = [
-                    UPLOAD_ERR_INI_SIZE => 'Datei überschreitet upload_max_filesize (' . ini_get('upload_max_filesize') . ')',
-                    UPLOAD_ERR_FORM_SIZE => 'Datei überschreitet MAX_FILE_SIZE aus HTML Form',
-                    UPLOAD_ERR_PARTIAL => 'Datei wurde nur teilweise hochgeladen',
-                    UPLOAD_ERR_NO_FILE => 'Keine Datei hochgeladen',
-                    UPLOAD_ERR_NO_TMP_DIR => 'Temporäres Verzeichnis fehlt',
-                    UPLOAD_ERR_CANT_WRITE => 'Fehler beim Schreiben auf Festplatte',
-                    UPLOAD_ERR_EXTENSION => 'Upload durch PHP-Erweiterung gestoppt',
-                ];
-                
-                $errorMsg = $errorMessages[$errorCode] ?? "Unbekannter Fehler (Code: $errorCode)";
-                $errors[] = "Upload-Fehler bei Datei " . $file->getClientFilename() . ": " . $errorMsg;
-            }
+        $projDir = $this->storageDir() . '/project_' . $projectId;
+        if (!is_dir($projDir)) {
+            @mkdir($projDir, 0775, true);
         }
+        $target = $projDir . '/' . uniqid('scan_', true) . '.' . $ext;
+        $upload->moveTo($target);
 
-        // Execute Rust Engine
-        $rustBinary = \Genea\ChurchBookHtr\Services\ScanPaths::rustBinary();
-        $outputDir = \Genea\ChurchBookHtr\Services\ScanPaths::outputDir();
-        
-        if (!is_dir($outputDir)) {
-            mkdir($outputDir, 0777, true);
+        $imgSize = @getimagesize($target);
+        if (!$imgSize || ($imgSize[0] ?? 0) <= 0 || ($imgSize[1] ?? 0) <= 0) {
+            @unlink($target);
+            return redirect($this->moduleUrl('ProjectDetail', ['id' => $projectId, 'tree' => $tree, 'error' => 'Die hochgeladene Datei ist kein gültiges Bild.']));
         }
+        $language = Languages::isValid((string) ($body['language'] ?? '')) ? (string) $body['language'] : (string) $project->default_language;
+        $entryType = EntryTypes::isValid((string) ($body['entry_type'] ?? '')) ? (string) $body['entry_type'] : (string) $project->default_entry_type;
+        $requestedLayout = LayoutTypes::isValid((string) ($body['layout_type'] ?? '')) ? (string) $body['layout_type'] : (string) $project->default_layout;
 
-
-        if (!is_file($rustBinary)) {
-            $errors[] = "Die Rust-Engine Binary (htr-engine.exe) konnte am Pfad '" . e($rustBinary) . "' nicht gefunden werden. Bitte speichern Sie Ihre Pfad-Konfiguration im Konfigurations-Tab ab.";
+        $chain = ProviderChain::fromSettings($repo, __DIR__);
+        if ($requestedLayout === 'auto') {
+            $analysis = $chain->analyzeLayout($target, $language, $entryType);
+            $layoutType = $analysis['layout_type'];
+            $confidence = (float) $analysis['confidence'];
+            $splitRatio = (float) $analysis['split_ratio'];
+            $confirmed  = $confidence >= 0.80;
+            $provider   = $analysis['provider'];
         } else {
-            $cmd = sprintf(
-                '%s batch --input %s --output %s 2>&1',
-                escapeshellarg($rustBinary),
-                escapeshellarg(rtrim($uploadDir, '/\\')),
-                escapeshellarg(rtrim($outputDir, '/\\'))
-            );
-
-            // Execute and capture output
-            $output = [];
-            $returnCode = 0;
-            exec($cmd, $output, $returnCode);
-
-            if ($returnCode !== 0) {
-                $errors[] = "Fehler bei der HTR-Verarbeitung (Code $returnCode).";
-                if (!empty($output)) {
-                    $errors[] = "Engine Output: " . implode('<br>', $output);
-                }
-            }
+            $layoutType = $requestedLayout;
+            $confidence = 1.0;
+            $splitRatio = 0.5;
+            $confirmed  = true;
+            $provider   = 'manual';
         }
 
-        $message = "<strong>$uploadedCount Dateien erfolgreich hochgeladen und verarbeitet.</strong>";
-        if (!empty($errors)) {
-            $message .= "<br><br>Fehler:<br>" . implode('<br>', $errors);
-            $bg = '#fff3cd'; // Warning yellow
-        } else {
-            $bg = '#d1e7dd'; // Success green
+        $pageId = $repo->createPage([
+            'project_id'        => $projectId,
+            'filename'          => $origName,
+            'storage_path'      => $target,
+            'width'             => (int) $imgSize[0],
+            'height'            => (int) $imgSize[1],
+            'language'          => $language,
+            'entry_type'        => $entryType,
+            'layout_type'       => $layoutType,
+            'layout_confidence' => $confidence,
+            'layout_confirmed'  => $confirmed,
+            'split_ratio'       => $splitRatio,
+            'status'            => $confirmed ? 'recognizing' : 'layout_pending',
+            'provider_used'     => $provider,
+        ]);
+
+        if (!$confirmed) {
+            return redirect($this->moduleUrl('LayoutConfirm', ['page_id' => $pageId, 'tree' => $tree]));
         }
 
-        // Return HTML fragment to be displayed
-        $html = '<div style="margin-top: 20px; padding: 15px; background: ' . $bg . '; border-radius: 4px;">' . $message . '</div>';
-        
-        // Add buttons for next steps
-        $html .= '<div style="margin-top: 20px;">';
-        
-        // Button to annotate entries (if files uploaded)
-        if ($uploadedCount > 0) {
-            foreach ($files['images'] as $file) {
-                if ($file->getError() === UPLOAD_ERR_OK) {
-                    $filename = $file->getClientFilename();
-                    $filename = preg_replace('/[^a-zA-Z0-9._-]/', '', $filename);
-                    
-                    $annotateUrl = route('module', [
-                        'module' => $this->name(),
-                        'action' => 'AnnotateEntries',
-                        'filename' => $filename
-                    ]);
-                    
-                    $html .= '<a href="' . e($annotateUrl) . '" style="display: inline-block; margin: 5px; padding: 10px 20px; background: #007bff; color: white; text-decoration: none; border-radius: 4px;">';
-                    $html .= '<i class="fas fa-vector-square"></i> Einträge markieren: ' . e($filename);
-                    $html .= '</a><br>';
-                }
-            }
-        }
-        
-        // Button to upload more
-        $html .= '<button onclick="location.reload()" style="margin: 5px; padding: 10px 20px; background: #6c757d; color: white; border: none; border-radius: 4px; cursor: pointer;">';
-        $html .= '<i class="fas fa-upload"></i> Weitere Dateien hochladen';
-        $html .= '</button>';
-        
-        $html .= '</div>';
+        $this->runRecognition($repo, $pageId, $chain);
+        return redirect($this->moduleUrl('Editor', ['page_id' => $pageId, 'tree' => $tree]));
+    }
 
+    public function getLayoutConfirmAction(ServerRequestInterface $request): ResponseInterface
+    {
+        $this->requireAdmin($request);
+        $repo = $this->repo();
+        $pageId = Validator::queryParams($request)->integer('page_id', 0);
+        $tree = Validator::queryParams($request)->string('tree', '');
+        $page = $repo->getPage($pageId);
+        if (!$page) {
+            return redirect($this->moduleUrl('Projects', ['tree' => $tree]));
+        }
+
+        $html = $this->renderView('layout_confirm', [
+            'title'      => 'Seitenaufteilung bestätigen',
+            'tree'       => $tree,
+            'page'       => $page,
+            'project'    => $repo->getProject((int) $page->project_id),
+            'imageUrl'   => $this->moduleUrl('ScanImage', ['page_id' => $pageId, 'tree' => $tree]),
+            'layouts'    => LayoutTypes::options(false),
+        ]);
         return response($html);
     }
 
-    /**
-     * API: Serve protected image
-     */
-    public function getImageAction(ServerRequestInterface $request): ResponseInterface
+    public function postConfirmLayoutAction(ServerRequestInterface $request): ResponseInterface
     {
-        if (!$this->checkAccess()) {
-            return response('Zugriff verweigert', 403);
+        $this->requireAdmin($request);
+        $repo = $this->repo();
+        $body = (array) ($request->getParsedBody() ?? []);
+        $pageId = (int) ($body['page_id'] ?? 0);
+        $tree = (string) ($body['tree'] ?? '');
+        $page = $repo->getPage($pageId);
+        if (!$page) {
+            return redirect($this->moduleUrl('Projects', ['tree' => $tree]));
         }
 
-        $filename = $request->getAttribute('filename') ?? $request->getQueryParams()['filename'] ?? '';
-        // Sanitize: remove path traversal attempts
-        $filename = basename($filename);
-
-        if (empty($filename)) {
-            return response('Kein Dateiname angegeben', 400);
+        $layout = LayoutTypes::isValid((string) ($body['layout_type'] ?? '')) ? (string) $body['layout_type'] : 'single';
+        if ($layout === 'auto') {
+            $layout = 'single';
         }
+        $split = max(0.2, min(0.8, (float) ($body['split_ratio'] ?? 0.5)));
 
-        $path = \Genea\ChurchBookHtr\Services\ScanPaths::findImageFile($filename);
+        $repo->updatePage($pageId, [
+            'layout_type'      => $layout,
+            'split_ratio'      => $split,
+            'layout_confirmed' => true,
+            'status'           => 'recognizing',
+        ]);
 
-        if (!$path || !file_exists($path)) {
-            return response('Datei nicht gefunden: ' . $filename, 404);
-        }
+        $chain = ProviderChain::fromSettings($repo, __DIR__);
+        $this->runRecognition($repo, $pageId, $chain);
 
-        try {
-            // Simple MIME type detection based on file extension
-            $ext = \strtolower(\pathinfo($path, PATHINFO_EXTENSION));
-            $mime = match($ext) {
-                'jpg', 'jpeg' => 'image/jpeg',
-                'png' => 'image/png',
-                'gif' => 'image/gif',
-                'djvu' => 'image/vnd.djvu',
-                default => 'image/jpeg' // Default to JPEG for church book scans
-            };
-            
-            $filesize = \filesize($path);
-            
-            // Stream image directly
-            \ob_start();
-            \readfile($path);
-            $imageData = \ob_get_clean();
-            
-            return response($imageData)
-                ->withHeader('Content-Type', $mime)
-                ->withHeader('Content-Length', (string)$filesize)
-                ->withHeader('Cache-Control', 'public, max-age=3600');
-                
-        } catch (\Exception $e) {
-            \error_log("Error serving image $filename: " . $e->getMessage());
-            return response('Fehler beim Laden des Bildes: ' . $e->getMessage(), 500);
-        }
+        return redirect($this->moduleUrl('Editor', ['page_id' => $pageId, 'tree' => $tree]));
     }
 
-    /**
-     * API: Serve HTR JSON result
-     */
-    public function getJsonAction(ServerRequestInterface $request): ResponseInterface
+    private function runRecognition(Repository $repo, int $pageId, ProviderChain $chain): void
     {
-        if (!$this->checkAccess()) {
-            return response(['error' => 'Zugriff verweigert'], 403)->withHeader('Content-Type', 'application/json');
+        $page = $repo->getPage($pageId);
+        if (!$page) {
+            return;
         }
-
-        $filename = $request->getAttribute('filename') ?? $request->getQueryParams()['filename'] ?? '';
-        $filename = basename($filename);
-        
-        // 1. Try to find HTR Output in output/
-        $candidates = [];
-        if (strtolower(pathinfo($filename, PATHINFO_EXTENSION)) === 'json') {
-            $candidates[] = $filename;
-        } else {
-            $candidates[] = $filename . '.json';
-            $candidates[] = pathinfo($filename, PATHINFO_FILENAME) . '.json';
+        $res = $chain->recognizePage(
+            (string) $page->storage_path,
+            (string) $page->language,
+            (string) $page->entry_type,
+            (string) $page->layout_type,
+            (float) $page->split_ratio
+        );
+        $blocks = $res['blocks'];
+        if ($blocks === []) {
+            $blocks = [[
+                'side' => 'full', 'column_index' => 0, 'sort_order' => 0,
+                'entry_type' => (string) $page->entry_type,
+                'x' => 0.03, 'y' => 0.05, 'w' => 0.94, 'h' => 0.90,
+                'text' => '', 'confidence' => 0.0, 'lines' => [], 'entities' => [],
+            ]];
         }
-
-        $path = null;
-        foreach ($candidates as $c) {
-            if (file_exists(\Genea\ChurchBookHtr\Services\ScanPaths::outputDir() . $c)) {
-                $path = \Genea\ChurchBookHtr\Services\ScanPaths::outputDir() . $c;
-                break;
-            }
-        }
-        
-        // Return HTR Output if found
-        if ($path) {
-            return response(file_get_contents($path))->withHeader('Content-Type', 'application/json');
-        }
-
-        // 2. Fallback: Try to find Annotation Data in training/ and convert
-        $trainingJsonPath = __DIR__ . '/training/' . pathinfo($filename, PATHINFO_FILENAME) . '_entries.json';
-
-        if (file_exists($trainingJsonPath)) {
-            $content = file_get_contents($trainingJsonPath);
-            $data = json_decode($content, true);
-            
-            $lines = [];
-            if (isset($data['entries']) && is_array($data['entries'])) {
-                foreach ($data['entries'] as $entry) {
-                    $lines[] = [
-                        'bbox' => [
-                            (float)($entry['x'] ?? 0), 
-                            (float)($entry['y'] ?? 0), 
-                            (float)($entry['width'] ?? 0), 
-                            (float)($entry['height'] ?? 0)
-                        ],
-                        'text' => 'Eintrag #' . ($entry['entryNumber'] ?? '?'),
-                        'confidence' => 0.0,
-                        'user_data' => $entry
-                    ];
-                }
-            }
-            return response(['lines' => $lines])->withHeader('Content-Type', 'application/json');
-        }
-
-        // Nothing found
-        return response(['error' => 'JSON nicht gefunden (Weder HTR Output noch Annotationen)', 'searched' => $candidates], 404)
-            ->withHeader('Content-Type', 'application/json');
+        $repo->saveRecognizedBlocks($pageId, $blocks);
+        $repo->updatePage($pageId, [
+            'status'        => 'ready',
+            'provider_used' => $res['provider'],
+            'error_message' => !empty($res['errors']) ? implode(' | ', $res['errors']) : null,
+        ]);
     }
 
-    /**
-     * API: Save HTR JSON correction
-     */
-    public function postSaveJsonAction(ServerRequestInterface $request): ResponseInterface
-    {
-        if (!$this->checkAccess()) {
-            return response('Zugriff verweigert', 403);
-        }
+    // -------------------------------------------------------------------------
+    // Split-View Editor
+    // -------------------------------------------------------------------------
 
-        $filename = $request->getAttribute('filename') ?? $request->getQueryParams()['filename'] ?? '';
-        $filename = basename($filename);
-
-        // Smart Search for JSON file to overwrite
-        $candidates = [];
-        if (strtolower(pathinfo($filename, PATHINFO_EXTENSION)) === 'json') {
-            $candidates[] = $filename;
-        } else {
-            $candidates[] = $filename . '.json';
-            $candidates[] = pathinfo($filename, PATHINFO_FILENAME) . '.json';
-        }
-
-        $path = null;
-        foreach ($candidates as $c) {
-            if (file_exists(\Genea\ChurchBookHtr\Services\ScanPaths::outputDir() . $c)) {
-                $path = \Genea\ChurchBookHtr\Services\ScanPaths::outputDir() . $c;
-                break;
-            }
-        }
-
-        // If not found, default to the second candidate (basename.json) as fallback for new files
-        if (!$path) {
-             $path = \Genea\ChurchBookHtr\Services\ScanPaths::outputDir() . (isset($candidates[1]) ? $candidates[1] : $filename . '.json');
-        }
-
-        $body = $request->getBody()->getContents();
-        $json = json_decode($body, true);
-
-        if ($json === null) {
-            return response('Ungültiges JSON', 400);
-        }
-
-        // Save safely
-        if (file_put_contents($path, json_encode($json, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE))) {
-            return response('Gespeichert');
-        }
-
-        return response('Fehler beim Speichern', 500);
-    }
-
-    /**
-     * API: List processed files
-     */
-    public function getListFilesAction(ServerRequestInterface $request): ResponseInterface
-    {
-        // Check access permissions
-        if (!$this->checkAccess()) {
-            return response('Zugriff verweigert', 403);
-        }
-
-        $outputDir = \Genea\ChurchBookHtr\Services\ScanPaths::outputDir();
-        $files = [];
-
-        if (is_dir($outputDir)) {
-            $scan = scandir($outputDir);
-            foreach ($scan as $file) {
-                if ($file !== '.' && $file !== '..' && pathinfo($file, PATHINFO_EXTENSION) === 'json') {
-                    $timestamp = filemtime($outputDir . $file);
-                    $files[] = [
-                        'name' => pathinfo($file, PATHINFO_FILENAME), // Filename without extension
-                        'date' => date('d.m.Y H:i', $timestamp),
-                        'size' => filesize($outputDir . $file)
-                    ];
-                }
-            }
-        }
-
-        // Sort by date new to old
-        usort($files, function($a, $b) {
-            return strtotime($b['date']) - strtotime($a['date']);
-        });
-
-        return response($files);
-    }
-
-
-
-    /**
-     * Upload page handler
-     */
-
-
-    /**
-     * Editor Page
-     */
     public function getEditorAction(ServerRequestInterface $request): ResponseInterface
     {
-        if (!$this->checkAccess()) {
-            return response('Zugriff verweigert', 403);
+        $this->requireAdmin($request);
+        $repo = $this->repo();
+        $pageId = Validator::queryParams($request)->integer('page_id', 0);
+        $tree = Validator::queryParams($request)->string('tree', '');
+        $page = $repo->getPage($pageId);
+        if (!$page) {
+            return redirect($this->moduleUrl('Projects', ['tree' => $tree]));
         }
-
-        $filename = $request->getAttribute('filename') ?? $request->getQueryParams()['filename'] ?? '';
-        $filename = basename($filename);
-        
-        // Smart Image Lookup using ScanPaths::findImageFile (searches input, base, archive + ext)
-        $foundPath = \Genea\ChurchBookHtr\Services\ScanPaths::findImageFile($filename);
-        if (!$foundPath) {
-             return response("Bilddatei nicht gefunden (Suche nach $filename)", 404);
-        }
-        
-        $filename = basename($foundPath); // Use the found filename with extension
-
-        $tree = Validator::attributes($request)->treeOptional();
-
-        // Render editor view
-        $content = view($this->name() . '::editor', [
-            'module' => $this->name(),
-            'treeName' => $tree ? $tree->name() : null,
-            'filename' => $filename,
-            'script_type' => $this->getPreference('htr_model', 'kurrent')
-        ]);
-
-        return response(view('layouts/default', [
-            'title'   => 'HTR Editor: ' . $filename,
-            'tree'    => $tree,
-            'request' => $request,
-            'content' => $content,
-        ]));
-    }
-
-    /**
-     * Upload page handler
-     */
-    public function getUploadAction(ServerRequestInterface $request): ResponseInterface
-    {
-        // Check access permissions
-        if (!$this->checkAccess()) {
-            return response('Zugriff verweigert', 403);
-        }
-
-        $tree = Validator::attributes($request)->treeOptional();
-        $fileManager = new \Genea\ChurchBookHtr\Services\FileManager();
-
-        // Render the module content (without layout directives)
-        $content = view($this->name() . '::admin', [
-            'module' => $this->name(),
-            'treeName' => $tree ? $tree->name() : null,
-            'allowed_users' => $this->getPreference('allowed_users', ''),
-            'htr_model' => $this->getPreference('htr_model', 'kurrent'),
-            'scan_base_dir' => $this->getPreference('scan_base_dir', ''),
-            'scan_input_dir' => $this->getPreference('scan_input_dir', ''),
-            'scan_output_dir' => $this->getPreference('scan_output_dir', ''),
-            'rust_engine_bin' => $this->getPreference('rust_engine_bin', ''),
-            'archived_files' => $fileManager->getArchivedFilesWithDetails(),
-            'archive_stats' => $fileManager->getStats(),
-        ]);
-
-        // Wrap the content in the main layout
-        return response(view('layouts/default', [
-            'title'   => $this->title(),
-            'tree'    => Validator::attributes($request)->treeOptional(),
-            'request' => $request,
-            'content' => $content,
-        ]));
-    }
-
-    /**
-     * Serve image from archive for preview modal
-     */
-    public function getArchivePreviewAction(ServerRequestInterface $request): ResponseInterface
-    {
-        if (!$this->checkAccess()) {
-            return response('Zugriff verweigert', 403);
-        }
-
-        $params = $request->getQueryParams();
-        $dateFolder = preg_replace('/[^0-9-]/', '', $params['date'] ?? '');
-        $filename = basename($params['file'] ?? '');
-
-        if ($dateFolder === '' || $filename === '') {
-            return response('Ungültige Parameter', 400);
-        }
-
-        $filePath = \Genea\ChurchBookHtr\Services\ScanPaths::archiveDir() . $dateFolder . '/' . $filename;
-        if (!is_file($filePath)) {
-            return response('Datei nicht gefunden', 404);
-        }
-
-        $ext = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
-        $mimeTypes = [
-            'jpg'  => 'image/jpeg',
-            'jpeg' => 'image/jpeg',
-            'png'  => 'image/png',
-            'djvu' => 'image/vnd.djvu',
-        ];
-
-        return response(file_get_contents($filePath), 200, [
-            'Content-Type'  => $mimeTypes[$ext] ?? 'application/octet-stream',
-            'Cache-Control' => 'public, max-age=86400',
-        ]);
-    }
-
-    /**
-     * Restore an archived scan back to input directory
-     */
-    public function postArchiveRestoreAction(ServerRequestInterface $request): ResponseInterface
-    {
-        if (!$this->checkAccess()) {
-            return response(json_encode(['success' => false, 'message' => 'Zugriff verweigert']), 403, ['Content-Type' => 'application/json']);
-        }
-
-        $parsedBody = (array)$request->getParsedBody();
-        $dateFolder = (string)($parsedBody['date_folder'] ?? '');
-        $filename = (string)($parsedBody['filename'] ?? '');
-
-        $fileManager = new \Genea\ChurchBookHtr\Services\FileManager();
-        $success = $fileManager->restoreArchivedFile($dateFolder, $filename);
-
-        return response(json_encode([
-            'success' => $success,
-            'message' => $success ? 'Datei erfolgreich in den Input-Ordner zurückgestellt.' : 'Fehler beim Wiederherstellen der Datei.',
-        ]), 200, ['Content-Type' => 'application/json']);
-    }
-
-    /**
-     * Delete an archived scan
-     */
-    public function postArchiveDeleteAction(ServerRequestInterface $request): ResponseInterface
-    {
-        if (!$this->checkAccess()) {
-            return response(json_encode(['success' => false, 'message' => 'Zugriff verweigert']), 403, ['Content-Type' => 'application/json']);
-        }
-
-        $parsedBody = (array)$request->getParsedBody();
-        $dateFolder = (string)($parsedBody['date_folder'] ?? '');
-        $filename = (string)($parsedBody['filename'] ?? '');
-
-        $fileManager = new \Genea\ChurchBookHtr\Services\FileManager();
-        $success = $fileManager->deleteArchivedFile($dateFolder, $filename);
-
-        return response(json_encode([
-            'success' => $success,
-            'message' => $success ? 'Datei aus dem Archiv gelöscht.' : 'Fehler beim Löschen der Datei.',
-        ]), 200, ['Content-Type' => 'application/json']);
-    }
-
-    /**
-     * Entry Annotator Page - Mark entries on scanned pages
-     */
-    public function getAnnotateEntriesAction(ServerRequestInterface $request): ResponseInterface
-    {
-        if (!$this->checkAccess()) {
-            return response('Zugriff verweigert', 403);
-        }
-
-        $filename = $request->getAttribute('filename') ?? $request->getQueryParams()['filename'] ?? '';
-        $filename = basename($filename);
-
-        if (empty($filename)) {
-            return response('Kein Dateiname angegeben', 400);
-        }
-
-        $tree = Validator::attributes($request)->treeOptional();
-
-        $content = view($this->name() . '::annotate_entries', [
-            'module' => $this->name(),
-            'filename' => $filename,
-            'treeName' => $tree ? $tree->name() : null,
-        ]);
-
-        return response(view('layouts/default', [
-            'title' => 'Einträge markieren: ' . $filename,
-            'tree' => $tree,
-            'request' => $request,
-            'content' => $content,
-        ]));
-    }
-
-    /**
-     * API: Get GEDCOM entries for an image
-     */
-    public function getGedcomEntriesAction(ServerRequestInterface $request): ResponseInterface
-    {
-        if (!$this->checkAccess()) {
-            return response(['success' => false, 'message' => 'Zugriff verweigert'], 403)
-                ->withHeader('Content-Type', 'application/json');
-        }
-
-        $filename = $request->getQueryParams()['filename'] ?? '';
-        $filename = basename($filename);
-
-        if (empty($filename)) {
-            return response(['success' => false, 'message' => 'Kein Dateiname angegeben'], 400)
-                ->withHeader('Content-Type', 'application/json');
-        }
-
-        // Load GedcomEntryExtractor service
-        require_once __DIR__ . '/Services/GedcomEntryExtractor.php';
-        $extractor = new \Wolfrum\WebtreesModules\htr\Services\GedcomEntryExtractor();
-
-        $gedcomPath = $extractor->findGedcomForProject('ofbPlate');
-
-        if ($gedcomPath === null) {
-            return response([
-                'success' => false,
-                'message' => 'Keine GEDCOM-Datei gefunden im gedcom/ Verzeichnis'
-            ], 200)->withHeader('Content-Type', 'application/json');
-        }
-
-        $entries = $extractor->extractEntriesForImage($gedcomPath, $filename);
-
-        if (empty($entries)) {
-            return response([
-                'success' => false,
-                'message' => 'Keine GEDCOM-Einträge für dieses Bild gefunden'
-            ], 200)->withHeader('Content-Type', 'application/json');
-        }
-
-        return response([
-            'success' => true,
-            'entries' => $entries,
-            'gedcomFile' => basename($gedcomPath)
-        ])->withHeader('Content-Type', 'application/json');
-    }
-
-    /**
-     * API: Save entries with bounding boxes
-     */
-    public function postSaveEntriesAction(ServerRequestInterface $request): ResponseInterface
-    {
-        if (!$this->checkAccess()) {
-            return response(['success' => false, 'message' => 'Zugriff verweigert'], 403)
-                ->withHeader('Content-Type', 'application/json');
-        }
-
-        $body = $request->getBody()->getContents();
-        $data = json_decode($body, true);
-
-        if ($data === null || empty($data['filename']) || empty($data['entries'])) {
-            return response([
-                'success' => false,
-                'message' => 'Ungültige Daten'
-            ], 400)->withHeader('Content-Type', 'application/json');
-        }
-
-        $filename = basename($data['filename']);
-        $outputDir = __DIR__ . '/training/';
-
-        if (!is_dir($outputDir)) {
-            mkdir($outputDir, 0777, true);
-        }
-
-        // Save entries to JSON file
-        $entriesFile = $outputDir . pathinfo($filename, PATHINFO_FILENAME) . '_entries.json';
-        $saved = file_put_contents(
-            $entriesFile,
-            json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE)
-        );
-
-        if (!$saved) {
-            return response([
-                'success' => false,
-                'message' => 'Fehler beim Speichern der Einträge'
-            ], 500)->withHeader('Content-Type', 'application/json');
-        }
-
-        return response([
-            'success' => true,
-            'message' => 'Einträge gespeichert',
-            'file' => $entriesFile,
-            'redirect' => route('module', [
-                'module' => $this->name(),
-                'action' => 'ProcessEntries',
-                'filename' => $filename
-            ])
-        ])->withHeader('Content-Type', 'application/json');
-    }
-
-
-
-    /**
-     * Process entries - Run HTR on marked bounding boxes
-     */
-    public function getProcessEntriesAction(ServerRequestInterface $request): ResponseInterface
-    {
-        if (!$this->checkAccess()) {
-            return response('Zugriff verweigert', 403);
-        }
-
-        $filename = $request->getQueryParams()['filename'] ?? '';
-        $filename = basename($filename);
-        $tree = Validator::attributes($request)->treeOptional();
-
-        if (empty($filename)) {
-            return response('Kein Dateiname angegeben', 400);
-        }
-
-        // Paths
-        $imagePath = \Genea\ChurchBookHtr\Services\ScanPaths::inputDir() . $filename;
-        $annotationPath = __DIR__ . '/training/' . pathinfo($filename, PATHINFO_FILENAME) . '_entries.json';
-
-        $outputDir = \Genea\ChurchBookHtr\Services\ScanPaths::outputDir();
-        if (!is_dir($outputDir)) mkdir($outputDir, 0777, true);
-        
-        $outputPath = $outputDir . pathinfo($filename, PATHINFO_FILENAME) . '.json';
-
-        if (!file_exists($imagePath)) {
-             return response('Bilddatei nicht gefunden: ' . $imagePath, 404);
-        }
-        if (!file_exists($annotationPath)) {
-             return response('Keine Annotationen gefunden. Bitte zuerst das Bild markieren.', 400);
-        }
-
-        // Run Rust Engine
-        $rustBinary = \Genea\ChurchBookHtr\Services\ScanPaths::rustBinary();
-
-        // 2>&1 to capture stderr
-        $cmd = sprintf(
-            '%s regions --image %s --json %s --output %s 2>&1',
-            escapeshellarg($rustBinary),
-            escapeshellarg($imagePath),
-            escapeshellarg($annotationPath),
-            escapeshellarg($outputPath)
-        );
-
-        $output = [];
-        $returnCode = 0;
-        exec($cmd, $output, $returnCode);
-
-        if ($returnCode !== 0) {
-            return response("<h2>Fehler bei der HTR-Verarbeitung</h2><p>Kommando: $cmd</p><pre>" . implode("\n", $output) . "</pre>", 500);
-        }
-
-        // Success -> Redirect to Editor
-        $redirectParams = [
-            'module' => $this->name(),
-            'action' => 'Editor',
-            'filename' => $filename
-        ];
-        if ($tree) {
-            $redirectParams['tree'] = $tree->name();
-        }
-
-        return redirect(route('module', $redirectParams));
-    }
-
-    /**
-     * Export HTR results as GEDCOM file
-     */
-    public function getExportGedcomAction(ServerRequestInterface $request): ResponseInterface
-    {
-        if (!$this->checkAccess()) {
-            return response('Zugriff verweigert', 403);
-        }
-
-        $filename = $request->getQueryParams()['filename'] ?? '';
-        $filename = basename($filename);
-
-        if (empty($filename)) {
-            return response('Kein Dateiname angegeben', 400);
-        }
-
-        // Load HTR results JSON
-        $jsonPath = \Genea\ChurchBookHtr\Services\ScanPaths::outputDir() . pathinfo($filename, PATHINFO_FILENAME) . '.json';
-        
-        if (!file_exists($jsonPath)) {
-            return response('Keine HTR-Ergebnisse gefunden für: ' . $filename, 404);
-        }
-
-        $jsonContent = file_get_contents($jsonPath);
-        $data = json_decode($jsonContent, true);
-
-        if ($data === null || empty($data['lines'])) {
-            return response('Ungültige oder leere HTR-Daten', 400);
-        }
-
-        // Load GEDCOM Generator service
-        require_once __DIR__ . '/Services/GedcomGenerator.php';
-        $generator = new \Wolfrum\WebtreesModules\htr\Services\GedcomGenerator();
-
-        // Generate GEDCOM
-        $gedcomContent = $generator->generateFromEntries($data['lines'], $filename);
-
-        // Prepare download
-        $gedcomFilename = pathinfo($filename, PATHINFO_FILENAME) . '_htr_export.ged';
-
-        return response($gedcomContent)
-            ->withHeader('Content-Type', 'text/plain; charset=UTF-8')
-            ->withHeader('Content-Disposition', 'attachment; filename="' . $gedcomFilename . '"')
-            ->withHeader('Content-Length', (string)strlen($gedcomContent));
-    }
-
-    /**
-     * Show import review page
-     */
-    public function getImportReviewAction(ServerRequestInterface $request): ResponseInterface
-    {
-        if (!$this->checkAccess()) {
-            return response('Zugriff verweigert', 403);
-        }
-
-        $filename = $request->getQueryParams()['filename'] ?? '';
-        $filename = basename($filename);
-        $tree = Validator::attributes($request)->tree();
-
-        if (empty($filename)) {
-            return response('Kein Dateiname angegeben', 400);
-        }
-
-        // Load HTR results
-        $jsonPath = \Genea\ChurchBookHtr\Services\ScanPaths::outputDir() . pathinfo($filename, PATHINFO_FILENAME) . '.json';
-        
-        if (!file_exists($jsonPath)) {
-            return response('Keine HTR-Ergebnisse gefunden für: ' . $filename, 404);
-        }
-
-        $jsonContent = file_get_contents($jsonPath);
-        $data = json_decode($jsonContent, true);
-
-        if ($data === null || empty($data['lines'])) {
-            return response('Ungültige oder leere HTR-Daten', 400);
-        }
-
-        // Prepare entries with previews
-        require_once __DIR__ . '/Services/WebtreesImportService.php';
-        $importService = new \Wolfrum\WebtreesModules\htr\Services\WebtreesImportService();
-
-        $entries = [];
-        foreach ($data['lines'] as $line) {
-            $entries[] = [
-                'data' => $line,
-                'preview' => $importService->getEntryPreview($line)
+        $project = $repo->getProject((int) $page->project_id);
+        $blocks = $repo->listBlocks($pageId);
+        $enriched = [];
+        foreach ($blocks as $b) {
+            $enriched[] = [
+                'id'             => (int) $b->id,
+                'side'           => (string) $b->side,
+                'column_index'   => (int) $b->column_index,
+                'sort_order'     => (int) $b->sort_order,
+                'entry_type'     => (string) $b->entry_type,
+                'x'              => (float) $b->x,
+                'y'              => (float) $b->y,
+                'w'              => (float) $b->w,
+                'h'              => (float) $b->h,
+                'raw_text'       => (string) ($b->raw_text ?? ''),
+                'corrected_text' => (string) ($b->corrected_text ?? ''),
+                'status'         => (string) $b->status,
+                'confidence'     => (float) $b->confidence,
+                'lines'          => $repo->listLines((int) $b->id),
+                'entities'       => $repo->listEntities((int) $b->id),
+                'imports'        => $repo->listImports((int) $b->id),
             ];
         }
 
-        // Render import review page
-        $content = view($this->name() . '::import_review', [
-            'module' => $this->name(),
-            'tree' => $tree,
-            'filename' => $filename,
-            'entries' => $entries
+        $html = $this->renderView('editor', [
+            'title'      => 'Editor – ' . $page->filename,
+            'tree'       => $tree !== '' ? $tree : (string) ($project->tree_name ?? ''),
+            'project'    => $project,
+            'page'       => $page,
+            'blocksJson' => json_encode($enriched, JSON_UNESCAPED_UNICODE),
+            'imageUrl'   => $this->moduleUrl('ScanImage', ['page_id' => $pageId, 'tree' => $tree]),
+            'entryTypes' => EntryTypes::ALL,
+        ]);
+        return response($html);
+    }
+
+    public function postSaveBlockAction(ServerRequestInterface $request): ResponseInterface
+    {
+        $this->requireAdmin($request);
+        $repo = $this->repo();
+        $payload = json_decode((string) $request->getBody(), true);
+        if (!is_array($payload)) {
+            $payload = (array) ($request->getParsedBody() ?? []);
+        }
+        $blockId = (int) ($payload['block_id'] ?? 0);
+        if ($blockId <= 0 || !$repo->getBlock($blockId)) {
+            return response(json_encode(['success' => false, 'error' => 'Block nicht gefunden.']), 404, ['Content-Type' => 'application/json']);
+        }
+
+        $update = [
+            'corrected_text' => (string) ($payload['corrected_text'] ?? ''),
+            'status'         => 'edited',
+        ];
+        foreach (['x', 'y', 'w', 'h'] as $coord) {
+            if (isset($payload[$coord]) && is_numeric($payload[$coord])) {
+                $update[$coord] = max(0.0, min(1.0, (float) $payload[$coord]));
+            }
+        }
+        if (isset($payload['side']) && in_array((string) $payload['side'], ['full', 'left', 'right'], true)) {
+            $update['side'] = (string) $payload['side'];
+        }
+        if (isset($payload['entry_type']) && EntryTypes::isValid((string) $payload['entry_type'])) {
+            $update['entry_type'] = (string) $payload['entry_type'];
+        }
+        $repo->updateBlockGeometryAndText($blockId, $update);
+
+        if (isset($payload['entities']) && is_array($payload['entities'])) {
+            $repo->replaceBlockEntities($blockId, $payload['entities']);
+        }
+        if (isset($payload['lines']) && is_array($payload['lines'])) {
+            $repo->replaceBlockLines($blockId, $payload['lines']);
+        }
+
+        return response(json_encode(['success' => true]), 200, ['Content-Type' => 'application/json']);
+    }
+
+    public function postCreateBlockAction(ServerRequestInterface $request): ResponseInterface
+    {
+        $this->requireAdmin($request);
+        $repo = $this->repo();
+        $payload = json_decode((string) $request->getBody(), true) ?: (array) ($request->getParsedBody() ?? []);
+        $pageId = (int) ($payload['page_id'] ?? 0);
+        $page = $repo->getPage($pageId);
+        if (!$page) {
+            return response(json_encode(['success' => false, 'error' => 'Seite nicht gefunden.']), 404, ['Content-Type' => 'application/json']);
+        }
+
+        $entryType = isset($payload['entry_type']) && EntryTypes::isValid((string) $payload['entry_type'])
+            ? (string) $payload['entry_type']
+            : (string) $page->entry_type;
+
+        $blockId = $repo->createBlock($pageId, [
+            'side'       => in_array((string) ($payload['side'] ?? 'full'), ['full', 'left', 'right'], true) ? (string) $payload['side'] : 'full',
+            'entry_type' => $entryType,
+            'x'          => (float) ($payload['x'] ?? 0.05),
+            'y'          => (float) ($payload['y'] ?? 0.05),
+            'w'          => (float) ($payload['w'] ?? 0.40),
+            'h'          => (float) ($payload['h'] ?? 0.15),
         ]);
 
-        return response(view('layouts/default', [
-            'title' => 'Import Review: ' . $filename,
-            'tree' => $tree,
-            'request' => $request,
-            'content' => $content,
-        ]));
+        return response(json_encode([
+            'success' => true,
+            'block'   => $repo->getBlock($blockId),
+        ], JSON_UNESCAPED_UNICODE), 200, ['Content-Type' => 'application/json']);
     }
 
-    /**
-     * Import single entry (AJAX)
-     */
-    public function postImportSingleEntryAction(ServerRequestInterface $request): ResponseInterface
+    public function postDeleteBlockAction(ServerRequestInterface $request): ResponseInterface
     {
-        if (!$this->checkAccess()) {
-            return response(['success' => false, 'error' => 'Zugriff verweigert'], 403)
-                ->withHeader('Content-Type', 'application/json');
+        $this->requireAdmin($request);
+        $repo = $this->repo();
+        $payload = json_decode((string) $request->getBody(), true) ?: (array) ($request->getParsedBody() ?? []);
+        $blockId = (int) ($payload['block_id'] ?? 0);
+        if ($blockId <= 0 || !$repo->getBlock($blockId)) {
+            return response(json_encode(['success' => false, 'error' => 'Block nicht gefunden.']), 404, ['Content-Type' => 'application/json']);
         }
-
-        $body = $request->getBody()->getContents();
-        $data = json_decode($body, true);
-
-        if ($data === null || empty($data['tree']) || empty($data['entry'])) {
-            return response([
-                'success' => false,
-                'error' => 'Ungültige Daten'
-            ], 400)->withHeader('Content-Type', 'application/json');
-        }
-
-        try {
-            // Get tree
-            $treeService = app(\Fisharebest\Webtrees\Services\TreeService::class);
-            $tree = $treeService->all()->get($data['tree']);
-            
-            if (!$tree) {
-                return response([
-                    'success' => false,
-                    'error' => 'Stammbaum nicht gefunden'
-                ], 404)->withHeader('Content-Type', 'application/json');
-            }
-
-            // Import entry
-            require_once __DIR__ . '/Services/WebtreesImportService.php';
-            $importService = new \Wolfrum\WebtreesModules\htr\Services\WebtreesImportService();
-
-            $result = $importService->importSingleEntry(
-                $tree,
-                $data['entry'],
-                $data['filename'] ?? 'unknown.jpg'
-            );
-
-            return response($result)->withHeader('Content-Type', 'application/json');
-
-        } catch (\Exception $e) {
-            return response([
-                'success' => false,
-                'error' => $e->getMessage()
-            ], 500)->withHeader('Content-Type', 'application/json');
-        }
+        $repo->deleteBlock($blockId);
+        return response(json_encode(['success' => true]), 200, ['Content-Type' => 'application/json']);
     }
 
-    /**
-     * Search for duplicate individuals (AJAX)
-     */
-    public function postSearchDuplicatesAction(ServerRequestInterface $request): ResponseInterface
+    // -------------------------------------------------------------------------
+    // Webtrees Import (MVP: Taufe)
+    // -------------------------------------------------------------------------
+
+    public function postImportBlockAction(ServerRequestInterface $request): ResponseInterface
     {
-        if (!$this->checkAccess()) {
-            return response(['success' => false, 'error' => 'Zugriff verweigert'], 403)
-                ->withHeader('Content-Type', 'application/json');
+        $this->requireAdmin($request);
+        $repo = $this->repo();
+        $payload = json_decode((string) $request->getBody(), true);
+        if (!is_array($payload)) {
+            $payload = (array) ($request->getParsedBody() ?? []);
         }
 
-        $body = $request->getBody()->getContents();
-        $data = json_decode($body, true);
+        $blockId    = (int) ($payload['block_id'] ?? 0);
+        $treeName   = (string) ($payload['tree'] ?? '');
+        $familyXref = (string) ($payload['family_xref'] ?? '');
+        $fields     = is_array($payload['fields'] ?? null) ? $payload['fields'] : [];
+        $rawText    = (string) ($payload['corrected_text'] ?? '');
+        $source     = (string) ($payload['source'] ?? 'HTR-Import');
 
-        if ($data === null || empty($data['tree']) || empty($data['person_data'])) {
-            return response([
-                'success' => false,
-                'error' => 'Ungültige Daten'
-            ], 400)->withHeader('Content-Type', 'application/json');
+        $tree = app(TreeService::class)->all()->get($treeName);
+        if (!$tree instanceof Tree) {
+            return response(json_encode(['success' => false, 'error' => 'Webtrees-Stammbaum nicht gefunden.']), 400, ['Content-Type' => 'application/json']);
+        }
+        if (!Auth::isManager($tree)) {
+            return response(json_encode(['success' => false, 'error' => 'Keine Berechtigung für diesen Stammbaum.']), 403, ['Content-Type' => 'application/json']);
         }
 
-        try {
-            // Get tree
-            $treeService = app(\Fisharebest\Webtrees\Services\TreeService::class);
-            $tree = $treeService->all()->get($data['tree']);
-            
-            if (!$tree) {
-                return response([
-                    'success' => false,
-                    'error' => 'Stammbaum nicht gefunden'
-                ], 404)->withHeader('Content-Type', 'application/json');
+        $importer = new BaptismImporter();
+        $result = $importer->import($tree, $fields, $rawText, $source, $familyXref);
+        if (!empty($result['success']) && $blockId > 0) {
+            $repo->recordImport($blockId, (string) $result['target_type'], (string) $result['xref'], (string) $result['action']);
+        }
+
+        return response(json_encode($result, JSON_UNESCAPED_UNICODE), $result['success'] ? 200 : 400, ['Content-Type' => 'application/json']);
+    }
+
+    // -------------------------------------------------------------------------
+    // Provider Settings
+    // -------------------------------------------------------------------------
+
+    public function getSettingsAction(ServerRequestInterface $request): ResponseInterface
+    {
+        $this->requireAdmin($request);
+        $repo = $this->repo();
+        $tree = Validator::queryParams($request)->string('tree', '');
+
+        $html = $this->renderView('settings', [
+            'title'             => 'HTR Provider-Einstellungen',
+            'tree'              => $tree,
+            'preferredProvider' => $repo->getSetting('preferred_provider', 'gemini'),
+            'geminiApiKey'      => $repo->getSetting('gemini_api_key', ''),
+            'geminiModel'       => $repo->getSetting('gemini_model', 'gemini-2.0-flash'),
+            'ollamaUrl'         => $repo->getSetting('ollama_url', 'http://localhost:11434'),
+            'ollamaModel'       => $repo->getSetting('ollama_model', 'qwen2.5vl'),
+            'rustAvailable'     => is_file(__DIR__ . '/rust_engine/target/release/' . (DIRECTORY_SEPARATOR === '\\' ? 'htr-engine.exe' : 'htr-engine')),
+            'saved'             => Validator::queryParams($request)->string('saved', '') === '1',
+        ]);
+        return response($html);
+    }
+
+    public function postSaveSettingsAction(ServerRequestInterface $request): ResponseInterface
+    {
+        $this->requireAdmin($request);
+        $repo = $this->repo();
+        $body = (array) ($request->getParsedBody() ?? []);
+        $tree = (string) ($body['tree'] ?? '');
+
+        foreach (['preferred_provider', 'gemini_api_key', 'gemini_model', 'ollama_url', 'ollama_model'] as $key) {
+            if (array_key_exists($key, $body)) {
+                $repo->setSetting($key, trim((string) $body[$key]));
             }
-
-            // Search for duplicates
-            require_once __DIR__ . '/Services/DuplicateDetector.php';
-            $detector = new \Wolfrum\WebtreesModules\htr\Services\DuplicateDetector();
-
-            $matches = $detector->findDuplicates($tree, $data['person_data'], 5);
-
-            // Convert Collection to array
-            $matchesArray = $matches->values()->all();
-
-            return response([
-                'success' => true,
-                'matches' => $matchesArray,
-                'count' => count($matchesArray)
-            ])->withHeader('Content-Type', 'application/json');
-
-        } catch (\Exception $e) {
-            return response([
-                'success' => false,
-                'error' => $e->getMessage()
-            ], 500)->withHeader('Content-Type', 'application/json');
         }
+
+        return redirect($this->moduleUrl('Settings', ['tree' => $tree, 'saved' => '1']));
     }
 }
 
-// Webtrees requires module files to return an instance of the module
 return new ChurchBookHtrModule();
