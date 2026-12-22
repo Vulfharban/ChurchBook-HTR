@@ -61,10 +61,21 @@ final class ProviderChain
                 $errors[] = $p->id() . ': ' . $e->getMessage();
             }
         }
+        $info = @getimagesize($imagePath);
+        $ratio = ($info && ($info[1] ?? 0) > 0) ? ($info[0] / $info[1]) : 1.0;
+        if ($ratio >= 1.28) {
+            return [
+                'provider'    => 'heuristic',
+                'layout_type' => 'double_lr',
+                'confidence'  => 0.72,
+                'split_ratio' => 0.5,
+                'reasoning'   => 'Querformat (' . round($ratio, 2) . ') deutet auf Doppelseite hin. ' . implode(' | ', $errors),
+            ];
+        }
         return [
             'provider'    => 'heuristic',
             'layout_type' => 'single',
-            'confidence'  => 0.0,
+            'confidence'  => 0.55,
             'split_ratio' => 0.5,
             'reasoning'   => implode(' | ', $errors),
         ];

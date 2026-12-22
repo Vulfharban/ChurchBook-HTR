@@ -157,6 +157,8 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         $data['moduleUrl']  = fn(string $action, array $params = []): string => $this->moduleUrl($action, $params);
         $data['cssUrl']     = $this->moduleUrl('Asset', ['file' => 'css/htr-v2.css']);
         $data['jsUrl']      = $this->moduleUrl('Asset', ['file' => 'js/editor.js']);
+        $data['inlineCss']  = (string) @file_get_contents(__DIR__ . '/resources/css/htr-v2.css');
+        $data['inlineJs']   = (string) @file_get_contents(__DIR__ . '/resources/js/editor.js');
         $data['csrf']       = csrf_field();
 
         extract($data, EXTR_SKIP);
@@ -397,7 +399,11 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         if ($layout === 'auto') {
             $layout = 'single';
         }
-        $split = max(0.2, min(0.8, (float) ($body['split_ratio'] ?? 0.5)));
+        $split = max(0.15, min(0.85, (float) ($body['split_ratio'] ?? 0.5)));
+        $sectionsLeft  = max(1, min(30, (int) ($body['sections_left'] ?? 1)));
+        $sectionsRight = max(1, min(30, (int) ($body['sections_right'] ?? 1)));
+        $marginLeft    = max(0.0, min(0.45, (float) ($body['margin_left'] ?? 0.0)));
+        $marginRight   = max(0.0, min(0.45, (float) ($body['margin_right'] ?? 0.0)));
 
         $repo->updatePage($pageId, [
             'layout_type'      => $layout,
@@ -407,13 +413,20 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         ]);
 
         $chain = ProviderChain::fromSettings($repo, __DIR__);
-        $this->runRecognition($repo, $pageId, $chain);
+        $this->runRecognition($repo, $pageId, $chain, $sectionsLeft, $sectionsRight, $marginLeft, $marginRight);
 
         return redirect($this->moduleUrl('Editor', ['page_id' => $pageId, 'tree' => $tree]));
     }
 
-    private function runRecognition(Repository $repo, int $pageId, ProviderChain $chain): void
-    {
+    private function runRecognition(
+        Repository $repo,
+        int $pageId,
+        ProviderChain $chain,
+        int $sectionsLeft = 1,
+        int $sectionsRight = 1,
+        float $marginLeft = 0.0,
+        float $marginRight = 0.0
+    ): void {
         $page = $repo->getPage($pageId);
         if (!$page) {
             return;
@@ -426,20 +439,108 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             (float) $page->split_ratio
         );
         $blocks = $res['blocks'];
-        if ($blocks === []) {
-            $blocks = [[
-                'side' => 'full', 'column_index' => 0, 'sort_order' => 0,
-                'entry_type' => (string) $page->entry_type,
-                'x' => 0.03, 'y' => 0.05, 'w' => 0.94, 'h' => 0.90,
-                'text' => '', 'confidence' => 0.0, 'lines' => [], 'entities' => [],
-            ]];
+        $provider = $res['provider'];
+
+        // If user explicitly requested section splitting OR provider returned no structured blocks, generate clean grid blocks.
+        if ($blocks === [] || ($provider === 'local_rust' && ($sectionsLeft > 1 || $sectionsRight > 1)) || ($provider === 'none' && ($sectionsLeft > 1 || $sectionsRight > 1))) {
+            $blocks = $this->buildPreSplitBlocks(
+                (string) $page->entry_type,
+                (string) $page->layout_type,
+                (float) $page->split_ratio,
+                $sectionsLeft,
+                $sectionsRight,
+                $marginLeft,
+                $marginRight
+            );
+        } elseif ($sectionsLeft > 1 || $sectionsRight > 1) {
+            // If only placeholder text-less blocks came back from fallback, replace with user's section grid.
+            $hasText = false;
+            foreach ($blocks as $b) {
+                if (trim((string) ($b['text'] ?? '')) !== '') {
+                    $hasText = true;
+                    break;
+                }
+            }
+            if (!$hasText) {
+                $blocks = $this->buildPreSplitBlocks(
+                    (string) $page->entry_type,
+                    (string) $page->layout_type,
+                    (float) $page->split_ratio,
+                    $sectionsLeft,
+                    $sectionsRight,
+                    $marginLeft,
+                    $marginRight
+                );
+            }
         }
+
         $repo->saveRecognizedBlocks($pageId, $blocks);
         $repo->updatePage($pageId, [
             'status'        => 'ready',
-            'provider_used' => $res['provider'],
+            'provider_used' => $provider,
             'error_message' => !empty($res['errors']) ? implode(' | ', $res['errors']) : null,
         ]);
+    }
+
+    /**
+     * Builds initial editable entry blocks for single or double-page scans based on user section counts.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function buildPreSplitBlocks(
+        string $entryType,
+        string $layoutType,
+        float $splitRatio,
+        int $sectionsLeft,
+        int $sectionsRight,
+        float $marginLeft,
+        float $marginRight
+    ): array {
+        $blocks = [];
+        $padY = 0.03;
+        $usableH = 1.0 - 2 * $padY;
+        $order = 0;
+
+        if ($layoutType === 'double_lr') {
+            $lx0 = min($marginLeft, $splitRatio - 0.08);
+            $lw  = max(0.06, $splitRatio - $lx0 - 0.01);
+            $lh  = $usableH / max(1, $sectionsLeft);
+            for ($i = 0; $i < $sectionsLeft; $i++) {
+                $blocks[] = [
+                    'side' => 'left', 'column_index' => 0, 'sort_order' => $order++,
+                    'entry_type' => $entryType,
+                    'x' => $lx0, 'y' => $padY + $i * $lh, 'w' => $lw, 'h' => max(0.03, $lh - 0.008),
+                    'text' => '', 'confidence' => 0.0, 'lines' => [], 'entities' => [],
+                ];
+            }
+
+            $rx0 = min($splitRatio + 0.01, 1.0 - $marginRight - 0.08);
+            $rw  = max(0.06, (1.0 - $marginRight) - $rx0);
+            $rh  = $usableH / max(1, $sectionsRight);
+            for ($i = 0; $i < $sectionsRight; $i++) {
+                $blocks[] = [
+                    'side' => 'right', 'column_index' => 1, 'sort_order' => $order++,
+                    'entry_type' => $entryType,
+                    'x' => $rx0, 'y' => $padY + $i * $rh, 'w' => $rw, 'h' => max(0.03, $rh - 0.008),
+                    'text' => '', 'confidence' => 0.0, 'lines' => [], 'entities' => [],
+                ];
+            }
+            return $blocks;
+        }
+
+        $x0 = $marginLeft;
+        $w  = max(0.10, 1.0 - $marginLeft - $marginRight);
+        $count = max(1, $sectionsLeft);
+        $h = $usableH / $count;
+        for ($i = 0; $i < $count; $i++) {
+            $blocks[] = [
+                'side' => 'full', 'column_index' => 0, 'sort_order' => $order++,
+                'entry_type' => $entryType,
+                'x' => $x0, 'y' => $padY + $i * $h, 'w' => $w, 'h' => max(0.03, $h - 0.008),
+                'text' => '', 'confidence' => 0.0, 'lines' => [], 'entities' => [],
+            ];
+        }
+        return $blocks;
     }
 
     // -------------------------------------------------------------------------
