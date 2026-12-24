@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Genea\ChurchBookHtr\Providers;
 
-use Genea\ChurchBookHtr\Services\Env;
 use Genea\ChurchBookHtr\Services\Repository;
 
 /**
@@ -22,18 +21,13 @@ final class ProviderChain
 
     public static function fromSettings(Repository $repo, string $pluginRoot, string $onlyProvider = ''): self
     {
-        $envOllamaKey   = Env::get($pluginRoot, 'OLLAMA_API_KEY', '');
-        $envOllamaUrl   = Env::get($pluginRoot, 'OLLAMA_BASE_URL', 'http://localhost:11434');
-        $envOllamaModel = Env::get($pluginRoot, 'OLLAMA_MODEL', '');
-        $envGeminiKey   = Env::get($pluginRoot, 'GEMINI_API_KEY', '');
-
-        $geminiKey  = $repo->getSetting('gemini_api_key', '') ?: $envGeminiKey;
+        $geminiKey  = $repo->getSetting('gemini_api_key', '');
         $geminiMod  = $repo->getSetting('gemini_model', 'gemini-2.0-flash');
-        $ollamaUrl  = $repo->getSetting('ollama_url', '') ?: $envOllamaUrl;
-        $ollamaMod  = $repo->getSetting('ollama_model', '') ?: $envOllamaModel;
-        $ollamaKey  = $repo->getSetting('ollama_api_key', '') ?: $envOllamaKey;
+        $ollamaUrl  = $repo->getSetting('ollama_url', 'http://localhost:11434');
+        $ollamaMod  = $repo->getSetting('ollama_model', 'qwen2.5vl:7b');
+        $ollamaKey  = $repo->getSetting('ollama_api_key', '');
 
-        $defaultPref = ($ollamaKey !== '' && $geminiKey === '') ? 'ollama' : 'gemini';
+        $defaultPref = ($ollamaKey !== '' || $ollamaMod !== '') ? 'ollama' : 'gemini';
         $preferred   = $repo->getSetting('preferred_provider', '') ?: $defaultPref;
 
         $all = [

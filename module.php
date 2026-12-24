@@ -36,7 +36,6 @@ use Genea\ChurchBookHtr\Domain\LayoutTypes;
 use Genea\ChurchBookHtr\Providers\ProviderChain;
 use Genea\ChurchBookHtr\Services\BaptismImporter;
 use Genea\ChurchBookHtr\Services\EntityExtractor;
-use Genea\ChurchBookHtr\Services\Env;
 use Genea\ChurchBookHtr\Services\Repository;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -1086,19 +1085,19 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         $repo = $this->repo();
         $tree = Validator::queryParams($request)->string('tree', '');
 
-        $envOllamaKey = Env::get(__DIR__, 'OLLAMA_API_KEY', '');
-        $defaultPref  = $envOllamaKey !== '' ? 'ollama' : 'gemini';
+        $ollamaKey = $repo->getSetting('ollama_api_key', '');
+        $geminiKey = $repo->getSetting('gemini_api_key', '');
+        $defaultPref = $geminiKey !== '' ? 'gemini' : 'ollama';
 
         $html = $this->renderView('settings', [
             'title'             => 'HTR Provider-Einstellungen',
             'tree'              => $tree,
             'preferredProvider' => $repo->getSetting('preferred_provider', '') ?: $defaultPref,
-            'geminiApiKey'      => $repo->getSetting('gemini_api_key', ''),
+            'geminiKeySet'      => $geminiKey !== '',
             'geminiModel'       => $repo->getSetting('gemini_model', 'gemini-2.0-flash'),
-            'ollamaUrl'         => $repo->getSetting('ollama_url', '') ?: Env::get(__DIR__, 'OLLAMA_BASE_URL', 'http://localhost:11434'),
-            'ollamaModel'       => $repo->getSetting('ollama_model', '') ?: Env::get(__DIR__, 'OLLAMA_MODEL', 'gemma4:31b'),
-            'ollamaKeyFromEnv'  => $envOllamaKey !== '',
-            'ollamaKeySet'      => ($repo->getSetting('ollama_api_key', '') !== '') || ($envOllamaKey !== ''),
+            'ollamaUrl'         => $repo->getSetting('ollama_url', 'http://localhost:11434'),
+            'ollamaModel'       => $repo->getSetting('ollama_model', 'qwen2.5vl:7b'),
+            'ollamaKeySet'      => $ollamaKey !== '',
             'rustAvailable'     => is_file(__DIR__ . '/rust_engine/target/release/' . (DIRECTORY_SEPARATOR === '\\' ? 'htr-engine.exe' : 'htr-engine')),
             'saved'             => Validator::queryParams($request)->string('saved', '') === '1',
         ]);
@@ -1112,13 +1111,16 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         $body = (array) ($request->getParsedBody() ?? []);
         $tree = (string) ($body['tree'] ?? '');
 
-        foreach (['preferred_provider', 'gemini_api_key', 'gemini_model', 'ollama_url', 'ollama_model', 'ollama_api_key'] as $key) {
+        foreach (['preferred_provider', 'gemini_model', 'ollama_url', 'ollama_model'] as $key) {
             if (array_key_exists($key, $body)) {
-                $val = trim((string) $body[$key]);
-                if ($key === 'ollama_api_key' && $val === '') {
-                    continue;
-                }
-                $repo->setSetting($key, $val);
+                $repo->setSetting($key, trim((string) $body[$key]));
+            }
+        }
+        foreach (['gemini_api_key', 'ollama_api_key'] as $key) {
+            if (!empty($body[$key . '_clear'])) {
+                $repo->setSetting($key, '');
+            } elseif (array_key_exists($key, $body) && trim((string) $body[$key]) !== '') {
+                $repo->setSetting($key, trim((string) $body[$key]));
             }
         }
 
@@ -1132,11 +1134,11 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         $payload = json_decode((string) $request->getBody(), true) ?: (array) ($request->getParsedBody() ?? []);
         $url = rtrim(trim((string) ($payload['ollama_url'] ?? '')), '/');
         if ($url === '') {
-            $url = rtrim($repo->getSetting('ollama_url', '') ?: Env::get(__DIR__, 'OLLAMA_BASE_URL', 'http://localhost:11434'), '/');
+            $url = rtrim($repo->getSetting('ollama_url', 'http://localhost:11434'), '/');
         }
         $key = trim((string) ($payload['ollama_api_key'] ?? ''));
         if ($key === '') {
-            $key = $repo->getSetting('ollama_api_key', '') ?: Env::get(__DIR__, 'OLLAMA_API_KEY', '');
+            $key = $repo->getSetting('ollama_api_key', '');
         }
         $isCloud = str_contains(strtolower($url), 'ollama.com');
 
