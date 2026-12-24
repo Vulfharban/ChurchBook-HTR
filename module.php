@@ -1011,6 +1011,141 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         return response(json_encode(['success' => true]), 200, ['Content-Type' => 'application/json']);
     }
 
+    /**
+     * Fast local line-band detector using PHP-GD horizontal ink projection inside a block.
+     * Places editable baseline polylines directly under each detected handwritten text line.
+     */
+    public function postDetectLinesAction(ServerRequestInterface $request): ResponseInterface
+    {
+        $this->requireAdmin($request);
+        $repo = $this->repo();
+        $payload = json_decode((string) $request->getBody(), true) ?: (array) ($request->getParsedBody() ?? []);
+        $blockId = (int) ($payload['block_id'] ?? 0);
+        $blk = $blockId > 0 ? $repo->getBlock($blockId) : null;
+        if (!$blk) {
+            return response(json_encode(['success' => false, 'error' => 'Block nicht gefunden.'], JSON_UNESCAPED_UNICODE), 404, ['Content-Type' => 'application/json']);
+        }
+        $page = $repo->getPage((int) $blk->page_id);
+        if (!$page || !is_file((string) $page->storage_path)) {
+            return response(json_encode(['success' => false, 'error' => 'Scan-Datei nicht gefunden.'], JSON_UNESCAPED_UNICODE), 404, ['Content-Type' => 'application/json']);
+        }
+        if (!function_exists('imagecreatefromstring') || !function_exists('imagecrop')) {
+            return response(json_encode(['success' => false, 'error' => 'PHP-GD ist nicht verfügbar.'], JSON_UNESCAPED_UNICODE), 400, ['Content-Type' => 'application/json']);
+        }
+
+        $raw = @file_get_contents((string) $page->storage_path);
+        $im = $raw !== false ? @imagecreatefromstring($raw) : false;
+        if (!$im) {
+            return response(json_encode(['success' => false, 'error' => 'Bild konnte nicht geladen werden.'], JSON_UNESCAPED_UNICODE), 400, ['Content-Type' => 'application/json']);
+        }
+        $iw = imagesx($im);
+        $ih = imagesy($im);
+        $cx = max(0, min($iw - 10, (int) floor((float) $blk->x * $iw)));
+        $cy = max(0, min($ih - 10, (int) floor((float) $blk->y * $ih)));
+        $cw = max(10, min($iw - $cx, (int) ceil((float) $blk->w * $iw)));
+        $ch = max(10, min($ih - $cy, (int) ceil((float) $blk->h * $ih)));
+        $crop = @imagecrop($im, ['x' => $cx, 'y' => $cy, 'width' => $cw, 'height' => $ch]);
+        imagedestroy($im);
+        if (!$crop) {
+            return response(json_encode(['success' => false, 'error' => 'Block-Zuschnitt fehlgeschlagen.'], JSON_UNESCAPED_UNICODE), 400, ['Content-Type' => 'application/json']);
+        }
+
+        // Sample dark ink density per row (stride for speed on high-res scans)
+        $stepX = max(1, (int) floor($cw / 360));
+        $rowInk = array_fill(0, $ch, 0.0);
+        for ($y = 0; $y < $ch; $y++) {
+            $dark = 0;
+            $samples = 0;
+            for ($x = (int) ($cw * 0.03); $x < (int) ($cw * 0.97); $x += $stepX) {
+                $rgb = imagecolorat($crop, $x, $y);
+                $r = ($rgb >> 16) & 0xFF;
+                $g = ($rgb >> 8) & 0xFF;
+                $b = $rgb & 0xFF;
+                $lum = ($r * 299 + $g * 587 + $b * 114) / 1000;
+                if ($lum < 155) {
+                    $dark++;
+                }
+                $samples++;
+            }
+            $rowInk[$y] = $samples > 0 ? ($dark / $samples) : 0.0;
+        }
+
+        // Smooth with a small vertical window
+        $smooth = array_fill(0, $ch, 0.0);
+        for ($y = 0; $y < $ch; $y++) {
+            $sum = 0.0;
+            $cnt = 0;
+            for ($k = -2; $k <= 2; $k++) {
+                $yy = $y + $k;
+                if ($yy >= 0 && $yy < $ch) {
+                    $sum += $rowInk[$yy];
+                    $cnt++;
+                }
+            }
+            $smooth[$y] = $cnt > 0 ? ($sum / $cnt) : 0.0;
+        }
+
+        $maxVal = max($smooth) ?: 0.01;
+        $meanVal = array_sum($smooth) / max(1, count($smooth));
+        $threshold = max($meanVal * 0.85, $maxVal * 0.22);
+        $minBandH = max(6, (int) ($ch * 0.035));
+
+        $bands = [];
+        $inBand = false;
+        $startY = 0;
+        for ($y = 0; $y < $ch; $y++) {
+            if ($smooth[$y] >= $threshold && !$inBand) {
+                $inBand = true;
+                $startY = $y;
+            } elseif ($smooth[$y] < $threshold && $inBand) {
+                $inBand = false;
+                if (($y - $startY) >= $minBandH) {
+                    $bands[] = [$startY, $y];
+                }
+            }
+        }
+        if ($inBand && ($ch - $startY) >= $minBandH) {
+            $bands[] = [$startY, $ch];
+        }
+
+        imagedestroy($crop);
+
+        // Preserve any existing line texts in order if the user already typed some
+        $existingLines = $repo->listLines($blockId);
+        $detected = [];
+        foreach ($bands as $i => [$y0, $y1]) {
+            $normX0 = max(0.0, min(1.0, (float) $blk->x + 0.02 * (float) $blk->w));
+            $normX1 = max(0.0, min(1.0, (float) $blk->x + 0.98 * (float) $blk->w));
+            $normY0 = max(0.0, min(1.0, (float) $blk->y + ($y0 / $ch) * (float) $blk->h));
+            $normH  = max(0.012, min(1.0 - $normY0, (($y1 - $y0) / $ch) * (float) $blk->h));
+            $baseY  = max(0.0, min(1.0, $normY0 + $normH * 0.88));
+            $prevText = isset($existingLines[$i]) ? (string) ($existingLines[$i]->text ?? '') : '';
+            $detected[] = [
+                'sort_order' => $i,
+                'x'          => $normX0,
+                'y'          => $normY0,
+                'w'          => max(0.02, $normX1 - $normX0),
+                'h'          => $normH,
+                'baseline'   => [[$normX0, $baseY], [$normX1, $baseY]],
+                'text'       => $prevText,
+                'confidence' => 0.8,
+            ];
+        }
+
+        if ($detected === []) {
+            return response(json_encode([
+                'success' => false,
+                'error'   => 'Keine eindeutigen Zeilen gefunden — du kannst sie per „+ Zeile“ direkt anlegen.',
+            ], JSON_UNESCAPED_UNICODE), 200, ['Content-Type' => 'application/json']);
+        }
+
+        $repo->replaceBlockLines($blockId, $detected);
+        return response(json_encode([
+            'success' => true,
+            'lines'   => $this->decodeLines($repo->listLines($blockId)),
+        ], JSON_UNESCAPED_UNICODE), 200, ['Content-Type' => 'application/json']);
+    }
+
     public function postRecognizeBlockAction(ServerRequestInterface $request): ResponseInterface
     {
         @set_time_limit(300);

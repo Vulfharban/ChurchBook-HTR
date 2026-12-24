@@ -24,11 +24,15 @@
   const scanImg = document.getElementById('htr-scan-img');
   const zoomBox = document.getElementById('htr-zoom-box');
   const zoomCanvas = document.getElementById('htr-zoom-canvas');
+  const zoomSvg = document.getElementById('htr-zoom-svg');
+  const zoomStage = document.getElementById('htr-zoom-stage');
+  const zoomPct = document.getElementById('htr-zoom-pct');
   const zoomLabel = document.getElementById('htr-zoom-label');
   const zoomToggleBtn = document.getElementById('htr-zoom-toggle');
   const providerLabel = document.getElementById('htr-provider-label');
   const helpModal = document.getElementById('htr-help-modal');
   let zoomOpen = false;
+  let zoomScale = 1.0;
 
   function escHtml(s) {
     return String(s ?? '').replace(/[&<>"']/g, (c) => ({
@@ -363,14 +367,114 @@
     });
   }
 
+  function renderZoomBaselines(b) {
+    if (!zoomSvg || !zoomStage) return;
+    zoomSvg.innerHTML = '';
+    if (!b || !Array.isArray(b.lines) || b.lines.length === 0) return;
+
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const bx = Number(b.x), by = Number(b.y);
+    const bw = Math.max(Number(b.w), 0.01), bh = Math.max(Number(b.h), 0.01);
+
+    function relZoomPoint(ev) {
+      const r = zoomStage.getBoundingClientRect();
+      const lx = clamp((ev.clientX - r.left) / Math.max(r.width, 1), 0, 1);
+      const ly = clamp((ev.clientY - r.top) / Math.max(r.height, 1), 0, 1);
+      return { x: clamp(bx + lx * bw, 0, 1), y: clamp(by + ly * bh, 0, 1) };
+    }
+
+    b.lines.forEach((ln) => {
+      const pts = ensureLineBaseline(ln);
+      const toLocal = (p) => [
+        ((Number(p[0]) - bx) / bw) * 1000,
+        ((Number(p[1]) - by) / bh) * 1000,
+      ];
+      const pathStr = pts.map((p) => {
+        const [lx, ly] = toLocal(p);
+        return `${lx.toFixed(1)},${ly.toFixed(1)}`;
+      }).join(' ');
+
+      const poly = document.createElementNS(svgNS, 'polyline');
+      poly.setAttribute('class', 'htr-baseline-path');
+      poly.setAttribute('points', pathStr);
+      poly.addEventListener('mousedown', (ev) => {
+        if (ev.button !== 0) return;
+        ev.stopPropagation();
+        ev.preventDefault();
+        const p = relZoomPoint(ev);
+        let insertAt = pts.length;
+        let bestDist = Infinity;
+        for (let i = 0; i < pts.length - 1; i++) {
+          const ax = Number(pts[i][0]), ay = Number(pts[i][1]);
+          const px = Number(pts[i + 1][0]), py = Number(pts[i + 1][1]);
+          const dx = px - ax, dy = py - ay;
+          const lenSq = Math.max(dx * dx + dy * dy, 1e-9);
+          const t = clamp(((p.x - ax) * dx + (p.y - ay) * dy) / lenSq, 0, 1);
+          const d = (p.x - (ax + t * dx)) ** 2 + (p.y - (ay + t * dy)) ** 2;
+          if (d < bestDist) { bestDist = d; insertAt = i + 1; }
+        }
+        pts.splice(insertAt, 0, [p.x, p.y]);
+        ln.baseline = pts;
+        renderOverlay();
+        renderZoomBaselines(b);
+        setStatus('Biegepunkt im Zoom gesetzt — ziehen zum Anpassen, Rechtsklick löscht.', true);
+      });
+      zoomSvg.appendChild(poly);
+
+      pts.forEach((pt, pi) => {
+        const [lx, ly] = toLocal(pt);
+        const c = document.createElementNS(svgNS, 'circle');
+        c.setAttribute('class', 'htr-baseline-pt');
+        c.setAttribute('cx', lx.toFixed(1));
+        c.setAttribute('cy', ly.toFixed(1));
+        c.setAttribute('r', '9');
+        c.addEventListener('mousedown', (ev) => {
+          if (ev.button !== 0) return;
+          ev.stopPropagation();
+          ev.preventDefault();
+          function onMove(mv) {
+            const p = relZoomPoint(mv);
+            pts[pi] = [p.x, p.y];
+            ln.baseline = pts;
+            const xs = pts.map((q) => Number(q[0]));
+            const ys = pts.map((q) => Number(q[1]));
+            ln.x = Math.min(...xs);
+            ln.w = Math.max(0.02, Math.max(...xs) - ln.x);
+            ln.y = clamp(Math.min(...ys) - Number(ln.h || 0.03), 0, 1);
+            renderOverlay();
+            renderZoomBaselines(b);
+          }
+          function onUp() {
+            window.removeEventListener('mousemove', onMove);
+            window.removeEventListener('mouseup', onUp);
+          }
+          window.addEventListener('mousemove', onMove);
+          window.addEventListener('mouseup', onUp);
+        });
+        c.addEventListener('contextmenu', (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          if (pts.length <= 2) return;
+          pts.splice(pi, 1);
+          ln.baseline = pts;
+          renderOverlay();
+          renderZoomBaselines(b);
+        });
+        zoomSvg.appendChild(c);
+      });
+    });
+  }
+
   function renderZoom() {
     if (!zoomBox || !zoomCanvas || !scanImg) return;
     zoomBox.classList.toggle('open', zoomOpen);
     if (!zoomOpen) return;
+    if (zoomPct) zoomPct.textContent = Math.round(zoomScale * 100) + '%';
     const b = blocks[activeIndex];
     if (!b || !scanImg.complete || scanImg.naturalWidth === 0) {
       const ctx = zoomCanvas.getContext('2d');
       ctx?.clearRect(0, 0, zoomCanvas.width, zoomCanvas.height);
+      if (zoomSvg) zoomSvg.innerHTML = '';
       return;
     }
 
@@ -379,13 +483,19 @@
     const sy = Math.max(0, Number(b.y) * scanImg.naturalHeight);
     const sw = Math.max(10, Number(b.w) * scanImg.naturalWidth);
     const sh = Math.max(10, Number(b.h) * scanImg.naturalHeight);
-    const outW = Math.min(1400, Math.max(600, Math.round(sw)));
+    const baseW = Math.max(600, Math.min(1400, Math.round(sw)));
+    const outW = Math.round(baseW * zoomScale);
     const outH = Math.max(60, Math.round(outW * (sh / sw)));
     zoomCanvas.width = outW;
     zoomCanvas.height = outH;
+    zoomCanvas.style.width = '100%';
+    if (zoomStage) {
+      zoomStage.style.width = (zoomScale * 100) + '%';
+    }
     const ctx = zoomCanvas.getContext('2d');
     ctx.clearRect(0, 0, outW, outH);
     ctx.drawImage(scanImg, sx, sy, sw, sh, 0, 0, outW, outH);
+    renderZoomBaselines(b);
   }
 
   function renderAll() {
@@ -667,6 +777,46 @@
   });
   scanImg?.addEventListener('load', () => { if (zoomOpen) renderZoom(); });
 
+  document.getElementById('htr-zoom-in')?.addEventListener('click', () => {
+    zoomScale = Math.min(3.0, +(zoomScale + 0.25).toFixed(2));
+    renderZoom();
+  });
+  document.getElementById('htr-zoom-out')?.addEventListener('click', () => {
+    zoomScale = Math.max(0.75, +(zoomScale - 0.25).toFixed(2));
+    renderZoom();
+  });
+  document.getElementById('htr-zoom-save-lines')?.addEventListener('click', saveActiveBlock);
+
+  async function detectLinesForActiveBlock() {
+    const b = blocks[activeIndex];
+    if (!b || !cfg.detectLinesUrl) return;
+    if (Array.isArray(b.lines) && b.lines.length > 0) {
+      if (!confirm('Vorhandene Zeilenlinien dieses Blocks neu berechnen? (Deine bisherigen Zeilentexte bleiben nach Möglichkeit erhalten.)')) {
+        return;
+      }
+    }
+    setStatus('Zeilen werden im Block erkannt…', true);
+    const res = await fetch(cfg.detectLinesUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': cfg.csrfToken || '' },
+      body: JSON.stringify({ _csrf: cfg.csrfToken || '', block_id: b.id }),
+    });
+    const raw = await res.text();
+    let data = {};
+    try { data = JSON.parse(raw); } catch (_) { data = {}; }
+    if (!res.ok || !data.success) {
+      setStatus(data.error || (`HTTP ${res.status}: Zeilen-Erkennung fehlgeschlagen.`), false);
+      return;
+    }
+    b.lines = data.lines || [];
+    zoomOpen = true;
+    renderAll();
+    setStatus(`${b.lines.length} Zeilen erkannt — du kannst die Linien direkt im Zoom anpassen und speichern.`, true);
+  }
+
+  document.getElementById('htr-detect-lines')?.addEventListener('click', detectLinesForActiveBlock);
+  document.getElementById('htr-zoom-detect-lines')?.addEventListener('click', detectLinesForActiveBlock);
+
   // Help overlay
   document.getElementById('htr-help-open')?.addEventListener('click', () => helpModal?.classList.add('open'));
   document.getElementById('htr-help-close')?.addEventListener('click', () => helpModal?.classList.remove('open'));
@@ -707,6 +857,23 @@
     if (!cfg.recognizeUrl) return;
     const provider = document.getElementById('htr-provider-select')?.value || '';
     const keepManual = !!document.getElementById('htr-keep-manual')?.checked;
+
+    if (!keepManual) {
+      if (onlyBlockId) {
+        const target = blocks.find((x) => Number(x.id) === Number(onlyBlockId));
+        if (target && (String(target.corrected_text || '').trim() !== '' || target.status === 'edited' || target.status === 'imported')) {
+          if (!confirm('Dieser Block enthält bereits manuell bearbeiteten Text. Soll er wirklich überschrieben werden?')) {
+            return;
+          }
+        }
+      } else {
+        const hasEdited = blocks.some((x) => x.status === 'edited' || String(x.corrected_text || '').trim() !== '');
+        if (hasEdited && !confirm('Mindestens ein Block enthält bereits Text. Wirklich neu berechnen und überschreiben?')) {
+          return;
+        }
+      }
+    }
+
     setStatus(onlyBlockId ? 'Block wird zugeschnitten & erkannt…' : 'Alle Blöcke werden zugeschnitten & erkannt…', true);
     try {
       const res = await fetch(cfg.recognizeUrl, {

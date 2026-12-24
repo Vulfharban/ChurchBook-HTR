@@ -166,11 +166,24 @@ body.htr-v2,
 }
 .htr-zoom-box.open { display: block; }
 .htr-zoom-head {
-  display: flex; justify-content: space-between; align-items: center;
-  padding: 4px 10px; color: #f8fafc; font-size: 12px; background: #1e293b;
+  display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 6px 10px; color: #f8fafc; font-size: 12px; background: #1e293b;
 }
-.htr-zoom-viewport { width: 100%; overflow: hidden; position: relative; background: #fff; }
-.htr-zoom-viewport img { display: block; transform-origin: top left; max-width: none; }
+.htr-zoom-controls { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.htr-zoom-btn {
+  padding: 2px 8px; font-size: 12px; border: 1px solid #475569; border-radius: 4px;
+  background: #334155; color: #f8fafc; cursor: pointer;
+}
+.htr-zoom-btn:hover { background: #475569; }
+.htr-zoom-viewport {
+  width: 100%; max-height: 50vh; overflow: auto; position: relative; background: #fff;
+}
+.htr-zoom-stage { position: relative; display: inline-block; line-height: 0; }
+.htr-zoom-stage canvas { display: block; }
+.htr-zoom-svg {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  pointer-events: none; z-index: 5; overflow: visible;
+}
 
 .htr-modal-backdrop {
   position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55);
