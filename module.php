@@ -876,6 +876,9 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             if ($mergedText === '' && $lines === []) {
                 continue;
             }
+            if ($entities === [] && $mergedText !== '') {
+                $entities = (new EntityExtractor())->extract($mergedText, (string) $blk->entry_type);
+            }
             $avgConf = $confCnt > 0 ? ($confSum / $confCnt) : 0.0;
             $repo->updateBlockRecognition((int) $blk->id, $mergedText, $avgConf, $lines, $entities);
 

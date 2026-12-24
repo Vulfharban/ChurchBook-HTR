@@ -133,22 +133,37 @@ final class OllamaVisionProvider implements HtrProviderInterface
         }
 
         $headers = ['Content-Type: application/json'];
-        if ($this->apiKey !== '') {
+        if ($this->isCloud() && $this->apiKey !== '') {
             $headers[] = 'Authorization: Bearer ' . $this->apiKey;
         }
 
-        $ch = curl_init($this->baseUrl . '/api/chat');
-        curl_setopt_array($ch, [
+        $opts = [
             CURLOPT_POST           => true,
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_HTTPHEADER     => $headers,
             CURLOPT_POSTFIELDS     => json_encode($payload, JSON_UNESCAPED_UNICODE),
             CURLOPT_TIMEOUT        => 120,
-        ]);
+        ];
+        if (defined('CURLSSLOPT_NATIVE_CA')) {
+            $opts[CURLOPT_SSL_OPTIONS] = CURLSSLOPT_NATIVE_CA;
+        } elseif (!ini_get('curl.cainfo') && !ini_get('openssl.cafile')) {
+            foreach ([
+                'C:\\xampp\\apache\\bin\\curl-ca-bundle.crt',
+                'C:\\xampp\\php\\extras\\ssl\\cacert.pem',
+                '/etc/ssl/certs/ca-certificates.crt',
+            ] as $ca) {
+                if (is_file($ca)) {
+                    $opts[CURLOPT_CAINFO] = $ca;
+                    break;
+                }
+            }
+        }
+
+        $ch = curl_init($this->baseUrl . '/api/chat');
+        curl_setopt_array($ch, $opts);
         $raw  = curl_exec($ch);
         $err  = curl_error($ch);
         $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
 
         if ($raw === false || $err !== '') {
             throw new \RuntimeException('Ollama nicht erreichbar: ' . $err);
