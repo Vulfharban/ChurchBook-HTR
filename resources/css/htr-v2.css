@@ -14,12 +14,19 @@
   --htr-type-fg: #9a3412;
 }
 
-body.htr-v2 {
+body.htr-v2,
+.htr-v2-shell {
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   background: var(--htr-bg);
   color: var(--htr-text);
   margin: 0;
   padding: 0;
+}
+.htr-v2-shell {
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid var(--htr-border);
+  margin: 10px 0 24px 0;
 }
 
 .htr-topbar {
@@ -68,7 +75,8 @@ body.htr-v2 {
 .htr-split {
   display: grid;
   grid-template-columns: 1.1fr 0.9fr;
-  height: calc(100vh - 54px);
+  height: calc(100vh - 150px);
+  min-height: 620px;
 }
 .htr-pane-left {
   background: #111827;
