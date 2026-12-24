@@ -86,11 +86,10 @@ final class HttpClient
         restore_error_handler();
 
         $code = 0;
-        if (isset($http_response_header) && is_array($http_response_header)) {
-            foreach ($http_response_header as $h) {
-                if (preg_match('/^HTTP\/\S+\s+(\d{3})/i', $h, $m)) {
-                    $code = (int) $m[1];
-                }
+        $respHeaders = function_exists('http_get_last_response_headers') ? (http_get_last_response_headers() ?? []) : [];
+        foreach ($respHeaders as $h) {
+            if (preg_match('/^HTTP\/\S+\s+(\d{3})/i', $h, $m)) {
+                $code = (int) $m[1];
             }
         }
         if ($raw === false) {
