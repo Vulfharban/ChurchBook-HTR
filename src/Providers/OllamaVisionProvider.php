@@ -85,39 +85,84 @@ final class OllamaVisionProvider implements HtrProviderInterface
         float $splitRatio = 0.5,
         array $examples = []
     ): array {
+        $exampleSection = '';
+        if ($examples !== []) {
+            $lines = ["\nStil-Beispiele aus demselben Projekt (NICHT den Inhalt abschreiben, nur Schreibweise/Stil!):"];
+            foreach (array_slice($examples, 0, 2) as $i => $ex) {
+                $lines[] = 'Beispiel ' . ($i + 1) . ': ' . json_encode($ex['text'], JSON_UNESCAPED_UNICODE);
+            }
+            $exampleSection = "\n" . implode("\n", $lines) . "\n";
+        }
+
+        // Fast, compact mode for cropped single blocks (avoids JSON truncation on 7B local models).
+        // Line splits and structured entities are extracted cleanly from the returned text.
+        if ($layoutType === 'single') {
+            $prompt = sprintf(
+                'Transkribiere NUR die Handschrift in diesem Kirchenbuch-Ausschnitt zeilengetreu (Sprache/Schrift: %s, Eintragsart: %s). '
+                . 'Behalte historische Schreibweisen bei (z. B. Xbr, dito, Gefattern, gebohren). '
+                . 'Unleserliches Zeichen: [?], unsicheres Wort: Wort?, unleserliches Wort: ... . '
+                . '%s'
+                . 'Antworte AUSSCHLIESSLICH als JSON: {"text":"Zeile 1\\nZeile 2"}',
+                Languages::label($language),
+                EntryTypes::label($entryType),
+                $exampleSection
+            );
+            $decoded = $this->callJson($imagePath, $prompt);
+            $text = trim((string) ($decoded['text'] ?? ''));
+            if ($text === '' && !empty($decoded['blocks'][0]['text'])) {
+                $text = trim((string) $decoded['blocks'][0]['text']);
+            }
+            if ($text === '') {
+                return ['blocks' => []];
+            }
+            $rawLines = array_values(array_filter(array_map('trim', preg_split('/\r\n|\r|\n/', $text) ?: [])));
+            $n = max(1, count($rawLines));
+            $step = 0.90 / $n;
+            $linesOut = [];
+            foreach ($rawLines as $i => $ln) {
+                $linesOut[] = [
+                    'sort_order' => $i,
+                    'x'          => 0.02,
+                    'y'          => 0.04 + $i * $step,
+                    'w'          => 0.96,
+                    'h'          => max(0.03, $step * 0.85),
+                    'text'       => $ln,
+                    'confidence' => 0.78,
+                ];
+            }
+            return [
+                'blocks' => [[
+                    'side'         => 'full',
+                    'column_index' => 0,
+                    'sort_order'   => 0,
+                    'entry_type'   => $entryType,
+                    'x'            => 0.0,
+                    'y'            => 0.0,
+                    'w'            => 1.0,
+                    'h'            => 1.0,
+                    'text'         => implode("\n", $rawLines),
+                    'confidence'   => 0.78,
+                    'lines'        => $linesOut,
+                    'entities'     => [],
+                ]],
+            ];
+        }
+
         $fieldHints = array_map(
             static fn(array $f): string => "{$f['entity_type']}(role={$f['role']}): {$f['label']}",
             EntryTypes::fieldsFor($entryType)
         );
 
-        $exampleSection = '';
-        if ($examples !== []) {
-            $lines = ["\nBEISPIELE bereits korrigierter Einträge aus demselben Projekt (nutze diesen Stil & Schreibweisen als Orientierung, übernimm KEINE fremden Namen/Daten aus den Beispielen!):"];
-            foreach ($examples as $i => $ex) {
-                $lines[] = 'Beispiel ' . ($i + 1) . ': ' . json_encode($ex['text'], JSON_UNESCAPED_UNICODE);
-                if (!empty($ex['entities'])) {
-                    $lines[] = 'Entitäten ' . ($i + 1) . ': ' . json_encode($ex['entities'], JSON_UNESCAPED_UNICODE);
-                }
-            }
-            $exampleSection = "\n" . implode("\n", $lines) . "\n";
-        }
-
         $prompt = sprintf(
             'Transkribiere dieses historische Kirchenbuch-Bild (Sprache/Schrift: %s, Eintragsart: %s, Layout: %s, split=%.2f). '
-            . 'WICHTIG: Jeder Eintrag, der mit einem neuen Datum beginnt (z. B. "d. 7. Xbr", "d. 8. dito", "d. 4. Febr.", "d. 12. Apr.", "Anno 1677"), ist ein EIGENER Block/Eintrag. '
+            . 'WICHTIG: Jeder Eintrag, der mit einem neuen Datum beginnt (z. B. "d. 7. Xbr", "d. 8. dito", "d. 4. Febr.", "Anno 1677"), ist ein EIGENER Block/Eintrag. '
             . 'Behalte historische Schreibweisen bei; markiere unleserliche Zeichen mit [?], unsichere Wörter mit Wort?, unleserliche Wörter mit ... . '
-            . 'Erkenne für jeden Block neben dem zeilenweisen Volltext auch strukturierte Entitäten (%s) sowie das Wort für die Eintragsart (entity_type="entry_type"). %s'
-            . 'Antworte AUSSCHLIESSLICH als gültiges JSON ohne Markdown: '
-            . '{"blocks":[{"side":"full|left|right","column_index":0,"sort_order":0,"entry_type":"%s","x":0.0,"y":0.0,"w":1.0,"h":1.0,"text":"Zeile 1\\nZeile 2","confidence":0.85,'
-            . '"lines":[{"sort_order":0,"x":0.02,"y":0.05,"w":0.96,"h":0.15,"text":"...","confidence":0.85}],'
-            . '"entities":[{"entity_type":"person|date|entry_type|place|occupation|godparent|witness|note","role":"child|father|mother|birth|baptism|godparent|event|...","value":"...","normalized_value":""}]}]}.',
+            . 'Antworte AUSSCHLIESSLICH als kompaktes JSON ohne Markdown: '
+            . '{"blocks":[{"side":"full|left|right","x":0.0,"y":0.0,"w":0.45,"h":0.12,"text":"Zeile 1\\nZeile 2"}]}.',
             Languages::label($language),
             EntryTypes::label($entryType),
             LayoutTypes::label($layoutType),
-            $splitRatio,
-            implode(', ', $fieldHints),
-            $exampleSection,
-            $entryType
+            $splitRatio
         );
         $decoded = $this->callJson($imagePath, $prompt);
         return ['blocks' => is_array($decoded['blocks'] ?? null) ? $decoded['blocks'] : []];
@@ -141,7 +186,7 @@ final class OllamaVisionProvider implements HtrProviderInterface
             ]],
             'stream'     => false,
             'keep_alive' => '30m',
-            'options'    => ['temperature' => 0.1],
+            'options'    => ['temperature' => 0.1, 'num_predict' => 2048, 'num_ctx' => 4096],
         ];
 
         // Cloud models currently do not support structured outputs (format: "json")
