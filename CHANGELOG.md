@@ -1,5 +1,23 @@
 # Changelog – ChurchBook HTR Plugin (Webtrees)
 
+## [2.0.0-alpha.6] - 2026-12-24
+
+### DB-only Keys, Few-Shot-Projektlernen, Halbautomatik & kurvige Baselines
+
+- **Webtrees-Menüfix (`module.php`):**
+  - `'request' => $request` an `view('layouts/default', ...)` übergeben, damit das native Webtrees-Menü zuverlässig über allen HTR-Seiten angezeigt wird; Layout-Fehler werden per `error_log` protokolliert statt still geschluckt.
+- **API-Keys ausschließlich in der Datenbank (`ProviderChain.php`, `module.php`, `settings.phtml`):**
+  - `.env`-Abhängigkeit vollständig entfernt (`.env`, `.env.example`, `src/Services/Env.php` gelöscht).
+  - Gemini- und Ollama-Keys werden direkt in `wt_htr_settings` gespeichert, in den Einstellungen maskiert angezeigt und per Checkbox löschbar gemacht.
+- **Few-Shot-Projektlernen (`Repository.php`, `OllamaVisionProvider.php`, `GeminiVisionProvider.php`, `ProviderChain.php`, `HtrProviderInterface.php`, `module.php`):**
+  - Bis zu 3 saubere, bereits geprüfte Einträge (`imported` vor `edited`, ohne `[?]`, `[??]`, `...`) desselben Projekts & derselben Eintragsart werden automatisch als Stil-Beispiele an Vision-Prompts übergeben.
+- **Nachträglicher Provider-Lauf in der Projektübersicht (`project_detail.phtml`, `module.php`):**
+  - Inline-Dropdown (`Ollama` / `Gemini` / `Rust`) + **`Erkennen`** direkt pro Seite; verarbeitet nur offene/leere Blöcke und schützt bestehende manuelle/importierte Texte.
+- **Halbautomatische Block-Erkennung (`layout_confirm.phtml`, `module.php`):**
+  - Button **`Blöcke automatisch erkennen`** schlägt Layout, Trennlinie und Block-Rahmen über den gewählten Provider vor; der Benutzer kann anschließend alles frei verschieben, skalieren, löschen oder ergänzen.
+- **Kurvige SVG-Baselines (`editor.js`, `htr-v2.css`, `module.php`):**
+  - Interaktive Polylinien für Zeilen im aktiven Block: Punkte ziehen, **Klick auf Linie setzt neuen Biegepunkt**, **Rechtsklick löscht Punkt** (mind. 2 Punkte). Wandern beim Verschieben des Blocks mit und werden dauerhaft in `htr_lines.baseline_json` gespeichert.
+
 ## [2.0.0-alpha.5] - 2026-12-24
 
 ### Ollama (Lokal & Cloud via `.env`), Einrichtungsassistent, Provider-Wechsel & Webtrees-Layout
