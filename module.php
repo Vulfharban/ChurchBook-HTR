@@ -17,6 +17,7 @@ spl_autoload_register(static function (string $class): void {
 });
 
 use Fisharebest\Webtrees\Auth;
+use Fisharebest\Webtrees\Http\RequestHandlers\TreePage;
 use Fisharebest\Webtrees\I18N;
 use Fisharebest\Webtrees\Menu;
 use Fisharebest\Webtrees\Module\AbstractModule;
@@ -158,13 +159,25 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         }
     }
 
+    private function treeUrl(?Tree $treeObj): string
+    {
+        if ($treeObj instanceof Tree) {
+            try {
+                return route(TreePage::class, ['tree' => $treeObj->name()]);
+            } catch (\Throwable) {
+                return '/webtrees/tree/' . rawurlencode($treeObj->name());
+            }
+        }
+        return '/';
+    }
+
     private function renderView(string $template, array $data = []): string
     {
         $treeName = (string) ($data['tree'] ?? '');
         $treeObj = $treeName !== '' ? $this->treeService()->all()->get($treeName) : $this->treeService()->all()->first();
         $data['moduleName']  = $this->name();
         $data['moduleUrl']   = fn(string $action, array $params = []): string => $this->moduleUrl($action, $params);
-        $data['webtreesUrl'] = $treeObj instanceof Tree ? $treeObj->url() : '/';
+        $data['webtreesUrl'] = $this->treeUrl($treeObj);
         $data['cssUrl']      = $this->moduleUrl('Asset', ['file' => 'css/htr-v2.css']);
         $data['jsUrl']       = $this->moduleUrl('Asset', ['file' => 'js/editor.js']);
         $data['inlineCss']   = (string) @file_get_contents(__DIR__ . '/resources/css/htr-v2.css');
@@ -198,7 +211,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
                 $inner = $bm[1];
             }
             // Inject "← Webtrees" backlink into our HTR sub-topbar if not already present
-            $wtUrl = htmlspecialchars($treeObj->url(), ENT_QUOTES, 'UTF-8');
+            $wtUrl = htmlspecialchars($this->treeUrl($treeObj), ENT_QUOTES, 'UTF-8');
             if (!str_contains($inner, 'htr-back-webtrees')) {
                 $backLink = '<a class="htr-back-webtrees" href="' . $wtUrl . '" style="color:#93c5fd;font-weight:600">← Webtrees</a>';
                 $inner = (string) preg_replace('/(<div class="htr-topbar">\s*<div>)/i', '$1' . $backLink . ' ', $inner, 1);
