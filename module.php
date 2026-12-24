@@ -36,6 +36,7 @@ use Genea\ChurchBookHtr\Domain\LayoutTypes;
 use Genea\ChurchBookHtr\Providers\ProviderChain;
 use Genea\ChurchBookHtr\Services\BaptismImporter;
 use Genea\ChurchBookHtr\Services\EntityExtractor;
+use Genea\ChurchBookHtr\Services\HttpClient;
 use Genea\ChurchBookHtr\Services\Repository;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -1317,33 +1318,20 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         if ($isCloud && $key !== '') {
             $headers[] = 'Authorization: Bearer ' . $key;
         }
-        $opts = [
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_HTTPHEADER     => $headers,
-            CURLOPT_TIMEOUT        => 8,
-        ];
-        if (defined('CURLSSLOPT_NATIVE_CA')) {
-            $opts[CURLOPT_SSL_OPTIONS] = CURLSSLOPT_NATIVE_CA;
-        }
-        $ch = curl_init($url . '/api/tags');
-        curl_setopt_array($ch, $opts);
-        $raw  = curl_exec($ch);
-        $err  = curl_error($ch);
-        $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-
-        if ($raw === false || $err !== '') {
+        $res = HttpClient::get($url . '/api/tags', $headers, 8);
+        if ($res['error'] !== '') {
             return response(json_encode([
                 'success' => false,
-                'error'   => "Server {$url} nicht erreichbar: {$err}",
+                'error'   => "Server {$url} nicht erreichbar: {$res['error']}",
             ], JSON_UNESCAPED_UNICODE), 200, ['Content-Type' => 'application/json']);
         }
-        if ($code >= 400) {
+        if ($res['status'] >= 400) {
             return response(json_encode([
                 'success' => false,
-                'error'   => "HTTP {$code} von {$url}: " . mb_substr((string) $raw, 0, 200),
+                'error'   => "HTTP {$res['status']} von {$url}: " . mb_substr($res['body'], 0, 200),
             ], JSON_UNESCAPED_UNICODE), 200, ['Content-Type' => 'application/json']);
         }
-        $json = json_decode((string) $raw, true);
+        $json = json_decode($res['body'], true);
         $models = [];
         foreach (($json['models'] ?? []) as $m) {
             if (!empty($m['name'])) {

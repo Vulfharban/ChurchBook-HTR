@@ -7,6 +7,7 @@ namespace Genea\ChurchBookHtr\Providers;
 use Genea\ChurchBookHtr\Domain\EntryTypes;
 use Genea\ChurchBookHtr\Domain\Languages;
 use Genea\ChurchBookHtr\Domain\LayoutTypes;
+use Genea\ChurchBookHtr\Services\HttpClient;
 
 /**
  * Google Gemini Vision API provider (supports free-tier API key).
@@ -139,42 +140,15 @@ final class GeminiVisionProvider implements HtrProviderInterface
             ],
         ];
 
-        $opts = [
-            CURLOPT_POST           => true,
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_HTTPHEADER     => ['Content-Type: application/json'],
-            CURLOPT_POSTFIELDS     => json_encode($payload, JSON_UNESCAPED_UNICODE),
-            CURLOPT_TIMEOUT        => 90,
-        ];
-        if (defined('CURLSSLOPT_NATIVE_CA')) {
-            $opts[CURLOPT_SSL_OPTIONS] = CURLSSLOPT_NATIVE_CA;
-        } elseif (!ini_get('curl.cainfo') && !ini_get('openssl.cafile')) {
-            foreach ([
-                'C:\\xampp\\apache\\bin\\curl-ca-bundle.crt',
-                'C:\\xampp\\php\\extras\\ssl\\cacert.pem',
-                '/etc/ssl/certs/ca-certificates.crt',
-            ] as $ca) {
-                if (is_file($ca)) {
-                    $opts[CURLOPT_CAINFO] = $ca;
-                    break;
-                }
-            }
+        $res = HttpClient::postJson($url, (string) json_encode($payload, JSON_UNESCAPED_UNICODE), [], 90);
+        if ($res['error'] !== '') {
+            throw new \RuntimeException('Gemini Netzwerkfehler: ' . $res['error']);
+        }
+        if ($res['status'] >= 400) {
+            throw new \RuntimeException('Gemini API-Fehler HTTP ' . $res['status'] . ': ' . mb_substr($res['body'], 0, 300));
         }
 
-        $ch = curl_init($url);
-        curl_setopt_array($ch, $opts);
-        $raw = curl_exec($ch);
-        $err = curl_error($ch);
-        $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-
-        if ($raw === false || $err !== '') {
-            throw new \RuntimeException('Gemini Netzwerkfehler: ' . $err);
-        }
-        if ($code >= 400) {
-            throw new \RuntimeException('Gemini API-Fehler HTTP ' . $code . ': ' . mb_substr((string) $raw, 0, 300));
-        }
-
-        $resp = json_decode((string) $raw, true);
+        $resp = json_decode($res['body'], true);
         $text = trim((string) ($resp['candidates'][0]['content']['parts'][0]['text'] ?? ''));
         if (str_starts_with($text, '```')) {
             $text = (string) preg_replace('/^```(?:json)?\s*|\s*```$/i', '', $text);
