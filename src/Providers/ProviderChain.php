@@ -20,7 +20,7 @@ final class ProviderChain
         $this->providers = $providers;
     }
 
-    public static function fromSettings(Repository $repo, string $pluginRoot): self
+    public static function fromSettings(Repository $repo, string $pluginRoot, string $onlyProvider = ''): self
     {
         $envOllamaKey   = Env::get($pluginRoot, 'OLLAMA_API_KEY', '');
         $envOllamaUrl   = Env::get($pluginRoot, 'OLLAMA_BASE_URL', 'http://localhost:11434');
@@ -41,6 +41,11 @@ final class ProviderChain
             'ollama'     => new OllamaVisionProvider($ollamaUrl, $ollamaMod, $ollamaKey),
             'local_rust' => new LocalRustPythonProvider($pluginRoot),
         ];
+
+        $onlyProvider = trim($onlyProvider);
+        if ($onlyProvider !== '' && isset($all[$onlyProvider])) {
+            return new self([$all[$onlyProvider]]);
+        }
 
         $order = array_unique([$preferred, 'ollama', 'gemini', 'local_rust']);
         $list = [];

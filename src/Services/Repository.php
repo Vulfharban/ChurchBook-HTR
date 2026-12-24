@@ -270,17 +270,27 @@ final class Repository
         }
     }
 
-    public function updateBlockRecognition(int $blockId, string $text, float $confidence, array $lines, array $entities): void
+    public function updateBlockRecognition(int $blockId, string $text, float $confidence, array $lines, array $entities, bool $keepCorrected = false): void
     {
-        DB::table('htr_blocks')->where('id', $blockId)->update([
-            'raw_text'       => $text,
-            'corrected_text' => $text,
-            'status'         => 'detected',
-            'confidence'     => max(0.0, min(1.0, $confidence)),
-            'updated_at'     => date('Y-m-d H:i:s'),
-        ]);
-        $this->replaceBlockLines($blockId, $lines);
-        $this->replaceBlockEntities($blockId, $entities);
+        $existing = $this->getBlock($blockId);
+        $hasManual = $keepCorrected && $existing !== null && trim((string) ($existing->corrected_text ?? '')) !== '';
+
+        $update = [
+            'raw_text'   => $text,
+            'confidence' => max(0.0, min(1.0, $confidence)),
+            'updated_at' => date('Y-m-d H:i:s'),
+        ];
+        if (!$hasManual) {
+            $update['corrected_text'] = $text;
+            $update['status']         = 'detected';
+        }
+        DB::table('htr_blocks')->where('id', $blockId)->update($update);
+        if (!$hasManual) {
+            $this->replaceBlockLines($blockId, $lines);
+            $this->replaceBlockEntities($blockId, $entities);
+        } elseif ($existing !== null && $this->listLines($blockId) === [] && $lines !== []) {
+            $this->replaceBlockLines($blockId, $lines);
+        }
     }
 
     public function replaceBlockEntities(int $blockId, array $entities): void

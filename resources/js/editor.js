@@ -281,6 +281,13 @@
     textEl.value = b.corrected_text || b.raw_text || '';
     typeEl.value = b.entry_type || 'taufe';
     highlightEl.innerHTML = renderHighlight(textEl.value, b.entities);
+    const cmpBox = document.getElementById('htr-raw-compare');
+    const cmpTxt = document.getElementById('htr-raw-compare-text');
+    if (cmpBox && cmpTxt) {
+      const showCmp = b.raw_text && b.corrected_text && b.raw_text.trim() !== '' && b.raw_text.trim() !== b.corrected_text.trim();
+      cmpBox.style.display = showCmp ? 'block' : 'none';
+      if (showCmp) cmpTxt.textContent = b.raw_text;
+    }
     renderLines(b);
     renderFields(b);
   }
@@ -576,6 +583,8 @@
   // Recognize single block or all blocks (cropped on server)
   async function recognizeBlocks(onlyBlockId) {
     if (!cfg.recognizeUrl) return;
+    const provider = document.getElementById('htr-provider-select')?.value || '';
+    const keepManual = !!document.getElementById('htr-keep-manual')?.checked;
     setStatus(onlyBlockId ? 'Block wird zugeschnitten & erkannt…' : 'Alle Blöcke werden zugeschnitten & erkannt…', true);
     const res = await fetch(cfg.recognizeUrl, {
       method: 'POST',
@@ -584,6 +593,8 @@
         _csrf: cfg.csrfToken || '',
         page_id: cfg.pageId,
         block_id: onlyBlockId || 0,
+        provider,
+        keep_manual: keepManual,
       }),
     });
     const data = await res.json().catch(() => ({}));
@@ -607,6 +618,16 @@
     const warn = data.warnings && data.warnings.length ? ` (Hinweis: ${data.warnings.join(' | ')})` : '';
     setStatus(`${(data.blocks || []).length} Block/Blöcke über „${data.provider}“ erkannt.${warn}`, true);
   }
+
+  document.getElementById('htr-use-raw')?.addEventListener('click', () => {
+    const b = blocks[activeIndex];
+    if (!b || !b.raw_text) return;
+    b.corrected_text = b.raw_text;
+    textEl.value = b.raw_text;
+    highlightEl.innerHTML = renderHighlight(b.raw_text, b.entities);
+    renderAll();
+    setStatus('KI-Vorschlag in das Textfeld übernommen (noch nicht gespeichert).', true);
+  });
 
   document.getElementById('htr-recognize-one')?.addEventListener('click', () => {
     const b = blocks[activeIndex];

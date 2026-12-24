@@ -85,6 +85,99 @@ $e = static fn($v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8')
         <button class="htr-btn" type="submit">Einstellungen speichern</button>
       </form>
     </div>
+
+    <div class="htr-card">
+      <h2 style="margin-top:0">Ollama Einrichtungsassistent (Lokal &amp; Online-Server)</h2>
+      <p style="color:#647084;font-size:14px;margin-top:0">
+        Prüfe direkt, ob dein Ollama-Server erreichbar ist, welche Modelle installiert sind, und übernimm ein Modell per Klick.
+      </p>
+
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px">
+        <button type="button" class="htr-btn" id="htr-test-ollama">Verbindung testen &amp; Modelle laden</button>
+        <button type="button" class="htr-btn htr-btn-secondary" id="htr-preset-local">Vorlage: Lokal (<code>http://localhost:11434</code>)</button>
+        <button type="button" class="htr-btn htr-btn-secondary" id="htr-preset-cloud">Vorlage: Ollama Cloud (<code>https://ollama.com</code>)</button>
+      </div>
+      <div id="htr-ollama-test-status" class="htr-toast" style="display:none"></div>
+      <div id="htr-ollama-models" style="display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 14px 0"></div>
+
+      <h4 style="margin:14px 0 6px 0">1. Lokaler Start (Windows PowerShell)</h4>
+      <pre style="background:#0f172a;color:#e2e8f0;padding:10px 12px;border-radius:6px;font-size:12px;overflow:auto">ollama serve
+ollama pull qwen2.5vl:7b</pre>
+
+      <h4 style="margin:14px 0 6px 0">2. Lokale GPU von einem Online-Server aus nutzen</h4>
+      <p style="font-size:13px;color:#475569;margin-top:0">
+        Port <code>11434</code> <strong>niemals offen ins Internet</strong> stellen! Nutze einen verschlüsselten Tunnel:
+      </p>
+      <ul style="font-size:13px;color:#334155;margin-top:0;padding-left:20px">
+        <li><strong>Tailscale / WireGuard (einfachste Lösung):</strong> Beide Geräte ins gleiche private VPN → auf dem PC <code>OLLAMA_HOST=0.0.0.0:11434</code> setzen → im Online-Webtrees die private VPN-IP (z. B. <code>http://100.x.y.z:11434</code>) eintragen.</li>
+        <li><strong>Cloudflare Tunnel:</strong> <code>cloudflared tunnel --url http://localhost:11434</code> (oder benannter Tunnel mit Access-Auth) → die HTTPS-URL im Online-Webtrees unter <em>Ollama URL</em> eintragen.</li>
+        <li><strong>Wichtig:</strong> Der PC muss beim Erkennen eingeschaltet sein; ist er aus, greift automatisch die Provider-Kette (Cloud/Rust).</li>
+      </ul>
+    </div>
   </div>
+
+  <script>
+    const urlInput = document.querySelector('input[name="ollama_url"]');
+    const modelInput = document.querySelector('input[name="ollama_model"]');
+    const keyInput = document.querySelector('input[name="ollama_api_key"]');
+    const statusBox = document.getElementById('htr-ollama-test-status');
+    const modelsBox = document.getElementById('htr-ollama-models');
+    const testUrl = <?= json_encode($moduleUrl('TestOllama', ['tree' => $tree])) ?>;
+    const csrfToken = <?= json_encode(csrf_token()) ?>;
+
+    function showTest(msg, ok) {
+      statusBox.className = 'htr-toast ' + (ok ? 'ok' : 'err');
+      statusBox.textContent = msg;
+      statusBox.style.display = 'block';
+    }
+
+    document.getElementById('htr-preset-local')?.addEventListener('click', () => {
+      urlInput.value = 'http://localhost:11434';
+      modelInput.value = 'qwen2.5vl:7b';
+      showTest('Lokale Vorlage gesetzt — jetzt auf „Einstellungen speichern“ oder „Verbindung testen“ klicken.', true);
+    });
+
+    document.getElementById('htr-preset-cloud')?.addEventListener('click', () => {
+      urlInput.value = 'https://ollama.com';
+      modelInput.value = 'gemma4:31b';
+      showTest('Cloud-Vorlage gesetzt (benötigt API-Key & Guthaben auf ollama.com).', true);
+    });
+
+    document.getElementById('htr-test-ollama')?.addEventListener('click', async () => {
+      showTest('Prüfe Verbindung…', true);
+      modelsBox.innerHTML = '';
+      try {
+        const res = await fetch(testUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken },
+          body: JSON.stringify({
+            _csrf: csrfToken,
+            ollama_url: urlInput.value.trim(),
+            ollama_api_key: keyInput.value.trim(),
+          }),
+        });
+        const data = await res.json();
+        if (!data.success) {
+          showTest(data.error || 'Verbindung fehlgeschlagen.', false);
+          return;
+        }
+        const list = data.models || [];
+        showTest(`Verbunden mit ${data.url} (${data.isCloud ? 'Cloud' : 'Lokal'}) — ${list.length} Modell(e) verfügbar.`, true);
+        list.forEach((name) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'htr-marker-btn';
+          b.textContent = name;
+          b.addEventListener('click', () => {
+            modelInput.value = name;
+            showTest(`Modell „${name}“ ausgewählt — bitte noch „Einstellungen speichern“ klicken.`, true);
+          });
+          modelsBox.appendChild(b);
+        });
+      } catch (e) {
+        showTest('Netzwerkfehler: ' + (e && e.message ? e.message : String(e)), false);
+      }
+    });
+  </script>
 </body>
 </html>

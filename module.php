@@ -783,6 +783,8 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         $payload = json_decode((string) $request->getBody(), true) ?: (array) ($request->getParsedBody() ?? []);
         $pageId = (int) ($payload['page_id'] ?? 0);
         $onlyBlockId = isset($payload['block_id']) && (int) $payload['block_id'] > 0 ? (int) $payload['block_id'] : 0;
+        $onlyProvider = trim((string) ($payload['provider'] ?? ''));
+        $keepManual = !empty($payload['keep_manual']);
 
         $page = $repo->getPage($pageId);
         if (!$page || !is_file((string) $page->storage_path)) {
@@ -806,7 +808,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             return response(json_encode(['success' => false, 'error' => 'Keine Blöcke zum Erkennen vorhanden.']), 400, ['Content-Type' => 'application/json']);
         }
 
-        $chain = ProviderChain::fromSettings($repo, __DIR__);
+        $chain = ProviderChain::fromSettings($repo, __DIR__, $onlyProvider);
         $updated = [];
         $errors = [];
         $lastProvider = 'none';
@@ -880,13 +882,14 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
                 $entities = (new EntityExtractor())->extract($mergedText, (string) $blk->entry_type);
             }
             $avgConf = $confCnt > 0 ? ($confSum / $confCnt) : 0.0;
-            $repo->updateBlockRecognition((int) $blk->id, $mergedText, $avgConf, $lines, $entities);
+            $repo->updateBlockRecognition((int) $blk->id, $mergedText, $avgConf, $lines, $entities, $keepManual);
+            $fresh = $repo->getBlock((int) $blk->id);
 
             $updated[] = [
                 'id'             => (int) $blk->id,
-                'raw_text'       => $mergedText,
-                'corrected_text' => $mergedText,
-                'status'         => 'detected',
+                'raw_text'       => (string) ($fresh->raw_text ?? $mergedText),
+                'corrected_text' => (string) ($fresh->corrected_text ?? $mergedText),
+                'status'         => (string) ($fresh->status ?? 'detected'),
                 'confidence'     => $avgConf,
                 'lines'          => $repo->listLines((int) $blk->id),
                 'entities'       => $repo->listEntities((int) $blk->id),
@@ -1056,6 +1059,66 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         }
 
         return redirect($this->moduleUrl('Settings', ['tree' => $tree, 'saved' => '1']));
+    }
+
+    public function postTestOllamaAction(ServerRequestInterface $request): ResponseInterface
+    {
+        $this->requireAdmin($request);
+        $repo = $this->repo();
+        $payload = json_decode((string) $request->getBody(), true) ?: (array) ($request->getParsedBody() ?? []);
+        $url = rtrim(trim((string) ($payload['ollama_url'] ?? '')), '/');
+        if ($url === '') {
+            $url = rtrim($repo->getSetting('ollama_url', '') ?: Env::get(__DIR__, 'OLLAMA_BASE_URL', 'http://localhost:11434'), '/');
+        }
+        $key = trim((string) ($payload['ollama_api_key'] ?? ''));
+        if ($key === '') {
+            $key = $repo->getSetting('ollama_api_key', '') ?: Env::get(__DIR__, 'OLLAMA_API_KEY', '');
+        }
+        $isCloud = str_contains(strtolower($url), 'ollama.com');
+
+        $headers = ['Accept: application/json'];
+        if ($isCloud && $key !== '') {
+            $headers[] = 'Authorization: Bearer ' . $key;
+        }
+        $opts = [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_HTTPHEADER     => $headers,
+            CURLOPT_TIMEOUT        => 8,
+        ];
+        if (defined('CURLSSLOPT_NATIVE_CA')) {
+            $opts[CURLOPT_SSL_OPTIONS] = CURLSSLOPT_NATIVE_CA;
+        }
+        $ch = curl_init($url . '/api/tags');
+        curl_setopt_array($ch, $opts);
+        $raw  = curl_exec($ch);
+        $err  = curl_error($ch);
+        $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+
+        if ($raw === false || $err !== '') {
+            return response(json_encode([
+                'success' => false,
+                'error'   => "Server {$url} nicht erreichbar: {$err}",
+            ], JSON_UNESCAPED_UNICODE), 200, ['Content-Type' => 'application/json']);
+        }
+        if ($code >= 400) {
+            return response(json_encode([
+                'success' => false,
+                'error'   => "HTTP {$code} von {$url}: " . mb_substr((string) $raw, 0, 200),
+            ], JSON_UNESCAPED_UNICODE), 200, ['Content-Type' => 'application/json']);
+        }
+        $json = json_decode((string) $raw, true);
+        $models = [];
+        foreach (($json['models'] ?? []) as $m) {
+            if (!empty($m['name'])) {
+                $models[] = (string) $m['name'];
+            }
+        }
+        return response(json_encode([
+            'success' => true,
+            'url'     => $url,
+            'isCloud' => $isCloud,
+            'models'  => $models,
+        ], JSON_UNESCAPED_UNICODE), 200, ['Content-Type' => 'application/json']);
     }
 }
 
