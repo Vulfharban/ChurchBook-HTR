@@ -161,11 +161,10 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
     private function renderView(string $template, array $data = []): string
     {
         $treeName = (string) ($data['tree'] ?? '');
+        $treeObj = $treeName !== '' ? $this->treeService()->all()->get($treeName) : $this->treeService()->all()->first();
         $data['moduleName']  = $this->name();
         $data['moduleUrl']   = fn(string $action, array $params = []): string => $this->moduleUrl($action, $params);
-        $data['webtreesUrl'] = $treeName !== '' && $this->treeService()->all()->has($treeName)
-            ? route('tree-page', ['tree' => $treeName])
-            : route('home-page');
+        $data['webtreesUrl'] = $treeObj instanceof Tree ? $treeObj->url() : '/';
         $data['cssUrl']      = $this->moduleUrl('Asset', ['file' => 'css/htr-v2.css']);
         $data['jsUrl']       = $this->moduleUrl('Asset', ['file' => 'js/editor.js']);
         $data['inlineCss']   = (string) @file_get_contents(__DIR__ . '/resources/css/htr-v2.css');
@@ -199,7 +198,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
                 $inner = $bm[1];
             }
             // Inject "← Webtrees" backlink into our HTR sub-topbar if not already present
-            $wtUrl = htmlspecialchars(route('tree-page', ['tree' => $treeObj->name()]), ENT_QUOTES, 'UTF-8');
+            $wtUrl = htmlspecialchars($treeObj->url(), ENT_QUOTES, 'UTF-8');
             if (!str_contains($inner, 'htr-back-webtrees')) {
                 $backLink = '<a class="htr-back-webtrees" href="' . $wtUrl . '" style="color:#93c5fd;font-weight:600">← Webtrees</a>';
                 $inner = (string) preg_replace('/(<div class="htr-topbar">\s*<div>)/i', '$1' . $backLink . ' ', $inner, 1);
