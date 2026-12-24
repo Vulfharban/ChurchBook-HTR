@@ -5,15 +5,124 @@ declare(strict_types=1);
 namespace Genea\ChurchBookHtr\Services;
 
 /**
- * Deterministic rule-based entity extractor for historical German church books
+ * Deterministic rule-based entity extractor for historical German/Latin church books
  * (tuned for 17th/18th century Mecklenburg / OFB Plate baptism entries, Kurrent & Latin abbreviations).
  *
  * Returns entities for both:
- * - 3-color inline highlighting: 'person', 'date', 'entry_type'
- * - structured fields: 'place', 'occupation', 'godparent'
+ * - 3-color inline highlighting: 'person', 'date', 'entry_type' (uses original `value` verbatim)
+ * - structured fields: 'place', 'occupation', 'godparent' (dates show clean Webtrees/GEDCOM `normalized_value`)
  */
 final class EntityExtractor
 {
+    public const MONTH_REGEX = '(?:(?:I|J)an(?:uar(?:y|ius|ii|ij)?)?\.?|Febr?(?:uar(?:y|ius|ii|ij)?)?\.?|M[aä]r(?:z|t(?:y|ius|ii|ij)?)?\.?|Apr(?:il(?:is)?)?\.?|Ma[ij](?:us|i)?\.?|(?:I|J)un(?:ius|ii|ij|y|i)?\.?|(?:I|J)ul(?:ius|ii|ij|y|i)?\.?|Aug(?:ust(?:us|i)?)?\.?|Sept?(?:ember|embris|embri)?\.?|O[ck]t(?:ober|obris|obri)?\.?|Nov(?:ember|embris|embri)?\.?|De[cz](?:ember|embris|embri)?\.?|(?:VII|7)b(?:e)?r(?:is|i)?\.?|(?:VIII|8)b(?:e)?r(?:is|i)?\.?|(?:IX|9)b(?:e)?r(?:is|i)?\.?|(?:X|10)b(?:e)?r(?:is|i)?\.?)';
+
+    public const SAME_MONTH_REGEX = '(?:dito|eod\.?\s*mens\.?|eod\.?|ejusdem|ej\.|hujus|huj\.)';
+
+    /**
+     * Resolves a German/Latin/altrömisch month token to 3-letter GEDCOM code (JAN..DEC).
+     */
+    public static function resolveGedcomMonth(string $monthRaw): string
+    {
+        $m = mb_strtolower(trim($monthRaw, ". \t\n\r()[]"));
+        if ($m === '') {
+            return '';
+        }
+
+        // Exact/prefix Roman & numeric months first (order matters: VIII before VII, 10 before 1, IX before I)
+        $exactMap = [
+            'viiber' => 'SEP', 'viibris' => 'SEP', 'viibri' => 'SEP', 'viibr' => 'SEP',
+            '7ber' => 'SEP', '7bris' => 'SEP', '7bri' => 'SEP', '7br' => 'SEP',
+            'viiiber' => 'OCT', 'viiibris' => 'OCT', 'viiibri' => 'OCT', 'viiibr' => 'OCT',
+            '8ber' => 'OCT', '8bris' => 'OCT', '8bri' => 'OCT', '8br' => 'OCT',
+            'ixber' => 'NOV', 'ixbris' => 'NOV', 'ixbri' => 'NOV', 'ixbr' => 'NOV',
+            '9ber' => 'NOV', '9bris' => 'NOV', '9bri' => 'NOV', '9br' => 'NOV',
+            'xber' => 'DEC', 'xbris' => 'DEC', 'xbri' => 'DEC', 'xbr' => 'DEC',
+            '10ber' => 'DEC', '10bris' => 'DEC', '10bri' => 'DEC', '10br' => 'DEC',
+        ];
+        if (isset($exactMap[$m])) {
+            return $exactMap[$m];
+        }
+
+        $prefixMap = [
+            'jan' => 'JAN', 'ian' => 'JAN',
+            'feb' => 'FEB',
+            'mär' => 'MAR', 'mar' => 'MAR', 'maer' => 'MAR',
+            'apr' => 'APR',
+            'mai' => 'MAY', 'maj' => 'MAY', 'may' => 'MAY',
+            'jun' => 'JUN', 'iun' => 'JUN',
+            'jul' => 'JUL', 'iul' => 'JUL',
+            'aug' => 'AUG',
+            'sep' => 'SEP',
+            'oct' => 'OCT', 'okt' => 'OCT',
+            'nov' => 'NOV',
+            'dez' => 'DEC', 'dec' => 'DEC',
+        ];
+        foreach ($prefixMap as $prefix => $code) {
+            if (str_starts_with($m, $prefix)) {
+                return $code;
+            }
+        }
+        return '';
+    }
+
+    /**
+     * Converts a raw church book date (e.g. "d. 23 Xbr (Dezember)", "3tia 9bris", "d. 26. dito")
+     * into GEDCOM format (e.g. "23 DEC 1676", "3 NOV 1676", "26 DEC 1676").
+     *
+     * @return array{gedcom:string, month:string, year:string}
+     */
+    public static function normalizeDate(string $raw, string $fallbackYear = '', string $fallbackMonth = ''): array
+    {
+        $raw = trim($raw);
+        if ($raw === '') {
+            return ['gedcom' => '', 'month' => '', 'year' => $fallbackYear];
+        }
+
+        if (preg_match('/^(\d{1,2})\s+(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)(?:\s+(\d{4}))?$/i', $raw, $m)) {
+            $day   = ltrim($m[1], '0') ?: $m[1];
+            $month = strtoupper($m[2]);
+            $year  = !empty($m[3]) ? $m[3] : $fallbackYear;
+            return [
+                'gedcom' => trim($day . ' ' . $month . ($year !== '' ? ' ' . $year : '')),
+                'month'  => $month,
+                'year'   => $year,
+            ];
+        }
+
+        $year = $fallbackYear;
+        if (preg_match('/\b(1[5-9]\d{2}|20\d{2})\b/', $raw, $ym)) {
+            $year = $ym[1];
+        }
+
+        $day = '';
+        if (preg_match('/\b(\d{1,2})(?:st|nd|rd|th|ma|da|tia|ta)?\.?\b/iu', $raw, $dm)) {
+            $day = ltrim($dm[1], '0') ?: $dm[1];
+        }
+
+        $month = '';
+        // Prefer explicit month in parentheses/brackets like "Xbr (Dezember)"
+        if (preg_match('/[\(\[]\s*([A-Za-zÄÖÜäöüß0-9\.]+)\s*[\)\]]/u', $raw, $pm)) {
+            $month = self::resolveGedcomMonth($pm[1]);
+        }
+        if ($month === '') {
+            if (preg_match('/\b' . self::SAME_MONTH_REGEX . '/iu', $raw) && $fallbackMonth !== '') {
+                $month = $fallbackMonth;
+            } elseif (preg_match('/\b(' . self::MONTH_REGEX . ')/iu', $raw, $mm)) {
+                $month = self::resolveGedcomMonth($mm[1]);
+            }
+        }
+
+        if ($day !== '' && $month !== '') {
+            return [
+                'gedcom' => trim($day . ' ' . $month . ($year !== '' ? ' ' . $year : '')),
+                'month'  => $month,
+                'year'   => $year,
+            ];
+        }
+
+        return ['gedcom' => $raw, 'month' => $fallbackMonth, 'year' => $year];
+    }
+
     /**
      * @return array<int, array{entity_type:string, role:string, value:string, normalized_value?:string}>
      */
@@ -24,11 +133,9 @@ final class EntityExtractor
             return [];
         }
 
-        // Collapse newlines into single spaces for cross-line pattern matching while preserving original words
         $flat = (string) preg_replace('/\s+/', ' ', $text);
         $entities = [];
 
-        // Extract year if present anywhere in entry
         $year = '';
         if (preg_match('/\b(1[5-9]\d{2}|20\d{2})\b/', $flat, $ym)) {
             $year = $ym[1];
@@ -51,46 +158,35 @@ final class EntityExtractor
             }
         }
 
-        // 2) Dates (highlighted green) — supports Xbr/10br/9br/8br/7br, optional (Dezember)/[Dezember], and "d. 26. dito"
-        $monthPattern = '(?:Januar(?:y|ii|ij)?|Februar(?:y|ii|ij)?|M[aä]rz|Mart(?:y|ii|ij)?|April(?:is)?|Ma[iy]|Jun(?:i|y|ii)?|Jul(?:i|y|ii)?|August(?:i)?|Sept(?:ember|embr(?:is)?)?|Oct(?:ober|obr(?:is)?)?|Nov(?:ember|embr(?:is)?)?|Dez(?:ember)?|Dec(?:ember|embr(?:is)?)?|(?:7|8|9|10|X)b(?:e)?r\.?)';
-        $birthDateRaw = '';
-        $birthMonth   = '';
-
-        // Birth date (before "getauft" or first date)
-        if (preg_match('/((?:d\.|den)\s*)?(\d{1,2})\.?\s*(' . $monthPattern . ')(?:\s*[\(\[]\s*([A-Za-zÄÖÜäöüß]+)\s*[\)\]])?(?:\s+(\d{4}))?/iu', $flat, $dm)) {
-            $birthDateRaw = trim($dm[0]);
-            $birthMonth = !empty($dm[4]) ? $dm[4] : $dm[3];
-            $dYear = !empty($dm[5]) ? $dm[5] : $year;
-            $norm = $this->normalizeGedcomDate($dm[2], $birthMonth, $dYear);
+        // 2) Birth date (highlighted green; normalized_value holds clean Webtrees/GEDCOM date)
+        $birthMonth = '';
+        $birthPattern = '/((?:d\.|den)\s*)?(\d{1,2})(?:st|nd|rd|th|ma|da|tia|ta)?\.?\s*(' . self::MONTH_REGEX . ')(?:\s*[\(\[]\s*([A-Za-zÄÖÜäöüß]+)\s*[\)\]])?(?:\s+(\d{4}))?/iu';
+        if (preg_match($birthPattern, $flat, $dm)) {
+            $birthRaw = trim($dm[0]);
+            $norm = self::normalizeDate($birthRaw, $year, '');
+            $birthMonth = $norm['month'];
             $entities[] = [
                 'entity_type'      => 'date',
                 'role'             => 'birth',
-                'value'            => $birthDateRaw,
-                'normalized_value' => $norm,
+                'value'            => $birthRaw,
+                'normalized_value' => $norm['gedcom'],
             ];
         }
 
-        // Baptism date ("getauft d. 26. dito" OR "getauft d. 2. February")
-        if (preg_match('/(?:getaufft|getauft)\s+((?:d\.|den)\s*)?(\d{1,2})\.?\s*(dito|eod\.?|' . $monthPattern . ')(?:\s*[\(\[]\s*([A-Za-zÄÖÜäöüß]+)\s*[\)\]])?(?:\s+(\d{4}))?/iu', $flat, $bm)) {
-            $baptRaw = trim(($bm[1] ?? '') . $bm[2] . '. ' . $bm[3] . (!empty($bm[4]) ? ' (' . $bm[4] . ')' : '') . (!empty($bm[5]) ? ' ' . $bm[5] : ''));
-            // Match exact substring from $flat so inline highlighting matches verbatim
-            if (preg_match('/(?:getaufft|getauft)\s+((?:(?:d\.|den)\s*)?\d{1,2}\.?\s*(?:dito|eod\.?|' . $monthPattern . ')(?:\s*[\(\[]\s*[A-Za-zÄÖÜäöüß]+\s*[\)\]])?(?:\s+\d{4})?)/iu', $flat, $bExact)) {
-                $baptRaw = trim($bExact[1]);
-            }
-            $mToken = strtolower($bm[3]) === 'dito' || str_starts_with(strtolower($bm[3]), 'eod')
-                ? $birthMonth
-                : (!empty($bm[4]) ? $bm[4] : $bm[3]);
-            $bYear = !empty($bm[5]) ? $bm[5] : $year;
-            $norm = $this->normalizeGedcomDate($bm[2], $mToken, $bYear);
+        // 3) Baptism date ("getauft d. 26. dito", "getauft d. 26. ej.", "getauft d. 2. February", etc.)
+        $baptPattern = '/(?:getaufft|getauft)\s+((?:(?:d\.|den)\s*)?\d{1,2}(?:st|nd|rd|th|ma|da|tia|ta)?\.?\s*(?:' . self::SAME_MONTH_REGEX . '|' . self::MONTH_REGEX . ')(?:\s*[\(\[]\s*[A-Za-zÄÖÜäöüß]+\s*[\)\]])?(?:\s+\d{4})?)/iu';
+        if (preg_match($baptPattern, $flat, $bm)) {
+            $baptRaw = trim($bm[1]);
+            $norm = self::normalizeDate($baptRaw, $year, $birthMonth);
             $entities[] = [
                 'entity_type'      => 'date',
                 'role'             => 'baptism',
                 'value'            => $baptRaw,
-                'normalized_value' => $norm,
+                'normalized_value' => $norm['gedcom'],
             ];
         }
 
-        // 3) Child name (for Taufe) — cross-line after "ist gebohren/geboren" up to comma / getauft / Gefattern
+        // 4) Child name (for Taufe)
         if ($entryType === 'taufe') {
             if (preg_match('/\b(?:ist\s+)?(?:gebohren|geboren)\s+(?:ein\s+(?:Söhnlein|Töchterlein|Kind)\s*,?\s*)?([A-ZÄÖÜ][A-Za-zÄÖÜäöüß\-\.\[\]\?\s]{2,80}?)(?=\s*(?:,|;|\bgetaufft\b|\bgetauft\b|\bGefattern\b|\bGevattern\b|\bPaten\b|\bTestes\b|$))/iu', $flat, $cm)) {
                 $child = trim($cm[1], " ,.;:");
@@ -104,10 +200,10 @@ final class EntityExtractor
             }
         }
 
-        // 4) Place ("zu Plate", "in Banzkow", "ex Peccatel")
+        // 5) Place ("zu Plate", "in Banzkow", "ex Peccatel")
         if (preg_match('/\b(?:zu|in|ex)\s+([A-ZÄÖÜ][A-Za-zÄÖÜäöüß\-]{2,40})/u', $flat, $pm)) {
             $placeCandidate = trim($pm[1]);
-            $stopWords = ['Dezember', 'January', 'Februar', 'February', 'Marty', 'April', 'Mayo', 'Juny', 'July', 'August', 'September', 'October', 'November', 'Anno'];
+            $stopWords = ['Dezember', 'January', 'Januar', 'Februar', 'February', 'Marty', 'März', 'April', 'Mayo', 'Mai', 'Juny', 'Juni', 'July', 'Juli', 'August', 'September', 'October', 'Oktober', 'November', 'Anno'];
             if (!in_array($placeCandidate, $stopWords, true)) {
                 $entities[] = [
                     'entity_type' => 'place',
@@ -117,7 +213,7 @@ final class EntityExtractor
             }
         }
 
-        // 5) Occupation (common historical church book professions)
+        // 6) Occupation
         if (preg_match('/\b(Pastor|Prediger|Küster|Schulmeister|Schneider|Schuster|Schmied|Müller|Müllers|Bauer|Hausmann|Büdner|Einlieger|Tagelöhner|Schäfer|Krüger|Weber|Zimmermann|Tischler|Knecht|Magdt|Magd|Soldat|Reiter)\b/iu', $flat, $om)) {
             $entities[] = [
                 'entity_type' => 'occupation',
@@ -126,7 +222,7 @@ final class EntityExtractor
             ];
         }
 
-        // 6) Godparents / Witnesses (everything after Gefattern / Gevattern / Paten / Testes)
+        // 7) Godparents / Witnesses
         if (preg_match('/\b(?:Gefattern|Gevattern|Gevatter|Paten?|Testes|Zeugen?)\b\s*(?:sind|waren|seynd)?\s*:?\s*(.+)$/iu', $flat, $gm)) {
             $rawList = trim($gm[1], " .,;");
             if ($rawList !== '') {
@@ -139,31 +235,5 @@ final class EntityExtractor
         }
 
         return $entities;
-    }
-
-    private function normalizeGedcomDate(string $day, string $monthRaw, string $year): string
-    {
-        $map = [
-            'jan' => 'JAN', 'feb' => 'FEB', 'mär' => 'MAR', 'mar' => 'MAR',
-            'apr' => 'APR', 'mai' => 'MAY', 'may' => 'MAY', 'jun' => 'JUN',
-            'jul' => 'JUL', 'aug' => 'AUG',
-            'sep' => 'SEP', '7br' => 'SEP', '7ber' => 'SEP',
-            'oct' => 'OCT', 'okt' => 'OCT', '8br' => 'OCT', '8ber' => 'OCT',
-            'nov' => 'NOV', '9br' => 'NOV', '9ber' => 'NOV',
-            'dez' => 'DEC', 'dec' => 'DEC', '10br' => 'DEC', '10ber' => 'DEC',
-            'xbr' => 'DEC', 'xber' => 'DEC',
-        ];
-        $m = strtolower(trim($monthRaw, '. '));
-        $gedMonth = '';
-        foreach ($map as $prefix => $code) {
-            if (str_starts_with($m, $prefix)) {
-                $gedMonth = $code;
-                break;
-            }
-        }
-        if ($gedMonth === '') {
-            return '';
-        }
-        return trim(ltrim($day, '0') . ' ' . $gedMonth . ($year !== '' ? ' ' . $year : ''));
     }
 }

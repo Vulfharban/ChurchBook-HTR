@@ -56,9 +56,9 @@ final class BaptismImporter
             $year = $ym[1];
         }
 
-        $birthParsed = $this->normalizeGedcomDate($birthDateRaw, $year, '');
+        $birthParsed = EntityExtractor::normalizeDate($birthDateRaw, $year, '');
         $birthDate   = $birthParsed['gedcom'];
-        $baptParsed  = $this->normalizeGedcomDate($baptDateRaw, $year !== '' ? $year : $birthParsed['year'], $birthParsed['month']);
+        $baptParsed  = EntityExtractor::normalizeDate($baptDateRaw, $year !== '' ? $year : $birthParsed['year'], $birthParsed['month']);
         $baptDate    = $baptParsed['gedcom'];
 
         $pageParts = [];

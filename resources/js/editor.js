@@ -297,6 +297,9 @@
 
   function getEntityValue(block, entityType, role) {
     const matches = (block.entities || []).filter((e) => e.entity_type === entityType && (!role || e.role === role));
+    if (entityType === 'date') {
+      return matches.map((m) => (m.normalized_value && String(m.normalized_value).trim() !== '') ? m.normalized_value : m.value).join(', ');
+    }
     return matches.map((m) => m.value).join(', ');
   }
 
