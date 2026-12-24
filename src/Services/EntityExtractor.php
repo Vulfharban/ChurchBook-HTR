@@ -78,20 +78,39 @@ final class EntityExtractor
             return ['gedcom' => '', 'month' => '', 'year' => $fallbackYear];
         }
 
-        if (preg_match('/^(\d{1,2})\s+(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)(?:\s+(\d{4}))?$/i', $raw, $m)) {
-            $day   = ltrim($m[1], '0') ?: $m[1];
-            $month = strtoupper($m[2]);
-            $year  = !empty($m[3]) ? $m[3] : $fallbackYear;
+        // Preserve already normalized GEDCOM Julian or Gregorian date
+        if (preg_match('/^(@#DJULIAN@\s+)?(\d{1,2})\s+(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)(?:\s+(\d{4}))?$/i', $raw, $m)) {
+            $prefix = !empty($m[1]) ? '@#DJULIAN@ ' : '';
+            $day    = ltrim($m[2], '0') ?: $m[2];
+            $month  = strtoupper($m[3]);
+            $year   = !empty($m[4]) ? $m[4] : $fallbackYear;
             return [
-                'gedcom' => trim($day . ' ' . $month . ($year !== '' ? ' ' . $year : '')),
+                'gedcom' => trim($prefix . $day . ' ' . $month . ($year !== '' ? ' ' . $year : '')),
                 'month'  => $month,
                 'year'   => $year,
             ];
         }
 
+        // Dual Julian/Gregorian date (e.g. "14/25 Jan 1700", "14 / 25. Januar 1700")
+        // When the two days differ by 10..13 days, store as GEDCOM "@#DJULIAN@ <julian_day> <MON> <YEAR>".
         $year = $fallbackYear;
         if (preg_match('/\b(1[5-9]\d{2}|20\d{2})\b/', $raw, $ym)) {
             $year = $ym[1];
+        }
+        if (preg_match('/\b(\d{1,2})\.?\s*\/\s*(\d{1,2})\.?\s*(' . self::MONTH_REGEX . ')(?:\s+(\d{4}))?/iu', $raw, $jm)) {
+            $d1 = (int) $jm[1];
+            $d2 = (int) $jm[2];
+            $diff = abs($d2 - $d1);
+            $month = self::resolveGedcomMonth($jm[3]);
+            $jYear = !empty($jm[4]) ? $jm[4] : $year;
+            if ($month !== '' && $diff >= 10 && $diff <= 13) {
+                $julianDay = min($d1, $d2);
+                return [
+                    'gedcom' => trim('@#DJULIAN@ ' . $julianDay . ' ' . $month . ($jYear !== '' ? ' ' . $jYear : '')),
+                    'month'  => $month,
+                    'year'   => $jYear,
+                ];
+            }
         }
 
         $day = '';

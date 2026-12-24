@@ -1,5 +1,21 @@
 # Changelog – ChurchBook HTR Plugin (Webtrees)
 
+## [2.0.0-alpha.7] - 2026-12-24
+
+### Stream-HTTP-Fallback, `orderByRaw`-Fix, kompakter Ollama-Modus & vollständige GEDCOM-Datumsnormalisierung
+
+- **HTTP ohne `ext-curl` (`src/Services/HttpClient.php`, `OllamaVisionProvider.php`, `GeminiVisionProvider.php`, `module.php`):**
+  - Automatischer PHP-Stream-Fallback (`file_get_contents` + `stream_context_create`), wenn `ext-curl` in Apache nicht geladen ist; `http_get_last_response_headers()` statt veraltetem `$http_response_header` (PHP-8.5-clean).
+- **Stabilität & Fehleranzeige (`Repository.php`, `module.php`, `OllamaVisionProvider.php`, `editor.js`):**
+  - Unpräfixiertes `orderByRaw` in `listFewShotExamples()` durch präfix-sicheres PHP-`usort` ersetzt (behob HTTP 500 `Unknown column 'htr_blocks.status'`).
+  - `@set_time_limit(300)` für Erkennungs-Actions, `try/catch` mit JSON-Fehlerrückgabe in `postRecognizeBlockAction` und echte HTTP-Fehleranzeige in `editor.js`.
+  - **`keep_alive: 30m`**, **`num_predict: 2048`**, **`num_ctx: 4096`** und kompakter Einzelblock-Prompt (`{"text":"Zeile 1\nZeile 2"}`) für schnelles, zuverlässiges lokales `qwen2.5vl:7b`.
+  - Prompt-Regel für Datumsanfänge als Block-Trenner ergänzt.
+- **Vollständige GEDCOM-Datumsnormalisierung (`EntityExtractor.php`, `BaptismImporter.php`, `editor.js`):**
+  - Alle deutschen, lateinischen und altrömischen Monatsformen (`Jan.`/`Ian.`, `Febr.`, `Mart.`, `Iun.`/`Juny`, `Iul.`/`Julij`, `7ber`/`VIIbris`..`10ber`/`Xbris`/`Xbr.`), Ordinalzahlen (`3tia 9bris`) und Rückbezüge (`dito`, `eod.`, `ej.`, `huj.`) werden auf die 12 Webtrees-GEDCOM-Codes (`JAN`..`DEC`) normalisiert.
+  - **Doppelte julianisch/gregorianische Daten** (10–13 Tage Abstand, z. B. `14/25 Jan 1700` aus polnischen/russischen Kirchenbüchern) werden automatisch als **`@#DJULIAN@ 14 JAN 1700`** gespeichert.
+  - Strukturierte Datumsfelder im Editor zeigen das normalisierte GEDCOM-Datum, während die grüne Markierung im Text auf dem Original verbleibt.
+
 ## [2.0.0-alpha.6] - 2026-12-24
 
 ### DB-only Keys, Few-Shot-Projektlernen, Halbautomatik & kurvige Baselines
