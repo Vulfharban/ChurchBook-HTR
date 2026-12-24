@@ -194,7 +194,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
      * Wraps our rendered view inside the native Webtrees page layout (header, menu, theme, footer).
      * Falls back cleanly to standalone HTML if no tree layout is available.
      */
-    private function pageResponse(string $html, string $title, string $treeName = ''): ResponseInterface
+    private function pageResponse(string $html, string $title, string $treeName = '', ?ServerRequestInterface $request = null): ResponseInterface
     {
         $trees = $this->treeService()->all();
         $treeObj = $treeName !== '' ? $trees->get($treeName) : $trees->first();
@@ -219,13 +219,17 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
 
             $content = $styles . '<div class="htr-v2-shell">' . $inner . '</div>';
             try {
-                return response(view('layouts/default', [
+                $viewData = [
                     'title'   => $title,
                     'tree'    => $treeObj,
                     'content' => $content,
-                ]));
-            } catch (\Throwable) {
-                // Fall back to standalone HTML below
+                ];
+                if ($request !== null) {
+                    $viewData['request'] = $request;
+                }
+                return response(view('layouts/default', $viewData));
+            } catch (\Throwable $e) {
+                error_log('[ChurchBookHTR] layouts/default failed: ' . $e->getMessage());
             }
         }
 
@@ -290,7 +294,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             'layouts'    => LayoutTypes::options(),
             'error'      => Validator::queryParams($request)->string('error', ''),
         ]);
-        return $this->pageResponse($html, 'HTR-Projekte', $tree);
+        return $this->pageResponse($html, 'HTR-Projekte', $tree, $request);
     }
 
     public function postCreateProjectAction(ServerRequestInterface $request): ResponseInterface
@@ -353,7 +357,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             'error'      => Validator::queryParams($request)->string('error', ''),
             'saved'      => Validator::queryParams($request)->string('saved', '') === '1',
         ]);
-        return $this->pageResponse($html, (string) $project->name, $tree);
+        return $this->pageResponse($html, (string) $project->name, $tree, $request);
     }
 
     // -------------------------------------------------------------------------
@@ -459,7 +463,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             'imageUrl'   => $this->moduleUrl('ScanImage', ['page_id' => $pageId, 'tree' => $tree]),
             'layouts'    => LayoutTypes::options(false),
         ]);
-        return $this->pageResponse($html, 'Seitenaufteilung bestätigen', $tree);
+        return $this->pageResponse($html, 'Seitenaufteilung bestätigen', $tree, $request);
     }
 
     public function postConfirmLayoutAction(ServerRequestInterface $request): ResponseInterface
@@ -712,7 +716,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             'imageUrl'   => $this->moduleUrl('ScanImage', ['page_id' => $pageId, 'tree' => $tree]),
             'entryTypes' => EntryTypes::ALL,
         ]);
-        return $this->pageResponse($html, 'Editor – ' . $page->filename, !empty($project->tree_name) ? (string) $project->tree_name : $tree);
+        return $this->pageResponse($html, 'Editor – ' . $page->filename, !empty($project->tree_name) ? (string) $project->tree_name : $tree, $request);
     }
 
     public function postSaveBlockAction(ServerRequestInterface $request): ResponseInterface
@@ -1096,7 +1100,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             'rustAvailable'     => is_file(__DIR__ . '/rust_engine/target/release/' . (DIRECTORY_SEPARATOR === '\\' ? 'htr-engine.exe' : 'htr-engine')),
             'saved'             => Validator::queryParams($request)->string('saved', '') === '1',
         ]);
-        return $this->pageResponse($html, 'HTR Provider-Einstellungen', $tree);
+        return $this->pageResponse($html, 'HTR Provider-Einstellungen', $tree, $request);
     }
 
     public function postSaveSettingsAction(ServerRequestInterface $request): ResponseInterface
