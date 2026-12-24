@@ -104,6 +104,7 @@ final class OllamaVisionProvider implements HtrProviderInterface
 
         $prompt = sprintf(
             'Transkribiere dieses historische Kirchenbuch-Bild (Sprache/Schrift: %s, Eintragsart: %s, Layout: %s, split=%.2f). '
+            . 'WICHTIG: Jeder Eintrag, der mit einem neuen Datum beginnt (z. B. "d. 7. Xbr", "d. 8. dito", "d. 4. Febr.", "d. 12. Apr.", "Anno 1677"), ist ein EIGENER Block/Eintrag. '
             . 'Behalte historische Schreibweisen bei; markiere unleserliche Zeichen mit [?], unsichere Wörter mit Wort?, unleserliche Wörter mit ... . '
             . 'Erkenne für jeden Block neben dem zeilenweisen Volltext auch strukturierte Entitäten (%s) sowie das Wort für die Eintragsart (entity_type="entry_type"). %s'
             . 'Antworte AUSSCHLIESSLICH als gültiges JSON ohne Markdown: '
@@ -138,8 +139,9 @@ final class OllamaVisionProvider implements HtrProviderInterface
                 'content' => $prompt,
                 'images'  => [base64_encode((string) file_get_contents($imagePath))],
             ]],
-            'stream'   => false,
-            'options'  => ['temperature' => 0.1],
+            'stream'     => false,
+            'keep_alive' => '30m',
+            'options'    => ['temperature' => 0.1],
         ];
 
         // Cloud models currently do not support structured outputs (format: "json")

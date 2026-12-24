@@ -351,6 +351,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
 
     public function postAutoDetectBlocksAction(ServerRequestInterface $request): ResponseInterface
     {
+        @set_time_limit(300);
         $this->requireAdmin($request);
         $repo = $this->repo();
         $payload = json_decode((string) $request->getBody(), true) ?: (array) ($request->getParsedBody() ?? []);
@@ -396,6 +397,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
 
     public function postRerunPageAction(ServerRequestInterface $request): ResponseInterface
     {
+        @set_time_limit(300);
         $this->requireAdmin($request);
         $repo = $this->repo();
         $body = (array) ($request->getParsedBody() ?? []);
@@ -1011,6 +1013,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
 
     public function postRecognizeBlockAction(ServerRequestInterface $request): ResponseInterface
     {
+        @set_time_limit(300);
         $this->requireAdmin($request);
         $repo = $this->repo();
         $payload = json_decode((string) $request->getBody(), true) ?: (array) ($request->getParsedBody() ?? []);

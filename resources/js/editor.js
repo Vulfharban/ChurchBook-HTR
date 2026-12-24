@@ -705,37 +705,44 @@
     const provider = document.getElementById('htr-provider-select')?.value || '';
     const keepManual = !!document.getElementById('htr-keep-manual')?.checked;
     setStatus(onlyBlockId ? 'Block wird zugeschnitten & erkannt…' : 'Alle Blöcke werden zugeschnitten & erkannt…', true);
-    const res = await fetch(cfg.recognizeUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': cfg.csrfToken || '' },
-      body: JSON.stringify({
-        _csrf: cfg.csrfToken || '',
-        page_id: cfg.pageId,
-        block_id: onlyBlockId || 0,
-        provider,
-        keep_manual: keepManual,
-      }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!data.success) {
-      setStatus(data.error || 'Texterkennung fehlgeschlagen.', false);
-      return;
-    }
-    if (providerLabel && data.provider) providerLabel.textContent = data.provider;
-    (data.blocks || []).forEach((ub) => {
-      const local = blocks.find((b) => Number(b.id) === Number(ub.id));
-      if (local) {
-        local.raw_text = ub.raw_text;
-        local.corrected_text = ub.corrected_text;
-        local.status = ub.status;
-        local.confidence = ub.confidence;
-        local.lines = ub.lines || [];
-        local.entities = ub.entities || [];
+    try {
+      const res = await fetch(cfg.recognizeUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': cfg.csrfToken || '' },
+        body: JSON.stringify({
+          _csrf: cfg.csrfToken || '',
+          page_id: cfg.pageId,
+          block_id: onlyBlockId || 0,
+          provider,
+          keep_manual: keepManual,
+        }),
+      });
+      const rawText = await res.text();
+      let data = {};
+      try { data = JSON.parse(rawText); } catch (_) { data = {}; }
+      if (!res.ok || !data.success) {
+        const msg = data.error || (`HTTP ${res.status}: ${rawText.slice(0, 260) || 'Texterkennung fehlgeschlagen.'}`);
+        setStatus(msg, false);
+        return;
       }
-    });
-    renderAll();
-    const warn = data.warnings && data.warnings.length ? ` (Hinweis: ${data.warnings.join(' | ')})` : '';
-    setStatus(`${(data.blocks || []).length} Block/Blöcke über „${data.provider}“ erkannt.${warn}`, true);
+      if (providerLabel && data.provider) providerLabel.textContent = data.provider;
+      (data.blocks || []).forEach((ub) => {
+        const local = blocks.find((b) => Number(b.id) === Number(ub.id));
+        if (local) {
+          local.raw_text = ub.raw_text;
+          local.corrected_text = ub.corrected_text;
+          local.status = ub.status;
+          local.confidence = ub.confidence;
+          local.lines = ub.lines || [];
+          local.entities = ub.entities || [];
+        }
+      });
+      renderAll();
+      const warn = data.warnings && data.warnings.length ? ` (Hinweis: ${data.warnings.join(' | ')})` : '';
+      setStatus(`${(data.blocks || []).length} Block/Blöcke über „${data.provider}“ erkannt.${warn}`, true);
+    } catch (err) {
+      setStatus('Netzwerk-/JS-Fehler: ' + (err && err.message ? err.message : String(err)), false);
+    }
   }
 
   document.getElementById('htr-use-raw')?.addEventListener('click', () => {
