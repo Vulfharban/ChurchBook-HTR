@@ -1,5 +1,25 @@
 # Changelog – ChurchBook HTR Plugin (Webtrees)
 
+## [2.0.0-alpha.5] - 2026-12-24
+
+### Ollama (Lokal & Cloud via `.env`), Einrichtungsassistent, Provider-Wechsel & Webtrees-Layout
+
+- **Ollama-Integration & `.env`-Konfiguration (`src/Services/Env.php`, `src/Providers/OllamaVisionProvider.php`, `src/Providers/ProviderChain.php`, `.env.example`, `.gitignore`):**
+  - Zero-Dependency `.env`-Loader für `OLLAMA_API_KEY`, `OLLAMA_BASE_URL` und `OLLAMA_MODEL` (`.env` / `.env.local` in `.gitignore`).
+  - Unterstützung für **lokales Ollama (`http://localhost:11434`, `qwen2.5vl:7b`)** und **Ollama Cloud (`https://ollama.com`, `/api/chat`, ohne `format: "json"`)**.
+  - **Windows-TLS-Fix (`OllamaVisionProvider.php`, `GeminiVisionProvider.php`):** `CURLSSLOPT_NATIVE_CA` aktiviert (nutzt den Windows-Zertifikatsspeicher mit voller TLS-Prüfung); veraltetes `curl_close()` für PHP 8.5 entfernt.
+  - `Authorization: Bearer` wird sicherheitsbewusst nur bei Cloud-URLs (`ollama.com` / `:cloud`) mitgesendet.
+  - Automatischer `EntityExtractor`-Fallback in `postRecognizeBlockAction`, wenn ein Provider Text ohne `entities` liefert.
+- **Ollama-Einrichtungsassistent (`resources/views/settings.phtml`, `module.php`):**
+  - Live-Verbindungstest (`postTestOllamaAction` gegen `<url>/api/tags`) mit klickbarer Liste aller installierten Modelle.
+  - Schnell-Vorlagen (`Lokal` / `Ollama Cloud`), kopierbare PowerShell-Befehle sowie Anleitung für Online-Server-Anbindung der lokalen GPU via Tailscale/WireGuard oder Cloudflare Tunnel.
+- **Provider-Wahl & Schutz manueller Texte im Editor (`editor.phtml`, `editor.js`, `Repository.php`, `ProviderChain.php`):**
+  - Provider-Dropdown direkt an **`Block erkennen`** / **`Alle Blöcke erkennen`**.
+  - Checkbox **`Manuellen Text behalten`** (Standard: an) bewahrt `corrected_text` und speichert KI-Ausgaben in `raw_text` inkl. Vergleichsbox (`KI-Vorschlag` → `Vorschlag übernehmen`).
+- **Native Webtrees-Integration (`module.php`, `resources/css/htr-v2.css`):**
+  - Alle HTR-Seiten laufen direkt im Webtrees-Layout (`layouts/default`) mit dem Webtrees-Menü darüber, **`← Webtrees`**-Backlink via `$treeObj->url()` und isolierten `.htr-v2-shell`-Styles.
+  - `z-index` von `.htr-modal-backdrop` auf `2000` erhöht, damit das `? Hilfe`-Overlay immer über der Webtrees-Navigation liegt.
+
 ## [2.0.0-alpha.4] - 2026-12-22
 
 ### Lokale Feld-Extraktion, GEDCOM-Normalisierung & Webtrees-Transaktionsfix
