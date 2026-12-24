@@ -9,17 +9,22 @@ use Genea\ChurchBookHtr\Domain\Languages;
 use Genea\ChurchBookHtr\Domain\LayoutTypes;
 
 /**
- * Local Ollama Vision LLM provider (free, offline, e.g. qwen2.5vl / llama3.2-vision).
+ * Ollama Vision LLM provider.
+ * Supports both:
+ * - Local Ollama server (http://localhost:11434, no API key needed)
+ * - Ollama Cloud API (https://ollama.com, Bearer API key required)
  */
 final class OllamaVisionProvider implements HtrProviderInterface
 {
     private string $baseUrl;
     private string $model;
+    private string $apiKey;
 
-    public function __construct(string $baseUrl = 'http://localhost:11434', string $model = 'qwen2.5vl')
+    public function __construct(string $baseUrl = 'http://localhost:11434', string $model = 'gemma4:31b', string $apiKey = '')
     {
         $this->baseUrl = rtrim(trim($baseUrl), '/');
         $this->model   = trim($model);
+        $this->apiKey  = trim($apiKey);
     }
 
     public function id(): string
@@ -29,19 +34,32 @@ final class OllamaVisionProvider implements HtrProviderInterface
 
     public function label(): string
     {
-        return 'Ollama Vision (lokal & kostenlos)';
+        return $this->isCloud() ? 'Ollama Cloud Vision (' . $this->model . ')' : 'Ollama Vision (lokal)';
+    }
+
+    public function isCloud(): bool
+    {
+        return str_contains(strtolower($this->baseUrl), 'ollama.com') || str_ends_with(strtolower($this->model), ':cloud');
     }
 
     public function isConfigured(): bool
     {
-        return $this->baseUrl !== '' && $this->model !== '';
+        if ($this->baseUrl === '' || $this->model === '') {
+            return false;
+        }
+        if (str_contains(strtolower($this->baseUrl), 'ollama.com') && $this->apiKey === '') {
+            return false;
+        }
+        return true;
     }
 
     public function analyzeLayout(string $imagePath, string $language, string $entryType): array
     {
         $prompt = sprintf(
-            'Analysiere das Seitenlayout (Sprache: %s, Eintragsart: %s). '
-            . 'Antworte nur als JSON: {"layout_type":"single|double_lr|two_col|blocks|free","confidence":0.0,"split_ratio":0.5}.',
+            'Analysiere das Seitenlayout dieses historischen Kirchenbuch-Scans (Sprache: %s, Eintragsart: %s). '
+            . 'Antworte AUSSCHLIESSLICH als gültiges JSON ohne Markdown: '
+            . '{"layout_type":"single|double_lr|two_col|blocks|free","confidence":0.0,"split_ratio":0.5,"reasoning":"kurz"}. '
+            . 'double_lr = Doppelseite (linke & rechte Buchseite). two_col = 2 Spalten je Seite. blocks = Blöcke nebeneinander. free = unstrukturiert.',
             Languages::label($language),
             EntryTypes::label($entryType)
         );
@@ -54,6 +72,7 @@ final class OllamaVisionProvider implements HtrProviderInterface
             'layout_type' => $type,
             'confidence'  => max(0.0, min(1.0, (float) ($decoded['confidence'] ?? 0.5))),
             'split_ratio' => max(0.2, min(0.8, (float) ($decoded['split_ratio'] ?? 0.5))),
+            'reasoning'   => (string) ($decoded['reasoning'] ?? ''),
         ];
     }
 
@@ -64,13 +83,24 @@ final class OllamaVisionProvider implements HtrProviderInterface
         string $layoutType,
         float $splitRatio = 0.5
     ): array {
+        $fieldHints = array_map(
+            static fn(array $f): string => "{$f['entity_type']}(role={$f['role']}): {$f['label']}",
+            EntryTypes::fieldsFor($entryType)
+        );
+
         $prompt = sprintf(
-            'Transkribiere diesen Kirchenbuch-Scan (Sprache: %s, Eintragsart: %s, Layout: %s, split=%.2f). '
-            . 'Antworte nur als JSON mit {"blocks":[{"side":"full|left|right","column_index":0,"sort_order":0,"entry_type":"%s","x":0,"y":0,"w":1,"h":0.2,"text":"...","confidence":0.7,"lines":[],"entities":[{"entity_type":"person|date|entry_type|place|occupation|godparent|witness","role":"...","value":"..."}]}]}.',
+            'Transkribiere dieses historische Kirchenbuch-Bild (Sprache/Schrift: %s, Eintragsart: %s, Layout: %s, split=%.2f). '
+            . 'Behalte historische Schreibweisen bei; markiere unleserliche Zeichen mit [?], unsichere Wörter mit Wort?, unleserliche Wörter mit ... . '
+            . 'Erkenne für jeden Block neben dem zeilenweisen Volltext auch strukturierte Entitäten (%s) sowie das Wort für die Eintragsart (entity_type="entry_type"). '
+            . 'Antworte AUSSCHLIESSLICH als gültiges JSON ohne Markdown: '
+            . '{"blocks":[{"side":"full|left|right","column_index":0,"sort_order":0,"entry_type":"%s","x":0.0,"y":0.0,"w":1.0,"h":1.0,"text":"Zeile 1\\nZeile 2","confidence":0.85,'
+            . '"lines":[{"sort_order":0,"x":0.02,"y":0.05,"w":0.96,"h":0.15,"text":"...","confidence":0.85}],'
+            . '"entities":[{"entity_type":"person|date|entry_type|place|occupation|godparent|witness|note","role":"child|father|mother|birth|baptism|godparent|event|...","value":"...","normalized_value":""}]}]}.',
             Languages::label($language),
             EntryTypes::label($entryType),
             LayoutTypes::label($layoutType),
             $splitRatio,
+            implode(', ', $fieldHints),
             $entryType
         );
         $decoded = $this->callJson($imagePath, $prompt);
@@ -85,19 +115,33 @@ final class OllamaVisionProvider implements HtrProviderInterface
         if (!is_file($imagePath)) {
             throw new \RuntimeException('Bilddatei nicht gefunden: ' . $imagePath);
         }
+
         $payload = [
-            'model'  => $this->model,
-            'prompt' => $prompt,
-            'images' => [base64_encode((string) file_get_contents($imagePath))],
-            'format' => 'json',
-            'stream' => false,
+            'model'    => $this->model,
+            'messages' => [[
+                'role'    => 'user',
+                'content' => $prompt,
+                'images'  => [base64_encode((string) file_get_contents($imagePath))],
+            ]],
+            'stream'   => false,
+            'options'  => ['temperature' => 0.1],
         ];
 
-        $ch = curl_init($this->baseUrl . '/api/generate');
+        // Cloud models currently do not support structured outputs (format: "json")
+        if (!$this->isCloud()) {
+            $payload['format'] = 'json';
+        }
+
+        $headers = ['Content-Type: application/json'];
+        if ($this->apiKey !== '') {
+            $headers[] = 'Authorization: Bearer ' . $this->apiKey;
+        }
+
+        $ch = curl_init($this->baseUrl . '/api/chat');
         curl_setopt_array($ch, [
             CURLOPT_POST           => true,
             CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_HTTPHEADER     => ['Content-Type: application/json'],
+            CURLOPT_HTTPHEADER     => $headers,
             CURLOPT_POSTFIELDS     => json_encode($payload, JSON_UNESCAPED_UNICODE),
             CURLOPT_TIMEOUT        => 120,
         ]);
@@ -110,13 +154,24 @@ final class OllamaVisionProvider implements HtrProviderInterface
             throw new \RuntimeException('Ollama nicht erreichbar: ' . $err);
         }
         if ($code >= 400) {
-            throw new \RuntimeException('Ollama HTTP ' . $code . ': ' . mb_substr((string) $raw, 0, 200));
+            throw new \RuntimeException('Ollama HTTP ' . $code . ': ' . mb_substr((string) $raw, 0, 260));
         }
 
         $resp = json_decode((string) $raw, true);
-        $decoded = json_decode((string) ($resp['response'] ?? ''), true);
+        $content = trim((string) ($resp['message']['content'] ?? ($resp['response'] ?? '')));
+        if (str_starts_with($content, '```')) {
+            $content = (string) preg_replace('/^```(?:json)?\s*|\s*```$/i', '', $content);
+        }
+        $decoded = json_decode($content, true);
         if (!is_array($decoded)) {
-            throw new \RuntimeException('Ollama lieferte kein gültiges JSON zurück.');
+            $start = strpos($content, '{');
+            $end = strrpos($content, '}');
+            if ($start !== false && $end !== false && $end > $start) {
+                $decoded = json_decode(substr($content, $start, $end - $start + 1), true);
+            }
+        }
+        if (!is_array($decoded)) {
+            throw new \RuntimeException('Ollama lieferte kein gültiges JSON zurück: ' . mb_substr($content, 0, 200));
         }
         return $decoded;
     }

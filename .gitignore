@@ -23,3 +23,7 @@ Thumbs.db
 
 # Uploaded church book scans (v2)
 /storage/
+
+# Local secrets / API keys
+.env
+.env.local

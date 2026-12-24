@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Genea\ChurchBookHtr\Providers;
 
+use Genea\ChurchBookHtr\Services\Env;
 use Genea\ChurchBookHtr\Services\Repository;
 
 /**
@@ -21,19 +22,27 @@ final class ProviderChain
 
     public static function fromSettings(Repository $repo, string $pluginRoot): self
     {
-        $geminiKey  = $repo->getSetting('gemini_api_key', '');
+        $envOllamaKey   = Env::get($pluginRoot, 'OLLAMA_API_KEY', '');
+        $envOllamaUrl   = Env::get($pluginRoot, 'OLLAMA_BASE_URL', 'http://localhost:11434');
+        $envOllamaModel = Env::get($pluginRoot, 'OLLAMA_MODEL', '');
+        $envGeminiKey   = Env::get($pluginRoot, 'GEMINI_API_KEY', '');
+
+        $geminiKey  = $repo->getSetting('gemini_api_key', '') ?: $envGeminiKey;
         $geminiMod  = $repo->getSetting('gemini_model', 'gemini-2.0-flash');
-        $ollamaUrl  = $repo->getSetting('ollama_url', 'http://localhost:11434');
-        $ollamaMod  = $repo->getSetting('ollama_model', '');
-        $preferred  = $repo->getSetting('preferred_provider', 'gemini');
+        $ollamaUrl  = $repo->getSetting('ollama_url', '') ?: $envOllamaUrl;
+        $ollamaMod  = $repo->getSetting('ollama_model', '') ?: $envOllamaModel;
+        $ollamaKey  = $repo->getSetting('ollama_api_key', '') ?: $envOllamaKey;
+
+        $defaultPref = ($ollamaKey !== '' && $geminiKey === '') ? 'ollama' : 'gemini';
+        $preferred   = $repo->getSetting('preferred_provider', '') ?: $defaultPref;
 
         $all = [
             'gemini'     => new GeminiVisionProvider($geminiKey, $geminiMod),
-            'ollama'     => new OllamaVisionProvider($ollamaUrl, $ollamaMod),
+            'ollama'     => new OllamaVisionProvider($ollamaUrl, $ollamaMod, $ollamaKey),
             'local_rust' => new LocalRustPythonProvider($pluginRoot),
         ];
 
-        $order = array_unique([$preferred, 'gemini', 'ollama', 'local_rust']);
+        $order = array_unique([$preferred, 'ollama', 'gemini', 'local_rust']);
         $list = [];
         foreach ($order as $id) {
             if (isset($all[$id])) {
