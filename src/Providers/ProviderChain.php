@@ -103,7 +103,8 @@ final class ProviderChain
         string $language,
         string $entryType,
         string $layoutType,
-        float $splitRatio = 0.5
+        float $splitRatio = 0.5,
+        array $examples = []
     ): array {
         $errors = [];
         foreach ($this->providers as $p) {
@@ -111,7 +112,7 @@ final class ProviderChain
                 continue;
             }
             try {
-                $res = $p->recognizePage($imagePath, $language, $entryType, $layoutType, $splitRatio);
+                $res = $p->recognizePage($imagePath, $language, $entryType, $layoutType, $splitRatio, $examples);
                 return [
                     'provider' => $p->id(),
                     'blocks'   => $res['blocks'] ?? [],

@@ -66,17 +66,30 @@ final class GeminiVisionProvider implements HtrProviderInterface
         string $language,
         string $entryType,
         string $layoutType,
-        float $splitRatio = 0.5
+        float $splitRatio = 0.5,
+        array $examples = []
     ): array {
         $fieldHints = array_map(
             static fn(array $f): string => "{$f['entity_type']}(role={$f['role']}): {$f['label']}",
             EntryTypes::fieldsFor($entryType)
         );
 
+        $exampleSection = '';
+        if ($examples !== []) {
+            $lines = ["\nBEISPIELE bereits korrigierter Einträge aus demselben Projekt (nur Stil & Schreibweisen übernehmen, KEINE fremden Namen/Daten!):"];
+            foreach ($examples as $i => $ex) {
+                $lines[] = 'Beispiel ' . ($i + 1) . ': ' . json_encode($ex['text'], JSON_UNESCAPED_UNICODE);
+                if (!empty($ex['entities'])) {
+                    $lines[] = 'Entitäten ' . ($i + 1) . ': ' . json_encode($ex['entities'], JSON_UNESCAPED_UNICODE);
+                }
+            }
+            $exampleSection = "\n" . implode("\n", $lines) . "\n";
+        }
+
         $prompt = sprintf(
             'Transkribiere dieses historische Kirchenbuch-Bild (Sprache/Schrift: %s, Eintragsart: %s, Layout: %s, Trennlinie bei x=%.2f). '
             . 'Teile die Seite in einzelne Eintrags-Blöcke (je 1 Eintrag = 1 Block) und Zeilen mit normalisierten Koordinaten (0.0..1.0). '
-            . 'Erkenne für jeden Block neben dem Volltext auch Entitäten (%s) sowie das Wort für die Eintragsart (entity_type="entry_type"). '
+            . 'Erkenne für jeden Block neben dem Volltext auch Entitäten (%s) sowie das Wort für die Eintragsart (entity_type="entry_type"). %s'
             . 'Antworte AUSSCHLIESSLICH als JSON: '
             . '{"blocks":[{"side":"full|left|right","column_index":0,"sort_order":0,"entry_type":"%s","x":0.0,"y":0.0,"w":1.0,"h":0.2,"text":"...","confidence":0.85,'
             . '"lines":[{"sort_order":0,"x":0.0,"y":0.0,"w":1.0,"h":0.04,"text":"...","confidence":0.85}],'
@@ -86,6 +99,7 @@ final class GeminiVisionProvider implements HtrProviderInterface
             LayoutTypes::label($layoutType),
             $splitRatio,
             implode(', ', $fieldHints),
+            $exampleSection,
             $entryType
         );
 

@@ -81,17 +81,30 @@ final class OllamaVisionProvider implements HtrProviderInterface
         string $language,
         string $entryType,
         string $layoutType,
-        float $splitRatio = 0.5
+        float $splitRatio = 0.5,
+        array $examples = []
     ): array {
         $fieldHints = array_map(
             static fn(array $f): string => "{$f['entity_type']}(role={$f['role']}): {$f['label']}",
             EntryTypes::fieldsFor($entryType)
         );
 
+        $exampleSection = '';
+        if ($examples !== []) {
+            $lines = ["\nBEISPIELE bereits korrigierter Einträge aus demselben Projekt (nutze diesen Stil & Schreibweisen als Orientierung, übernimm KEINE fremden Namen/Daten aus den Beispielen!):"];
+            foreach ($examples as $i => $ex) {
+                $lines[] = 'Beispiel ' . ($i + 1) . ': ' . json_encode($ex['text'], JSON_UNESCAPED_UNICODE);
+                if (!empty($ex['entities'])) {
+                    $lines[] = 'Entitäten ' . ($i + 1) . ': ' . json_encode($ex['entities'], JSON_UNESCAPED_UNICODE);
+                }
+            }
+            $exampleSection = "\n" . implode("\n", $lines) . "\n";
+        }
+
         $prompt = sprintf(
             'Transkribiere dieses historische Kirchenbuch-Bild (Sprache/Schrift: %s, Eintragsart: %s, Layout: %s, split=%.2f). '
             . 'Behalte historische Schreibweisen bei; markiere unleserliche Zeichen mit [?], unsichere Wörter mit Wort?, unleserliche Wörter mit ... . '
-            . 'Erkenne für jeden Block neben dem zeilenweisen Volltext auch strukturierte Entitäten (%s) sowie das Wort für die Eintragsart (entity_type="entry_type"). '
+            . 'Erkenne für jeden Block neben dem zeilenweisen Volltext auch strukturierte Entitäten (%s) sowie das Wort für die Eintragsart (entity_type="entry_type"). %s'
             . 'Antworte AUSSCHLIESSLICH als gültiges JSON ohne Markdown: '
             . '{"blocks":[{"side":"full|left|right","column_index":0,"sort_order":0,"entry_type":"%s","x":0.0,"y":0.0,"w":1.0,"h":1.0,"text":"Zeile 1\\nZeile 2","confidence":0.85,'
             . '"lines":[{"sort_order":0,"x":0.02,"y":0.05,"w":0.96,"h":0.15,"text":"...","confidence":0.85}],'
@@ -101,6 +114,7 @@ final class OllamaVisionProvider implements HtrProviderInterface
             LayoutTypes::label($layoutType),
             $splitRatio,
             implode(', ', $fieldHints),
+            $exampleSection,
             $entryType
         );
         $decoded = $this->callJson($imagePath, $prompt);

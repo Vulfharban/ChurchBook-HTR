@@ -61,7 +61,8 @@ final class LocalRustPythonProvider implements HtrProviderInterface
         string $language,
         string $entryType,
         string $layoutType,
-        float $splitRatio = 0.5
+        float $splitRatio = 0.5,
+        array $examples = []
     ): array {
         $modelMap = [
             'de_kurrent'    => 'kurrent',

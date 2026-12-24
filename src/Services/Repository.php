@@ -151,6 +151,52 @@ final class Repository
             ->all();
     }
 
+    /**
+     * Fetches up to $limit clean, manually verified blocks from the same project & entry type
+     * to guide Vision-LLM prompts (few-shot style/vocabulary adaptation without retraining).
+     *
+     * @return array<int, array{text:string, entities:array<int, array{entity_type:string, role:string, value:string}>}>
+     */
+    public function listFewShotExamples(int $projectId, string $entryType, int $excludeBlockId = 0, int $limit = 3): array
+    {
+        $rows = DB::table('htr_blocks')
+            ->join('htr_pages', 'htr_pages.id', '=', 'htr_blocks.page_id')
+            ->where('htr_pages.project_id', $projectId)
+            ->where('htr_blocks.entry_type', $entryType)
+            ->whereIn('htr_blocks.status', ['imported', 'edited'])
+            ->where('htr_blocks.id', '!=', $excludeBlockId)
+            ->orderByRaw("CASE WHEN htr_blocks.status = 'imported' THEN 0 ELSE 1 END")
+            ->orderByDesc('htr_blocks.updated_at')
+            ->limit(max(1, $limit) * 3)
+            ->select(['htr_blocks.id', 'htr_blocks.corrected_text'])
+            ->get()
+            ->all();
+
+        $examples = [];
+        foreach ($rows as $row) {
+            $txt = trim((string) ($row->corrected_text ?? ''));
+            if ($txt === '' || str_contains($txt, '[?]') || str_contains($txt, '[??]') || str_contains($txt, '...')) {
+                continue;
+            }
+            $ents = [];
+            foreach ($this->listEntities((int) $row->id) as $e) {
+                $ents[] = [
+                    'entity_type' => (string) $e->entity_type,
+                    'role'        => (string) $e->role,
+                    'value'       => (string) $e->value,
+                ];
+            }
+            $examples[] = [
+                'text'     => mb_substr($txt, 0, 500),
+                'entities' => $ents,
+            ];
+            if (count($examples) >= $limit) {
+                break;
+            }
+        }
+        return $examples;
+    }
+
     public function saveRecognizedBlocks(int $pageId, array $blocks): void
     {
         DB::table('htr_blocks')->where('page_id', $pageId)->delete();

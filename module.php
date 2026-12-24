@@ -885,12 +885,14 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             );
             $imgToSend = $cropPath ?: (string) $page->storage_path;
 
+            $examples = $repo->listFewShotExamples((int) $page->project_id, (string) $blk->entry_type, (int) $blk->id, 3);
             $res = $chain->recognizePage(
                 $imgToSend,
                 (string) $page->language,
                 (string) $blk->entry_type,
                 'single',
-                0.5
+                0.5,
+                $examples
             );
             if ($cropPath) {
                 @unlink($cropPath);
