@@ -165,12 +165,17 @@ final class Repository
             ->where('htr_blocks.entry_type', $entryType)
             ->whereIn('htr_blocks.status', ['imported', 'edited'])
             ->where('htr_blocks.id', '!=', $excludeBlockId)
-            ->orderByRaw("CASE WHEN htr_blocks.status = 'imported' THEN 0 ELSE 1 END")
             ->orderByDesc('htr_blocks.updated_at')
-            ->limit(max(1, $limit) * 3)
-            ->select(['htr_blocks.id', 'htr_blocks.corrected_text'])
+            ->limit(max(1, $limit) * 4)
+            ->select(['htr_blocks.id', 'htr_blocks.status', 'htr_blocks.corrected_text'])
             ->get()
             ->all();
+
+        usort($rows, static function (object $a, object $b): int {
+            $pa = (string) ($a->status ?? '') === 'imported' ? 0 : 1;
+            $pb = (string) ($b->status ?? '') === 'imported' ? 0 : 1;
+            return $pa <=> $pb;
+        });
 
         $examples = [];
         foreach ($rows as $row) {

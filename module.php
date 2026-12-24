@@ -1014,6 +1014,18 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
     public function postRecognizeBlockAction(ServerRequestInterface $request): ResponseInterface
     {
         @set_time_limit(300);
+        try {
+            return $this->handleRecognizeBlock($request);
+        } catch (\Throwable $e) {
+            return response(json_encode([
+                'success' => false,
+                'error'   => $e->getMessage() . ' (' . basename($e->getFile()) . ':' . $e->getLine() . ')',
+            ], JSON_UNESCAPED_UNICODE), 500, ['Content-Type' => 'application/json']);
+        }
+    }
+
+    private function handleRecognizeBlock(ServerRequestInterface $request): ResponseInterface
+    {
         $this->requireAdmin($request);
         $repo = $this->repo();
         $payload = json_decode((string) $request->getBody(), true) ?: (array) ($request->getParsedBody() ?? []);
