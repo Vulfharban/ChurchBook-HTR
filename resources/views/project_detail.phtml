@@ -32,7 +32,9 @@ $e = static fn($v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8')
     <?php if (!empty($error)): ?>
       <div class="htr-toast err"><?= $e($error) ?></div>
     <?php endif; ?>
-    <?php if (!empty($saved)): ?>
+    <?php if (!empty($savedMsg)): ?>
+      <div class="htr-toast ok"><?= $e($savedMsg) ?></div>
+    <?php elseif (!empty($saved)): ?>
       <div class="htr-toast ok">Projekt-Quelle gespeichert.</div>
     <?php endif; ?>
     <div class="htr-card">
@@ -105,12 +107,25 @@ $e = static fn($v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8')
                 <td><?= $e($layouts[$pg->layout_type] ?? $pg->layout_type) ?></td>
                 <td><span class="htr-badge"><?= $e($pg->status) ?></span></td>
                 <td><?= $e($pg->provider_used ?: '-') ?></td>
-                <td>
-                  <?php if (!$pg->layout_confirmed): ?>
-                    <a class="htr-btn htr-btn-secondary" href="<?= $e($moduleUrl('LayoutConfirm', ['page_id' => $pg->id, 'tree' => $tree])) ?>">Layout prüfen</a>
-                  <?php else: ?>
-                    <a class="htr-btn" href="<?= $e($moduleUrl('Editor', ['page_id' => $pg->id, 'tree' => $tree])) ?>">Editor öffnen</a>
-                  <?php endif; ?>
+                <td style="white-space:nowrap">
+                  <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+                    <?php if (!$pg->layout_confirmed): ?>
+                      <a class="htr-btn htr-btn-secondary" href="<?= $e($moduleUrl('LayoutConfirm', ['page_id' => $pg->id, 'tree' => $tree])) ?>" style="padding:5px 10px;font-size:12px">Layout prüfen</a>
+                    <?php else: ?>
+                      <a class="htr-btn" href="<?= $e($moduleUrl('Editor', ['page_id' => $pg->id, 'tree' => $tree])) ?>" style="padding:5px 10px;font-size:12px">Editor öffnen</a>
+                    <?php endif; ?>
+                    <form method="post" action="<?= $e($moduleUrl('RerunPage', ['tree' => $tree])) ?>" style="display:inline-flex;gap:4px;align-items:center;margin:0">
+                      <?= $csrf ?>
+                      <input type="hidden" name="page_id" value="<?= (int) $pg->id ?>">
+                      <input type="hidden" name="tree" value="<?= $e($tree) ?>">
+                      <select name="provider" style="padding:4px 6px;border:1px solid #d9dee7;border-radius:5px;font-size:12px">
+                        <option value="ollama">Ollama</option>
+                        <option value="gemini">Gemini</option>
+                        <option value="local_rust">Rust</option>
+                      </select>
+                      <button type="submit" class="htr-btn htr-btn-secondary" style="padding:4px 8px;font-size:12px" title="Nur offene/leere Blöcke mit gewähltem Provider erkennen (manuelle Texte bleiben erhalten)">Erkennen</button>
+                    </form>
+                  </div>
                 </td>
               </tr>
             <?php endforeach; ?>

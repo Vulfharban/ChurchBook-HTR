@@ -334,6 +334,176 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         return redirect($this->moduleUrl('ProjectDetail', ['id' => $id, 'tree' => $tree, 'saved' => '1']));
     }
 
+    private function decodeLines(array $rows): array
+    {
+        foreach ($rows as $row) {
+            $row->baseline = null;
+            if (!empty($row->baseline_json)) {
+                $dec = json_decode((string) $row->baseline_json, true);
+                if (is_array($dec) && count($dec) >= 2) {
+                    $row->baseline = $dec;
+                }
+            }
+        }
+        return $rows;
+    }
+
+    public function postAutoDetectBlocksAction(ServerRequestInterface $request): ResponseInterface
+    {
+        $this->requireAdmin($request);
+        $repo = $this->repo();
+        $payload = json_decode((string) $request->getBody(), true) ?: (array) ($request->getParsedBody() ?? []);
+        $pageId = (int) ($payload['page_id'] ?? 0);
+        $providerId = trim((string) ($payload['provider'] ?? ''));
+        $page = $repo->getPage($pageId);
+        if (!$page || !is_file((string) $page->storage_path)) {
+            return response(json_encode(['success' => false, 'error' => 'Seite nicht gefunden.'], JSON_UNESCAPED_UNICODE), 404, ['Content-Type' => 'application/json']);
+        }
+
+        $chain = ProviderChain::fromSettings($repo, __DIR__, $providerId);
+        $layout = $chain->analyzeLayout((string) $page->storage_path, (string) $page->language, (string) $page->entry_type);
+        $res = $chain->recognizePage(
+            (string) $page->storage_path,
+            (string) $page->language,
+            (string) $page->entry_type,
+            (string) ($layout['layout_type'] ?? $page->layout_type),
+            (float) ($layout['split_ratio'] ?? $page->split_ratio)
+        );
+
+        $blocks = [];
+        foreach (($res['blocks'] ?? []) as $b) {
+            $side = in_array((string) ($b['side'] ?? 'full'), ['full', 'left', 'right'], true) ? (string) $b['side'] : 'full';
+            $blocks[] = [
+                'side' => $side,
+                'x'    => max(0.0, min(0.95, (float) ($b['x'] ?? 0.05))),
+                'y'    => max(0.0, min(0.95, (float) ($b['y'] ?? 0.05))),
+                'w'    => max(0.05, min(1.0, (float) ($b['w'] ?? 0.42))),
+                'h'    => max(0.03, min(1.0, (float) ($b['h'] ?? 0.14))),
+            ];
+        }
+
+        return response(json_encode([
+            'success'     => true,
+            'provider'    => $res['provider'] ?? $layout['provider'] ?? 'heuristic',
+            'layout_type' => $layout['layout_type'] ?? (string) $page->layout_type,
+            'split_ratio' => (float) ($layout['split_ratio'] ?? $page->split_ratio),
+            'confidence'  => (float) ($layout['confidence'] ?? 0.0),
+            'blocks'      => $blocks,
+            'warnings'    => $res['errors'] ?? [],
+        ], JSON_UNESCAPED_UNICODE), 200, ['Content-Type' => 'application/json']);
+    }
+
+    public function postRerunPageAction(ServerRequestInterface $request): ResponseInterface
+    {
+        $this->requireAdmin($request);
+        $repo = $this->repo();
+        $body = (array) ($request->getParsedBody() ?? []);
+        $pageId = (int) ($body['page_id'] ?? 0);
+        $providerId = trim((string) ($body['provider'] ?? ''));
+        $tree = (string) ($body['tree'] ?? '');
+        $page = $repo->getPage($pageId);
+        if (!$page || !is_file((string) $page->storage_path)) {
+            return redirect($this->moduleUrl('Projects', ['tree' => $tree, 'error' => 'Seite nicht gefunden.']));
+        }
+
+        $chain = ProviderChain::fromSettings($repo, __DIR__, $providerId);
+        $blocks = $repo->listBlocks($pageId);
+        $updatedCount = 0;
+        $errors = [];
+        $lastProvider = $providerId ?: 'none';
+
+        // If page has no blocks yet, run full-page recognition
+        if ($blocks === []) {
+            $res = $chain->recognizePage(
+                (string) $page->storage_path,
+                (string) $page->language,
+                (string) $page->entry_type,
+                (string) $page->layout_type,
+                (float) $page->split_ratio
+            );
+            $lastProvider = (string) ($res['provider'] ?? $lastProvider);
+            if (!empty($res['blocks'])) {
+                $repo->saveRecognizedBlocks($pageId, $res['blocks']);
+                $updatedCount = count($res['blocks']);
+            }
+            if (!empty($res['errors'])) {
+                $errors = $res['errors'];
+            }
+        } else {
+            // Re-run only blocks that are NOT imported and keep existing manual corrected_text!
+            foreach ($blocks as $blk) {
+                if ((string) $blk->status === 'imported') {
+                    continue;
+                }
+                if (trim((string) ($blk->corrected_text ?? '')) !== '') {
+                    continue; // preserve already transcribed manual text
+                }
+                $cropPath = $this->cropBlockToTemp((string) $page->storage_path, (float) $blk->x, (float) $blk->y, (float) $blk->w, (float) $blk->h);
+                $examples = $repo->listFewShotExamples((int) $page->project_id, (string) $blk->entry_type, (int) $blk->id, 3);
+                $res = $chain->recognizePage($cropPath ?: (string) $page->storage_path, (string) $page->language, (string) $blk->entry_type, 'single', 0.5, $examples);
+                if ($cropPath) {
+                    @unlink($cropPath);
+                }
+                $lastProvider = (string) ($res['provider'] ?? $lastProvider);
+                if (!empty($res['errors'])) {
+                    $errors = array_merge($errors, $res['errors']);
+                }
+                if (empty($res['blocks'])) {
+                    continue;
+                }
+                $texts = [];
+                $lines = [];
+                $entities = [];
+                foreach ($res['blocks'] as $rb) {
+                    $t = trim((string) ($rb['text'] ?? ''));
+                    if ($t !== '') {
+                        $texts[] = $t;
+                    }
+                    foreach (($rb['lines'] ?? []) as $ln) {
+                        $lines[] = [
+                            'x'          => (float) $blk->x + ((float) ($ln['x'] ?? 0.02)) * (float) $blk->w,
+                            'y'          => (float) $blk->y + ((float) ($ln['y'] ?? 0.05)) * (float) $blk->h,
+                            'w'          => max(0.01, ((float) ($ln['w'] ?? 0.96)) * (float) $blk->w),
+                            'h'          => max(0.01, ((float) ($ln['h'] ?? 0.08)) * (float) $blk->h),
+                            'text'       => (string) ($ln['text'] ?? ''),
+                            'confidence' => (float) ($ln['confidence'] ?? 0.5),
+                        ];
+                    }
+                    foreach (($rb['entities'] ?? []) as $ent) {
+                        if (!empty($ent['value'])) {
+                            $entities[] = $ent;
+                        }
+                    }
+                }
+                $merged = implode("\n", $texts);
+                if ($merged === '' && $lines === []) {
+                    continue;
+                }
+                if ($entities === [] && $merged !== '') {
+                    $entities = (new EntityExtractor())->extract($merged, (string) $blk->entry_type);
+                }
+                $repo->updateBlockRecognition((int) $blk->id, $merged, 0.75, $lines, $entities, true);
+                $updatedCount++;
+            }
+        }
+
+        $repo->updatePage($pageId, [
+            'provider_used' => $lastProvider !== 'none' ? $lastProvider : (string) $page->provider_used,
+            'error_message' => $errors !== [] ? implode(' | ', array_unique($errors)) : null,
+            'status'        => 'ready',
+        ]);
+
+        $msg = $updatedCount > 0
+            ? "Erkennung abgeschlossen ({$updatedCount} Block/Blöcke über {$lastProvider})."
+            : ('Keine offenen Blöcke aktualisiert.' . ($errors !== [] ? ' Fehler: ' . implode(' | ', array_unique($errors)) : ''));
+
+        return redirect($this->moduleUrl('ProjectDetail', [
+            'id'    => (int) $page->project_id,
+            'tree'  => $tree,
+            $updatedCount > 0 ? 'saved_msg' : 'error' => $msg,
+        ]));
+    }
+
     public function getProjectDetailAction(ServerRequestInterface $request): ResponseInterface
     {
         $this->requireAdmin($request);
@@ -355,6 +525,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             'layouts'    => LayoutTypes::options(),
             'error'      => Validator::queryParams($request)->string('error', ''),
             'saved'      => Validator::queryParams($request)->string('saved', '') === '1',
+            'savedMsg'   => Validator::queryParams($request)->string('saved_msg', ''),
         ]);
         return $this->pageResponse($html, (string) $project->name, $tree, $request);
     }
@@ -700,7 +871,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
                 'corrected_text' => (string) ($b->corrected_text ?? ''),
                 'status'         => (string) $b->status,
                 'confidence'     => (float) $b->confidence,
-                'lines'          => $repo->listLines((int) $b->id),
+                'lines'          => $this->decodeLines($repo->listLines((int) $b->id)),
                 'entities'       => $repo->listEntities((int) $b->id),
                 'imports'        => $repo->listImports((int) $b->id),
             ];
@@ -954,7 +1125,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
                 'corrected_text' => (string) ($fresh->corrected_text ?? $mergedText),
                 'status'         => (string) ($fresh->status ?? 'detected'),
                 'confidence'     => $avgConf,
-                'lines'          => $repo->listLines((int) $blk->id),
+                'lines'          => $this->decodeLines($repo->listLines((int) $blk->id)),
                 'entities'       => $repo->listEntities((int) $blk->id),
             ];
         }

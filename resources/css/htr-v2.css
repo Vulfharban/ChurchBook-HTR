@@ -131,6 +131,20 @@ body.htr-v2,
 .htr-line-rect {
   position: absolute; border-bottom: 2px solid rgba(34, 197, 94, 0.85); pointer-events: none;
 }
+.htr-baseline-svg {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  pointer-events: none; z-index: 8; overflow: visible;
+}
+.htr-baseline-path {
+  fill: none; stroke: #22c55e; stroke-width: 2.5;
+  pointer-events: stroke; cursor: copy;
+}
+.htr-baseline-path.active { stroke: #facc15; stroke-width: 3; }
+.htr-baseline-pt {
+  fill: #fff; stroke: #15803d; stroke-width: 2;
+  pointer-events: all; cursor: grab;
+}
+.htr-baseline-pt:hover { fill: #facc15; stroke: #854d0e; }
 .htr-line-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
 .htr-line-item { display: flex; gap: 6px; align-items: center; }
 .htr-line-item span { font-size: 11px; color: var(--htr-muted); width: 26px; text-align: right; }

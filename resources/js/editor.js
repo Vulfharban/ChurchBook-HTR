@@ -95,7 +95,11 @@
     const b = blocks[idx];
     const start = relPoint(ev);
     const orig = { x: Number(b.x), y: Number(b.y), w: Number(b.w), h: Number(b.h) };
-    const origLines = (b.lines || []).map((ln) => ({ x: Number(ln.x), y: Number(ln.y) }));
+    const origLines = (b.lines || []).map((ln) => ({
+      x: Number(ln.x),
+      y: Number(ln.y),
+      baseline: Array.isArray(ln.baseline) ? ln.baseline.map((pt) => [Number(pt[0]), Number(pt[1])]) : null,
+    }));
 
     function onMove(mv) {
       const p = relPoint(mv);
@@ -111,6 +115,9 @@
         (b.lines || []).forEach((ln, li) => {
           ln.x = clamp(origLines[li].x + appliedDx, 0, 1);
           ln.y = clamp(origLines[li].y + appliedDy, 0, 1);
+          if (origLines[li].baseline) {
+            ln.baseline = origLines[li].baseline.map((pt) => [clamp(pt[0] + appliedDx, 0, 1), clamp(pt[1] + appliedDy, 0, 1)]);
+          }
         });
       } else {
         b.w = clamp(orig.w + dx, 0.03, 1 - b.x);
@@ -127,6 +134,113 @@
 
     window.addEventListener('mousemove', onMove);
     window.addEventListener('mouseup', onUp);
+  }
+
+  function ensureLineBaseline(ln) {
+    if (!Array.isArray(ln.baseline) || ln.baseline.length < 2) {
+      const x = Number(ln.x) || 0;
+      const y = Number(ln.y) || 0;
+      const w = Number(ln.w) || 0.2;
+      const h = Number(ln.h) || 0.03;
+      const by = clamp(y + h, 0, 1);
+      ln.baseline = [[clamp(x, 0, 1), by], [clamp(x + w, 0, 1), by]];
+    }
+    return ln.baseline;
+  }
+
+  function renderBaselines(activeBlock) {
+    if (!overlay || !activeBlock || !Array.isArray(activeBlock.lines) || activeBlock.lines.length === 0) return;
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(svgNS, 'svg');
+    svg.setAttribute('class', 'htr-baseline-svg');
+    svg.setAttribute('viewBox', '0 0 1000 1000');
+    svg.setAttribute('preserveAspectRatio', 'none');
+
+    activeBlock.lines.forEach((ln) => {
+      const pts = ensureLineBaseline(ln);
+      const pathStr = pts.map((p) => `${(Number(p[0]) * 1000).toFixed(1)},${(Number(p[1]) * 1000).toFixed(1)}`).join(' ');
+      const poly = document.createElementNS(svgNS, 'polyline');
+      poly.setAttribute('class', 'htr-baseline-path');
+      poly.setAttribute('points', pathStr);
+      poly.setAttribute('title', 'Klick auf Linie = neuen Biegepunkt einsetzen');
+
+      // Click anywhere on polyline to insert a new bend point at that exact position
+      poly.addEventListener('mousedown', (ev) => {
+        if (ev.button !== 0 || drawMode) return;
+        ev.stopPropagation();
+        ev.preventDefault();
+        const p = relPoint(ev);
+        // Find closest segment
+        let insertAt = pts.length;
+        let bestDist = Infinity;
+        for (let i = 0; i < pts.length - 1; i++) {
+          const ax = Number(pts[i][0]), ay = Number(pts[i][1]);
+          const bx = Number(pts[i + 1][0]), by = Number(pts[i + 1][1]);
+          const dx = bx - ax, dy = by - ay;
+          const lenSq = Math.max(dx * dx + dy * dy, 1e-9);
+          const t = clamp(((p.x - ax) * dx + (p.y - ay) * dy) / lenSq, 0, 1);
+          const cx = ax + t * dx, cy = ay + t * dy;
+          const d = (p.x - cx) ** 2 + (p.y - cy) ** 2;
+          if (d < bestDist) {
+            bestDist = d;
+            insertAt = i + 1;
+          }
+        }
+        pts.splice(insertAt, 0, [p.x, p.y]);
+        ln.baseline = pts;
+        renderOverlay();
+        setStatus('Neuer Zeilen-Punkt gesetzt — einfach ziehen zum Anpassen (Rechtsklick löscht Punkt).', true);
+      });
+      svg.appendChild(poly);
+
+      // Draggable control points (right-click removes if > 2 points)
+      pts.forEach((pt, pi) => {
+        const c = document.createElementNS(svgNS, 'circle');
+        c.setAttribute('class', 'htr-baseline-pt');
+        c.setAttribute('cx', (Number(pt[0]) * 1000).toFixed(1));
+        c.setAttribute('cy', (Number(pt[1]) * 1000).toFixed(1));
+        c.setAttribute('r', '7');
+
+        c.addEventListener('mousedown', (ev) => {
+          if (ev.button !== 0 || drawMode) return;
+          ev.stopPropagation();
+          ev.preventDefault();
+          function onMove(mv) {
+            const p = relPoint(mv);
+            pts[pi] = [p.x, p.y];
+            ln.baseline = pts;
+            // Sync line bbox roughly to baseline span
+            const xs = pts.map((q) => Number(q[0]));
+            const ys = pts.map((q) => Number(q[1]));
+            ln.x = Math.min(...xs);
+            ln.w = Math.max(0.02, Math.max(...xs) - ln.x);
+            ln.y = clamp(Math.min(...ys) - Number(ln.h || 0.03), 0, 1);
+            renderOverlay();
+          }
+          function onUp() {
+            window.removeEventListener('mousemove', onMove);
+            window.removeEventListener('mouseup', onUp);
+          }
+          window.addEventListener('mousemove', onMove);
+          window.addEventListener('mouseup', onUp);
+        });
+
+        c.addEventListener('contextmenu', (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          if (pts.length <= 2) {
+            setStatus('Eine Zeile benötigt mindestens 2 Punkte.', false);
+            return;
+          }
+          pts.splice(pi, 1);
+          ln.baseline = pts;
+          renderOverlay();
+        });
+        svg.appendChild(c);
+      });
+    });
+
+    overlay.appendChild(svg);
   }
 
   function renderOverlay() {
@@ -150,17 +264,22 @@
         rect.appendChild(handle);
       }
 
-      (b.lines || []).forEach((ln) => {
-        const lEl = document.createElement('div');
-        lEl.className = 'htr-line-rect';
-        lEl.style.left = (((Number(ln.x) - Number(b.x)) / Math.max(Number(b.w), 0.01)) * 100) + '%';
-        lEl.style.top = (((Number(ln.y) - Number(b.y)) / Math.max(Number(b.h), 0.01)) * 100) + '%';
-        lEl.style.width = ((Number(ln.w) / Math.max(Number(b.w), 0.01)) * 100) + '%';
-        lEl.style.height = ((Number(ln.h) / Math.max(Number(b.h), 0.01)) * 100) + '%';
-        rect.appendChild(lEl);
-      });
+      if (idx !== activeIndex) {
+        (b.lines || []).forEach((ln) => {
+          const lEl = document.createElement('div');
+          lEl.className = 'htr-line-rect';
+          lEl.style.left = (((Number(ln.x) - Number(b.x)) / Math.max(Number(b.w), 0.01)) * 100) + '%';
+          lEl.style.top = (((Number(ln.y) - Number(b.y)) / Math.max(Number(b.h), 0.01)) * 100) + '%';
+          lEl.style.width = ((Number(ln.w) / Math.max(Number(b.w), 0.01)) * 100) + '%';
+          lEl.style.height = ((Number(ln.h) / Math.max(Number(b.h), 0.01)) * 100) + '%';
+          rect.appendChild(lEl);
+        });
+      }
       overlay.appendChild(rect);
     });
+    if (blocks[activeIndex] && !drawMode) {
+      renderBaselines(blocks[activeIndex]);
+    }
   }
 
   function renderBlockTabs() {
