@@ -35,6 +35,7 @@ use Genea\ChurchBookHtr\Domain\Languages;
 use Genea\ChurchBookHtr\Domain\LayoutTypes;
 use Genea\ChurchBookHtr\Providers\ProviderChain;
 use Genea\ChurchBookHtr\Services\BaptismImporter;
+use Genea\ChurchBookHtr\Services\BlockSegmenter;
 use Genea\ChurchBookHtr\Services\EntityExtractor;
 use Genea\ChurchBookHtr\Services\EntryImporter;
 use Genea\ChurchBookHtr\Services\HttpClient;
@@ -358,42 +359,108 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         $repo = $this->repo();
         $payload = json_decode((string) $request->getBody(), true) ?: (array) ($request->getParsedBody() ?? []);
         $pageId = (int) ($payload['page_id'] ?? 0);
-        $providerId = trim((string) ($payload['provider'] ?? ''));
+        $providerId = trim((string) ($payload['provider'] ?? 'gd'));
         $page = $repo->getPage($pageId);
         if (!$page || !is_file((string) $page->storage_path)) {
             return response(json_encode(['success' => false, 'error' => 'Seite nicht gefunden.'], JSON_UNESCAPED_UNICODE), 404, ['Content-Type' => 'application/json']);
         }
+        $reqLayout = (string) ($payload['layout_type'] ?? $page->layout_type);
+        $reqSplit = isset($payload['split_ratio']) ? max(0.15, min(0.85, (float) $payload['split_ratio'])) : (float) $page->split_ratio;
+        $marginLeft = isset($payload['margin_left']) ? max(0.0, min(0.4, (float) $payload['margin_left'])) : 0.0;
+        $marginRight = isset($payload['margin_right']) ? max(0.0, min(0.4, (float) $payload['margin_right'])) : 0.0;
+
+        // Stufe 1 + 2: Fast, deterministic PHP-GD half-page block segmentation (no LLM coordinate guessing)
+        if ($providerId === 'gd') {
+            $segmenter = new BlockSegmenter();
+            $blocks = $segmenter->detectBlocks((string) $page->storage_path, $reqLayout, $reqSplit, $marginLeft, $marginRight);
+            return response(json_encode([
+                'success'     => true,
+                'provider'    => 'php-gd (Halbseiten)',
+                'layout_type' => $reqLayout,
+                'split_ratio' => $reqSplit,
+                'confidence'  => 0.85,
+                'blocks'      => $blocks,
+                'warnings'    => [],
+            ], JSON_UNESCAPED_UNICODE), 200, ['Content-Type' => 'application/json']);
+        }
 
         $chain = ProviderChain::fromSettings($repo, __DIR__, $providerId);
         $layout = $chain->analyzeLayout((string) $page->storage_path, (string) $page->language, (string) $page->entry_type);
-        $res = $chain->recognizePage(
-            (string) $page->storage_path,
-            (string) $page->language,
-            (string) $page->entry_type,
-            (string) ($layout['layout_type'] ?? $page->layout_type),
-            (float) ($layout['split_ratio'] ?? $page->split_ratio)
-        );
+        $layoutType = $reqLayout !== '' && $reqLayout !== 'auto' ? $reqLayout : (string) ($layout['layout_type'] ?? $page->layout_type);
+        $splitRatio = isset($payload['split_ratio']) ? $reqSplit : (float) ($layout['split_ratio'] ?? $page->split_ratio);
 
         $blocks = [];
-        foreach (($res['blocks'] ?? []) as $b) {
-            $side = in_array((string) ($b['side'] ?? 'full'), ['full', 'left', 'right'], true) ? (string) $b['side'] : 'full';
-            $blocks[] = [
-                'side' => $side,
-                'x'    => max(0.0, min(0.95, (float) ($b['x'] ?? 0.05))),
-                'y'    => max(0.0, min(0.95, (float) ($b['y'] ?? 0.05))),
-                'w'    => max(0.05, min(1.0, (float) ($b['w'] ?? 0.42))),
-                'h'    => max(0.03, min(1.0, (float) ($b['h'] ?? 0.14))),
+        $warnings = [];
+        $usedProvider = (string) ($layout['provider'] ?? 'heuristic');
+
+        // Stufe 1: For double pages, crop LEFT and RIGHT half-pages separately for better LLM accuracy
+        if (in_array($layoutType, ['double_lr', 'two_col'], true)) {
+            $halves = [
+                ['side' => 'left',  'x' => $marginLeft, 'w' => max(0.05, $splitRatio - $marginLeft)],
+                ['side' => 'right', 'x' => $splitRatio, 'w' => max(0.05, 1.0 - $splitRatio - $marginRight)],
             ];
+            foreach ($halves as $hf) {
+                $cropPath = $this->cropBlockToTemp((string) $page->storage_path, $hf['x'], 0.0, $hf['w'], 1.0);
+                $res = $chain->recognizePage($cropPath ?: (string) $page->storage_path, (string) $page->language, (string) $page->entry_type, 'blocks', 0.5);
+                if ($cropPath) {
+                    @unlink($cropPath);
+                }
+                if (!empty($res['provider']) && $res['provider'] !== 'none') {
+                    $usedProvider = (string) $res['provider'];
+                }
+                if (!empty($res['errors'])) {
+                    $warnings = array_merge($warnings, $res['errors']);
+                }
+                foreach (($res['blocks'] ?? []) as $b) {
+                    $bx = max(0.0, min(0.95, $hf['x'] + ((float) ($b['x'] ?? 0.03)) * $hf['w']));
+                    $by = max(0.0, min(0.95, (float) ($b['y'] ?? 0.05)));
+                    $bw = max(0.05, min(1.0 - $bx, ((float) ($b['w'] ?? 0.94)) * $hf['w']));
+                    $bh = max(0.03, min(1.0 - $by, (float) ($b['h'] ?? 0.14)));
+                    $blocks[] = ['side' => $hf['side'], 'x' => $bx, 'y' => $by, 'w' => $bw, 'h' => $bh];
+                }
+            }
+        } else {
+            $res = $chain->recognizePage(
+                (string) $page->storage_path,
+                (string) $page->language,
+                (string) $page->entry_type,
+                $layoutType,
+                $splitRatio
+            );
+            $usedProvider = (string) ($res['provider'] ?? $usedProvider);
+            if (!empty($res['errors'])) {
+                $warnings = $res['errors'];
+            }
+            foreach (($res['blocks'] ?? []) as $b) {
+                $side = in_array((string) ($b['side'] ?? 'full'), ['full', 'left', 'right'], true) ? (string) $b['side'] : 'full';
+                $blocks[] = [
+                    'side' => $side,
+                    'x'    => max(0.0, min(0.95, (float) ($b['x'] ?? 0.05))),
+                    'y'    => max(0.0, min(0.95, (float) ($b['y'] ?? 0.05))),
+                    'w'    => max(0.05, min(1.0, (float) ($b['w'] ?? 0.42))),
+                    'h'    => max(0.03, min(1.0, (float) ($b['h'] ?? 0.14))),
+                ];
+            }
+        }
+
+        // Clean fallback to deterministic PHP-GD half-page segmentation if LLM returned no blocks
+        if ($blocks === []) {
+            $segmenter = new BlockSegmenter();
+            $blocks = $segmenter->detectBlocks((string) $page->storage_path, $layoutType, $splitRatio, $marginLeft, $marginRight);
+            if ($blocks !== []) {
+                $warnings[] = 'Fallback auf PHP-GD (Halbseiten) genutzt.';
+                $usedProvider .= ' + php-gd';
+            }
         }
 
         return response(json_encode([
             'success'     => true,
-            'provider'    => $res['provider'] ?? $layout['provider'] ?? 'heuristic',
-            'layout_type' => $layout['layout_type'] ?? (string) $page->layout_type,
-            'split_ratio' => (float) ($layout['split_ratio'] ?? $page->split_ratio),
+            'provider'    => $usedProvider,
+            'layout_type' => $layoutType,
+            'split_ratio' => $splitRatio,
             'confidence'  => (float) ($layout['confidence'] ?? 0.0),
             'blocks'      => $blocks,
-            'warnings'    => $res['errors'] ?? [],
+            'warnings'    => $warnings,
         ], JSON_UNESCAPED_UNICODE), 200, ['Content-Type' => 'application/json']);
     }
 

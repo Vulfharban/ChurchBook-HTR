@@ -23,6 +23,9 @@
   - Neues sprachunabhängiges Namensschema **`webtrees-htr-base-v1`** (und **`webtrees-htr-<projekt>-v1`** als spezialisiertes Fine-Tune, das automatisch vom neuesten `webtrees-htr-base-*`-Checkpoint erbt).
   - Lädt standardmäßig alle Schriftordner kombiniert (`--script all`), gewichtet Korrekturen/Teacher-Fehler (`CER > 0` aus `block_dataset.jsonl`) per `WeightedRandomSampler` (`--error-weight 2.5`) und hält bestätigte Erfolge bei Gewicht `1.0`.
   - Deterministischer 90/10 Train/Eval-Split mit Holdout-CER-Gate (`checkpoint-best` wird nur bei Verbesserung überschrieben), `training_meta.json`, `--dry-run`-Modus und `torch.optim.AdamW`-Fallback.
+- **Halbseiten-Block-Erkennung (`src/Services/BlockSegmenter.php`, `module.php`, `resources/views/layout_confirm.phtml`):**
+  - Neuer deterministischer Standard-Modus **`Schnell (PHP-GD, Halbseiten)`**: zerlegt Doppelseiten (`double_lr` / `two_col`) am Buchfalz (`split_ratio`) in linke und rechte Halbseite und trennt Taufeinträge anhand von Trennstrichen, vertikalen Lücken und Einzügen/Ausrückungen am linken Rand.
+  - Bei Wahl eines Vision-LLM (`ollama`/`gemini`) werden Doppelseiten jetzt ebenfalls vorher in Halbseiten zugeschnitten und auf die Gesamtseite zurückprojiziert (mit automatischem PHP-GD-Fallback).
 
 ## [2.0.0-alpha.7] - 2026-12-24
 

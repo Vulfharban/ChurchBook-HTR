@@ -130,6 +130,7 @@ $e = static fn($v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8')
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
           <button class="htr-btn" type="submit">Layout übernehmen &amp; Editor starten</button>
           <select id="htr-autodetect-provider" style="padding:7px 8px;border:1px solid #d9dee7;border-radius:6px;font-size:13px">
+            <option value="gd" selected>Schnell (PHP-GD, Halbseiten)</option>
             <option value="ollama">Ollama (lokal / Cloud)</option>
             <option value="gemini">Gemini Vision API</option>
             <option value="local_rust">Lokal (Rust)</option>
@@ -368,7 +369,7 @@ $e = static fn($v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8')
 
     document.getElementById('htr-autodetect-btn')?.addEventListener('click', async () => {
       const st = document.getElementById('htr-autodetect-status');
-      const prov = document.getElementById('htr-autodetect-provider')?.value || 'ollama';
+      const prov = document.getElementById('htr-autodetect-provider')?.value || 'gd';
       st.className = 'htr-toast ok';
       st.textContent = `Analysiere Vorlage & Blöcke über „${prov}“…`;
       st.style.display = 'block';
@@ -380,6 +381,10 @@ $e = static fn($v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8')
             _csrf: <?= json_encode(csrf_token()) ?>,
             page_id: <?= (int) $page->id ?>,
             provider: prov,
+            layout_type: sel?.value || <?= json_encode((string) $page->layout_type) ?>,
+            split_ratio: parseFloat(rng?.value || '0.5'),
+            margin_left: parseFloat(document.getElementById('htr-margin-left')?.value || '0'),
+            margin_right: parseFloat(document.getElementById('htr-margin-right')?.value || '0'),
           }),
         });
         const data = await res.json();
