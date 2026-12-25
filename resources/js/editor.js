@@ -207,6 +207,7 @@
         ln.baseline = pts;
         syncLineBoxFromBaseline(ln, pts);
         renderOverlay();
+        if (zoomOpen) renderZoomBaselines(activeBlock);
         setStatus(`Ankerpunkt auf Z${lineIdx + 1} gesetzt — direkt ziehen zum Verschieben (Rechtsklick auf Punkt löscht).`, true);
         function onMove(mv) {
           const mp = relPoint(mv);

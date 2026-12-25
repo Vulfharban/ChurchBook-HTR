@@ -11,11 +11,22 @@ namespace Genea\ChurchBookHtr\Providers;
 final class LocalRustPythonProvider implements HtrProviderInterface
 {
     private string $binaryPath;
+    private string $defaultModel;
+    /** @var array<string, string> */
+    private array $modelOverrides;
 
-    public function __construct(string $pluginRoot)
-    {
+    /**
+     * @param array<string, string> $modelOverrides Optional per-language model names
+     */
+    public function __construct(
+        string $pluginRoot,
+        string $defaultModel = 'webtrees-htr-base-v1',
+        array $modelOverrides = []
+    ) {
         $exe = DIRECTORY_SEPARATOR === '\\' ? 'htr-engine.exe' : 'htr-engine';
         $this->binaryPath = $pluginRoot . '/rust_engine/target/release/' . $exe;
+        $this->defaultModel = trim($defaultModel) !== '' ? trim($defaultModel) : 'webtrees-htr-base-v1';
+        $this->modelOverrides = $modelOverrides;
     }
 
     public function id(): string
@@ -64,14 +75,7 @@ final class LocalRustPythonProvider implements HtrProviderInterface
         float $splitRatio = 0.5,
         array $examples = []
     ): array {
-        $modelMap = [
-            'de_kurrent'    => 'kurrent',
-            'de_suetterlin' => 'suetterlin',
-            'pl'            => 'polish',
-            'la'            => 'latin',
-            'ru'            => 'cyrillic',
-        ];
-        $modelName = $modelMap[$language] ?? 'kurrent';
+        $modelName = $this->modelOverrides[$language] ?? $this->defaultModel;
 
         if (!$this->isConfigured()) {
             throw new \RuntimeException('Lokale Rust-Engine nicht gefunden: ' . $this->binaryPath);

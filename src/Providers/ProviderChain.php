@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Genea\ChurchBookHtr\Providers;
 
+use Genea\ChurchBookHtr\Services\LocalModelRegistry;
 use Genea\ChurchBookHtr\Services\Repository;
 
 /**
@@ -30,10 +31,12 @@ final class ProviderChain
         $defaultPref = ($ollamaKey !== '' || $ollamaMod !== '') ? 'ollama' : 'gemini';
         $preferred   = $repo->getSetting('preferred_provider', '') ?: $defaultPref;
 
+        $localModels = LocalModelRegistry::loadConfiguredModels($repo);
+
         $all = [
             'gemini'     => new GeminiVisionProvider($geminiKey, $geminiMod),
             'ollama'     => new OllamaVisionProvider($ollamaUrl, $ollamaMod, $ollamaKey),
-            'local_rust' => new LocalRustPythonProvider($pluginRoot),
+            'local_rust' => new LocalRustPythonProvider($pluginRoot, $localModels['default'], $localModels['by_language']),
         ];
 
         $onlyProvider = trim($onlyProvider);

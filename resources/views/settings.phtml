@@ -101,8 +101,100 @@ $e = static fn($v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8')
           <strong><?= $rustAvailable ? '✅ Verfügbar (rust_engine/target/release/htr-engine)' : '⚠️ Nicht gebaut' ?></strong>
         </p>
 
+        <hr style="border:none;border-top:1px solid #e2e8f0;margin:16px 0">
+        <h3 style="margin:0 0 6px 0;font-size:15px">Eigene lokale Modelle (<code>models/</code>) &amp; Zuordnung pro Sprache</h3>
+        <p style="color:#647084;font-size:13px;margin-top:0">
+          Standardmäßig nutzen alle lateinischen Schriften das gemeinsame Modell <strong><code>webtrees-htr-base-v1</code></strong>.
+          Optional kannst du für einzelne Sprachen/Schriften ein eigenes spezialisiertes Modell eintragen (z. B. <code>webtrees-htr-kb-plate-v1</code>).
+        </p>
+
+        <div class="htr-field" style="max-width:360px;margin-bottom:12px">
+          <label>Standard-Modell (lokal)</label>
+          <input type="text" name="local_model_default" value="<?= $e($localModelDefault ?? 'webtrees-htr-base-v1') ?>" list="htr-local-model-list" placeholder="webtrees-htr-base-v1">
+        </div>
+        <datalist id="htr-local-model-list">
+          <option value="webtrees-htr-base-v1">
+          <?php foreach (($localModels ?? []) as $lm): ?>
+            <option value="<?= $e($lm['name']) ?>">
+          <?php endforeach; ?>
+        </datalist>
+
+        <?php if (!empty($datasetStats)): ?>
+          <table class="htr-table" style="margin-bottom:14px">
+            <thead>
+              <tr>
+                <th>Sprache / Schrift</th>
+                <th>Dataset</th>
+                <th>Zeilen (TrOCR)</th>
+                <th>Blöcke (JSONL)</th>
+                <th>Entwürfe</th>
+                <th>Ø CER (KI)</th>
+                <th>Eigenes Modell (optional)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <?php foreach ($datasetStats as $langCode => $st): ?>
+                <tr>
+                  <td><?= $e($st['label']) ?></td>
+                  <td><code><?= $e($st['script']) ?></code></td>
+                  <td><?= (int) $st['lines'] ?></td>
+                  <td><?= (int) $st['blocks'] ?></td>
+                  <td><?= (int) $st['drafts'] ?></td>
+                  <td><?= $st['avg_cer'] !== null ? ($e(number_format((float) $st['avg_cer'], 1, ',', '.')) . '%') : '-' ?></td>
+                  <td>
+                    <input type="text" name="local_model_<?= $e($langCode) ?>" value="<?= $e(($localModelByLang[$langCode] ?? '')) ?>" list="htr-local-model-list" placeholder="Standard (<?= $e($localModelDefault ?? 'webtrees-htr-base-v1') ?>)" style="width:100%;max-width:240px;padding:5px 8px;font-size:12px">
+                  </td>
+                </tr>
+              <?php endforeach; ?>
+            </tbody>
+          </table>
+        <?php endif; ?>
+
         <button class="htr-btn" type="submit">Einstellungen speichern</button>
       </form>
+    </div>
+
+    <div class="htr-card">
+      <h2 style="margin-top:0;font-size:17px">Trainierte eigene Modelle &amp; Statistiken (<code>models/</code>)</h2>
+      <?php if (empty($localModels)): ?>
+        <p style="font-size:13px;color:#647084;margin-top:0">
+          Noch kein eigenes Modell unter <code>models/</code> trainiert. Sobald du ca. 100–200 saubere Zeilen exportiert hast, starte:
+        </p>
+        <pre style="background:#0f172a;color:#e2e8f0;padding:10px 12px;border-radius:6px;font-size:12px;overflow:auto;margin:0">python training/train_script_model.py --epochs 5</pre>
+      <?php else: ?>
+        <table class="htr-table">
+          <thead>
+            <tr>
+              <th>Modellname</th>
+              <th>Status</th>
+              <th>Samples (Train / Eval)</th>
+              <th>Fehler-Gew.</th>
+              <th>Holdout CER</th>
+              <th>Loss</th>
+              <th>Epochen</th>
+              <th>Größe</th>
+              <th>Device</th>
+              <th>Trainiert am</th>
+            </tr>
+          </thead>
+          <tbody>
+            <?php foreach ($localModels as $lm): ?>
+              <tr>
+                <td><strong><code><?= $e($lm['name']) ?></code></strong></td>
+                <td><?= !empty($lm['has_config']) ? '<span class="htr-badge" style="background:#dcfce7;color:#166534">bereit</span>' : '<span class="htr-badge">nur Meta</span>' ?></td>
+                <td><?= $lm['samples_total'] !== null ? ($lm['samples_total'] . ' (' . ($lm['train_samples'] ?? 0) . ' / ' . ($lm['eval_samples'] ?? 0) . ')') : '-' ?></td>
+                <td><?= $lm['hard_examples'] !== null ? (int) $lm['hard_examples'] : '-' ?></td>
+                <td><?= $lm['eval_cer'] !== null ? ($e(number_format((float) $lm['eval_cer'], 2, ',', '.')) . '%') : '-' ?></td>
+                <td><?= $lm['final_loss'] !== null ? $e(number_format((float) $lm['final_loss'], 4, ',', '.')) : '-' ?></td>
+                <td><?= $lm['epochs'] !== null ? (int) $lm['epochs'] : '-' ?></td>
+                <td><?= $e(number_format((float) $lm['size_mb'], 1, ',', '.')) ?> MB</td>
+                <td><?= $e($lm['device']) ?></td>
+                <td style="font-size:12px;color:#647084"><?= $e($lm['trained_at'] !== '' ? substr((string) $lm['trained_at'], 0, 16) : '-') ?></td>
+              </tr>
+            <?php endforeach; ?>
+          </tbody>
+        </table>
+      <?php endif; ?>
     </div>
 
     <div class="htr-card">

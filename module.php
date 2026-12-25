@@ -40,6 +40,7 @@ use Genea\ChurchBookHtr\Services\EntityExtractor;
 use Genea\ChurchBookHtr\Services\EntryImporter;
 use Genea\ChurchBookHtr\Services\HttpClient;
 use Genea\ChurchBookHtr\Services\HtrLogger;
+use Genea\ChurchBookHtr\Services\LocalModelRegistry;
 use Genea\ChurchBookHtr\Services\Repository;
 use Genea\ChurchBookHtr\Services\TextMerge;
 use Genea\ChurchBookHtr\Services\TrainingDatasetExporter;
@@ -616,7 +617,23 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
                 if ($entities === [] && $merged !== '') {
                     $entities = (new EntityExtractor())->extract($merged, (string) $blk->entry_type);
                 }
-                $repo->updateBlockRecognition((int) $blk->id, $merged, 0.75, $lines, $entities, false);
+                // Never wipe existing text completely; only merge uncertain words (?, [?], ...)
+                $existingTxt = (string) ($blk->corrected_text ?? '');
+                if (trim($existingTxt) !== '') {
+                    $repo->updateBlockRecognition((int) $blk->id, $merged, 0.75, $lines, $entities, true);
+                    if (TextMerge::hasUncertainTokens($existingTxt)) {
+                        $mRes = TextMerge::mergeUncertainWords($existingTxt, $merged);
+                        if ($mRes['replaced'] !== []) {
+                            $repo->updateBlockGeometryAndText((int) $blk->id, ['corrected_text' => $mRes['merged']]);
+                            $reEnt = (new EntityExtractor())->extract($mRes['merged'], (string) $blk->entry_type);
+                            if ($reEnt !== []) {
+                                $repo->replaceBlockEntities((int) $blk->id, $reEnt);
+                            }
+                        }
+                    }
+                } else {
+                    $repo->updateBlockRecognition((int) $blk->id, $merged, 0.75, $lines, $entities, false);
+                }
                 $updatedCount++;
             }
         }
@@ -1697,6 +1714,9 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         $geminiKey = $repo->getSetting('gemini_api_key', '');
         $defaultPref = $geminiKey !== '' ? 'gemini' : 'ollama';
 
+        $modelRegistry = new LocalModelRegistry(__DIR__);
+        $localModelCfg = LocalModelRegistry::loadConfiguredModels($repo);
+
         $html = $this->renderView('settings', [
             'title'             => 'HTR Provider-Einstellungen',
             'tree'              => $tree,
@@ -1707,6 +1727,11 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             'ollamaUrl'         => $repo->getSetting('ollama_url', 'http://localhost:11434'),
             'ollamaModel'       => $repo->getSetting('ollama_model', 'qwen2.5vl:7b'),
             'ollamaKeySet'      => $ollamaKey !== '',
+            'localModels'       => $modelRegistry->listModels(),
+            'datasetStats'      => $modelRegistry->datasetStatsByLanguage(),
+            'localModelDefault' => $localModelCfg['default'],
+            'localModelByLang'  => $localModelCfg['by_language'],
+            'languages'         => Languages::options(),
             'rustAvailable'     => is_file(__DIR__ . '/rust_engine/target/release/' . (DIRECTORY_SEPARATOR === '\\' ? 'htr-engine.exe' : 'htr-engine')),
             'logTail'           => HtrLogger::tail(__DIR__, 120),
             'saved'             => Validator::queryParams($request)->string('saved', '') === '1',
@@ -1736,9 +1761,15 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
                 $repo->setSetting('menu_min_role', $role);
             }
         }
-        foreach (['preferred_provider', 'gemini_model', 'ollama_url', 'ollama_model'] as $key) {
+        foreach (['preferred_provider', 'gemini_model', 'ollama_url', 'ollama_model', 'local_model_default'] as $key) {
             if (array_key_exists($key, $body)) {
                 $repo->setSetting($key, trim((string) $body[$key]));
+            }
+        }
+        foreach (array_keys(Languages::ALL) as $langCode) {
+            $k = 'local_model_' . $langCode;
+            if (array_key_exists($k, $body)) {
+                $repo->setSetting($k, trim((string) $body[$k]));
             }
         }
         foreach (['gemini_api_key', 'ollama_api_key'] as $key) {

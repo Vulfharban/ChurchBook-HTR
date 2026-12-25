@@ -42,6 +42,11 @@
 - **Zeilenerkennung & interaktive Baseline-Ankerpunkte (`module.php`, `resources/js/editor.js`, `resources/css/htr-v2.css`):**
   - `postDetectLinesAction` auf adaptive 75.-Perzentil-Hintergrundschwelle, robuste `p25`/`p90`-Zeilenschwelle, Rand-Unterdrückung, horizontales Text-Trimming und PHP-8.5-sauberes `unset($im)` umgestellt.
   - Breite unsichtbare Klickfläche (`.htr-baseline-hit`, `stroke-width: 22`) entlang jeder Linie: **Klick** setzt sofort einen neuen Ankerpunkt und **zieht ihn direkt mit**, **Rechtsklick auf Punkt** löscht den Punkt, **Rechtsklick auf Linie** (oder `×` in der Liste) löscht die ganze Zeile; `Z1`/`Z2`-Labels direkt im Zoom-Overlay.
+- **Review-Fixes & eigene lokale Modelle mit Statistiken (`src/Services/LocalModelRegistry.php`, `LocalRustPythonProvider.php`, `ProviderChain.php`, `module.php`, `settings.phtml`, `editor.js`):**
+  - `postRerunPageAction` schützt vorhandene Texte ebenfalls über `TextMerge::mergeUncertainWords()`.
+  - Sofortiges `renderZoomBaselines()` nach dem Setzen eines Ankerpunkts im Hauptbild.
+  - Neue `LocalModelRegistry`: liest alle trainierten Checkpoints unter `models/` inkl. `training_meta.json` (Samples, Hard-Examples, Holdout-CER, Loss, Epochen, Größe, Device, Datum) und sammelt Dataset-Statistiken pro Sprache (`Zeilen`, `Blöcke`, `Entwürfe`, `Ø CER`).
+  - Unterstützung für **mehrere lokale Modelle**: Standard-Modell (`local_model_default`, Vorgabe `webtrees-htr-base-v1`) plus optionale Zuordnung pro Sprache (`local_model_<lang>`) direkt in **Provider & API**; `LocalRustPythonProvider` nutzt diese Auswahl automatisch.
 
 ## [2.0.0-alpha.7] - 2026-12-24
 
