@@ -1,5 +1,25 @@
 # Changelog – ChurchBook HTR Plugin (Webtrees)
 
+## [2.0.0-alpha.8] - 2026-12-25
+
+### PHP-GD-Zeilenerkennung, skalierbarer Zoom, Trainingsdaten-Export & alle 5 Eintragsarten
+
+- **PHP-GD-Zeilenerkennung & Zoom (`module.php`, `editor.phtml`, `editor.js`, `htr-v2.css`, Commit `521fb4c`):**
+  - Automatische Zeilenerkennung per PHP-GD Tinten-Dichte-Analyse direkt im Block.
+  - Skalierbares Block-Zoom-Panel mit interaktiven SVG-Baselines und Bestätigungsdialog vor dem Überschreiben.
+- **Trainingsdaten-Export & CER-Tracking (`src/Services/TrainingDatasetExporter.php`, `module.php`, `resources/views/project_detail.phtml`):**
+  - Zeigt in der Projektübersicht geprüfte Blöcke, saubere Blöcke (ohne `[?]`/`...`), Zeilen, offene KI-Entwürfe und die durchschnittliche **CER** (KI-Rohtext vs. manuelle Korrektur).
+  - Exportiert per Button in beide Formate:
+    - **Zeilen-Level (TrOCR):** `training/datasets/<script>/{images,labels}/` (kompatibel mit `training/train_script_model.py`).
+    - **Block-Level (VLM / Ollama-LoRA):** `training/datasets/<script>/block_dataset.jsonl` inkl. Block-Crop und Entitäten.
+    - Optional separat: ungeprüfte KI-Entwürfe nach `draft_blocks.jsonl` (strikt getrennt von geprüften Trainingsdaten).
+- **Alle 5 Eintragsarten End-to-End (`src/Services/EntryImporter.php`, `src/Domain/EntryTypes.php`, `module.php`):**
+  - Webtrees-Import zusätzlich für **`heirat`** (`FAM` + `MARR`), **`beerdigung`** (`INDI` + `DEAT`/`BURI`), **`konfirmation`** (`INDI` + `CONF`) und **`allegata`** (`FAM` + `NOTE`/`SOUR`). `taufe` wird weiterhin an `BaptismImporter` delegiert.
+- **Review-Fixes & Optimierungen:**
+  - `TrainingDatasetExporter::hasUncertainMarkers()` erkennt `Wort?` auch unmittelbar vor Satzzeichen (`Sophir?,`, `Wort?.`).
+  - N+1-Abfrage in `TrainingDatasetExporter::statsForProject()` durch gebündelte `whereIn`-Zeilenzählung ersetzt.
+  - `EntryImporter::importBurial()` erzeugt `1 BURI` nur noch bei tatsächlich vorhandenem Beerdigungsdatum.
+
 ## [2.0.0-alpha.7] - 2026-12-24
 
 ### Stream-HTTP-Fallback, `orderByRaw`-Fix, kompakter Ollama-Modus & vollständige GEDCOM-Datumsnormalisierung

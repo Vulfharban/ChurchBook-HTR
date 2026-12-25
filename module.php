@@ -36,8 +36,10 @@ use Genea\ChurchBookHtr\Domain\LayoutTypes;
 use Genea\ChurchBookHtr\Providers\ProviderChain;
 use Genea\ChurchBookHtr\Services\BaptismImporter;
 use Genea\ChurchBookHtr\Services\EntityExtractor;
+use Genea\ChurchBookHtr\Services\EntryImporter;
 use Genea\ChurchBookHtr\Services\HttpClient;
 use Genea\ChurchBookHtr\Services\Repository;
+use Genea\ChurchBookHtr\Services\TrainingDatasetExporter;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 
@@ -518,19 +520,56 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             return redirect($this->moduleUrl('Projects', ['tree' => $tree]));
         }
 
+        $exporter = new TrainingDatasetExporter(__DIR__, $repo);
+
         $html = $this->renderView('project_detail', [
-            'title'      => $project->name,
-            'tree'       => $tree !== '' ? $tree : (string) $project->tree_name,
-            'project'    => $project,
-            'pages'      => $repo->listPages($id),
-            'languages'  => Languages::options(),
-            'entryTypes' => EntryTypes::options(),
-            'layouts'    => LayoutTypes::options(),
-            'error'      => Validator::queryParams($request)->string('error', ''),
-            'saved'      => Validator::queryParams($request)->string('saved', '') === '1',
-            'savedMsg'   => Validator::queryParams($request)->string('saved_msg', ''),
+            'title'         => $project->name,
+            'tree'          => $tree !== '' ? $tree : (string) $project->tree_name,
+            'project'       => $project,
+            'pages'         => $repo->listPages($id),
+            'trainingStats' => $exporter->statsForProject($id),
+            'languages'     => Languages::options(),
+            'entryTypes'    => EntryTypes::options(),
+            'layouts'       => LayoutTypes::options(),
+            'error'         => Validator::queryParams($request)->string('error', ''),
+            'saved'         => Validator::queryParams($request)->string('saved', '') === '1',
+            'savedMsg'      => Validator::queryParams($request)->string('saved_msg', ''),
         ]);
         return $this->pageResponse($html, (string) $project->name, $tree, $request);
+    }
+
+    public function postExportTrainingAction(ServerRequestInterface $request): ResponseInterface
+    {
+        @set_time_limit(300);
+        $this->requireAdmin($request);
+        $repo = $this->repo();
+        $body = (array) ($request->getParsedBody() ?? []);
+        $projectId = (int) ($body['project_id'] ?? 0);
+        $tree = (string) ($body['tree'] ?? '');
+        $includeDrafts = !empty($body['include_drafts']);
+        $includeUncertain = !empty($body['include_uncertain']);
+
+        if ($projectId <= 0 || !$repo->getProject($projectId)) {
+            return redirect($this->moduleUrl('Projects', ['tree' => $tree, 'error' => 'Projekt nicht gefunden.']));
+        }
+
+        $exporter = new TrainingDatasetExporter(__DIR__, $repo);
+        $res = $exporter->exportProject($projectId, $includeDrafts, $includeUncertain);
+
+        $msg = sprintf(
+            'Export abgeschlossen: %d Zeilen (TrOCR), %d Blöcke (VLM-JSONL)%s%s%s.',
+            $res['lines_exported'],
+            $res['blocks_exported'],
+            $res['drafts_exported'] > 0 ? sprintf(', %d Entwürfe (separat)', $res['drafts_exported']) : '',
+            $res['skipped_uncertain'] > 0 ? sprintf(', %d mit [?]/... übersprungen', $res['skipped_uncertain']) : '',
+            $res['avg_cer'] !== null ? sprintf(' · Ø CER (KI vs. Korrektur): %.1f%%', $res['avg_cer']) : ''
+        );
+
+        return redirect($this->moduleUrl('ProjectDetail', [
+            'id'        => $projectId,
+            'tree'      => $tree,
+            'saved_msg' => $msg,
+        ]));
     }
 
     // -------------------------------------------------------------------------
@@ -1388,8 +1427,9 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             'quality'     => (string) ($payload['quality'] ?? 'mäßig lesbar'),
         ];
 
-        $importer = new BaptismImporter();
-        $result = $importer->import($tree, $fields, $rawText, $source, $familyXref, $meta);
+        $entryType = (string) ($block->entry_type ?? ($page->entry_type ?? 'taufe'));
+        $importer = new EntryImporter();
+        $result = $importer->import($entryType, $tree, $fields, $rawText, $source, $familyXref, $meta);
         if (!empty($result['success']) && $blockId > 0) {
             $repo->recordImport($blockId, (string) $result['target_type'], (string) $result['xref'], (string) $result['action']);
         }

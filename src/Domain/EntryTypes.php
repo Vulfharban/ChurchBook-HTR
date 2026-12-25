@@ -30,7 +30,7 @@ final class EntryTypes
         'allegata' => [
             'label'       => 'Allegata (Ehe-Beilagen)',
             'gedcom_tag'  => 'NOTE',
-            'mvp_ready'   => false,
+            'mvp_ready'   => true,
             'target_mode' => 'family_note',
             'fields' => [
                 ['key' => 'groom',     'entity_type' => 'person', 'role' => 'groom',    'label' => 'Bräutigam'],
@@ -43,7 +43,7 @@ final class EntryTypes
         'heirat' => [
             'label'       => 'Heirat',
             'gedcom_tag'  => 'MARR',
-            'mvp_ready'   => false,
+            'mvp_ready'   => true,
             'target_mode' => 'family',
             'fields' => [
                 ['key' => 'groom',      'entity_type' => 'person',     'role' => 'groom',   'label' => 'Bräutigam'],
@@ -57,7 +57,7 @@ final class EntryTypes
         'beerdigung' => [
             'label'       => 'Beerdigung',
             'gedcom_tag'  => 'DEAT',
-            'mvp_ready'   => false,
+            'mvp_ready'   => true,
             'target_mode' => 'individual',
             'fields' => [
                 ['key' => 'deceased',   'entity_type' => 'person',     'role' => 'deceased', 'label' => 'Verstorbene/r'],
@@ -70,7 +70,7 @@ final class EntryTypes
         'konfirmation' => [
             'label'       => 'Konfirmation',
             'gedcom_tag'  => 'CONF',
-            'mvp_ready'   => false,
+            'mvp_ready'   => true,
             'target_mode' => 'individual',
             'fields' => [
                 ['key' => 'confirmand', 'entity_type' => 'person', 'role' => 'confirmand',   'label' => 'Konfirmand/in'],
