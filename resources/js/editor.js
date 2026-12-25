@@ -813,7 +813,10 @@
       if (Array.isArray(data.persons) && data.persons.length > 0) {
         html += '<div style="margin-top:6px"><strong>Ähnliche Personen:</strong><ul style="margin:4px 0 0 18px;padding:0">';
         data.persons.forEach((p) => {
-          html += `<li><code>@${escHtml(p.xref)}@</code> ${escHtml(p.name)} ${p.lifespan ? `(${escHtml(p.lifespan)})` : ''} ${p.year_match ? '<span class="htr-badge" style="background:#ffedd5;color:#9a3412">Jahr passt</span>' : ''}</li>`;
+          const badge = p.year_match
+            ? '<span class="htr-badge" style="background:#ffedd5;color:#9a3412">Jahr passt</span>'
+            : (p.phonetic ? '<span class="htr-badge" style="background:#dbeafe;color:#1e40af">Phonetisch</span>' : '');
+          html += `<li><code>@${escHtml(p.xref)}@</code> ${escHtml(p.name)} ${p.lifespan ? `(${escHtml(p.lifespan)})` : ''} ${badge}</li>`;
         });
         html += '</ul></div>';
       }

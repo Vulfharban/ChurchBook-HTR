@@ -9,6 +9,7 @@ use Fisharebest\Webtrees\Individual;
 use Fisharebest\Webtrees\Registry;
 use Fisharebest\Webtrees\Services\SearchService;
 use Fisharebest\Webtrees\Tree;
+use Genea\ChurchBookHtr\Helpers\PhoneticHelper;
 
 /**
  * Checks a Webtrees tree BEFORE creating a new person/family from an HTR entry:
@@ -48,22 +49,37 @@ final class DuplicateChecker
         };
 
         $persons = [];
+        $seenPersonXrefs = [];
         if ($personQuery !== '') {
             $terms = $this->nameTerms($personQuery);
+            $queryPhonetics = array_values(array_filter(array_map([PhoneticHelper::class, 'cologneEncode'], $terms)));
+            $personQueries = [];
             if ($terms !== []) {
+                $personQueries[] = $terms;
+                // Fallback: search by last name only (catches spelling drift in first name like Johann/Johan)
+                if (count($terms) >= 2) {
+                    $personQueries[] = [$terms[count($terms) - 1]];
+                }
+            }
+            foreach ($personQueries as $qTerms) {
+                if (count($persons) >= 12) {
+                    break;
+                }
                 try {
-                    $hits = $search->searchIndividualNames([$tree], $terms, 0, 12);
+                    $hits = $search->searchIndividualNames([$tree], $qTerms, 0, 12);
                     foreach ($hits as $indi) {
-                        if (!$indi instanceof Individual) {
+                        if (!$indi instanceof Individual || isset($seenPersonXrefs[$indi->xref()])) {
                             continue;
                         }
+                        $seenPersonXrefs[$indi->xref()] = true;
+                        $fullName = strip_tags($indi->fullName());
                         $lifespan = trim($indi->lifespan());
                         $yearMatch = false;
                         if ($targetYear > 0) {
                             $eventYear = match ($entryType) {
-                                'beerdigung'   => (int) $indi->getDeathYear(),
+                                'beerdigung'            => (int) $indi->getDeathYear(),
                                 'taufe', 'konfirmation' => (int) $indi->getBirthYear(),
-                                default        => 0,
+                                default                 => 0,
                             };
                             if ($eventYear > 0) {
                                 $yearMatch = abs($eventYear - $targetYear) <= 3;
@@ -76,19 +92,34 @@ final class DuplicateChecker
                                 }
                             }
                         }
+
+                        // Kölner Phonetik match (catches Schmidt/Schmitt, Meyer/Meier/Maier)
+                        $candPhonetics = array_values(array_filter(array_map(
+                            [PhoneticHelper::class, 'cologneEncode'],
+                            $this->nameTerms($fullName)
+                        )));
+                        $phoneticHits = count(array_intersect($queryPhonetics, $candPhonetics));
+                        $score = ($yearMatch ? 50 : 0) + ($phoneticHits * 20);
+                        $reason = $yearMatch
+                            ? 'Jahr passt'
+                            : ($phoneticHits > 0 ? 'Phonetisch ähnlich' : 'Namens-Treffer');
+
                         $persons[] = [
-                            'xref'       => $indi->xref(),
-                            'name'       => strip_tags($indi->fullName()),
-                            'lifespan'   => $lifespan,
-                            'year_match' => $yearMatch,
+                            'xref'         => $indi->xref(),
+                            'name'         => $fullName,
+                            'lifespan'     => $lifespan,
+                            'year_match'   => $yearMatch,
+                            'phonetic'     => $phoneticHits > 0,
+                            'score'        => $score,
+                            'match_reason' => $reason,
                         ];
                     }
-                } catch (\Throwable) {
-                    // Graceful fallback if search throws on malformed query
+                } catch (\Throwable $e) {
+                    error_log('[ChurchBookHTR] DuplicateChecker person search failed: ' . $e->getMessage());
                 }
             }
         }
-        usort($persons, static fn(array $a, array $b): int => ($b['year_match'] <=> $a['year_match']));
+        usort($persons, static fn(array $a, array $b): int => ($b['score'] <=> $a['score']));
         $persons = array_slice($persons, 0, 5);
 
         // Parent / spouse family candidate search
