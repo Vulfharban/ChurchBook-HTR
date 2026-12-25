@@ -23,6 +23,8 @@ use Fisharebest\Webtrees\Menu;
 use Fisharebest\Webtrees\Module\AbstractModule;
 use Fisharebest\Webtrees\Module\ModuleCustomInterface;
 use Fisharebest\Webtrees\Module\ModuleCustomTrait;
+use Fisharebest\Webtrees\Module\ModuleGlobalInterface;
+use Fisharebest\Webtrees\Module\ModuleGlobalTrait;
 use Fisharebest\Webtrees\Module\ModuleMenuInterface;
 use Fisharebest\Webtrees\Module\ModuleMenuTrait;
 use Fisharebest\Webtrees\Registry;
@@ -38,6 +40,7 @@ use Genea\ChurchBookHtr\Services\BaptismImporter;
 use Genea\ChurchBookHtr\Services\BlockSegmenter;
 use Genea\ChurchBookHtr\Services\EntityExtractor;
 use Genea\ChurchBookHtr\Services\EntryImporter;
+use Genea\ChurchBookHtr\Services\GitUpdater;
 use Genea\ChurchBookHtr\Services\HttpClient;
 use Genea\ChurchBookHtr\Services\HtrLogger;
 use Genea\ChurchBookHtr\Services\LocalModelRegistry;
@@ -53,12 +56,15 @@ use function response;
 /**
  * ChurchBook HTR v2 — Project-based, layout-aware church book transcription for Webtrees.
  */
-class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterface, ModuleMenuInterface
+class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterface, ModuleMenuInterface, ModuleGlobalInterface
 {
     use ModuleCustomTrait;
     use ModuleMenuTrait;
+    use ModuleGlobalTrait;
 
     private bool $migrated = false;
+    /** @var array<string, \GdImage|null> */
+    private array $gdCache = [];
 
     public function title(): string
     {
@@ -77,7 +83,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
 
     public function customModuleVersion(): string
     {
-        return '2.0.0-alpha.1';
+        return '2.0.0-alpha.8';
     }
 
     public function customModuleLatestVersionUrl(): string
@@ -127,6 +133,23 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             'member'    => Auth::isMember($tree),
             default     => Auth::isManager($tree),
         };
+    }
+
+    public function headContent(): string
+    {
+        $iconPath = __DIR__ . '/resources/images/htr-icon.png';
+        $ver = is_file($iconPath) ? (string) filemtime($iconPath) : '1';
+        $iconUrl = htmlspecialchars(
+            $this->moduleUrl('Asset', ['file' => 'images/htr-icon.png', 'v' => $ver]),
+            ENT_QUOTES,
+            'UTF-8'
+        );
+        return '<style>'
+            . '.wt-genealogy-menu .menu-htr-v2 > .nav-link::before{'
+            . 'content:"";display:block;width:44px;height:44px;margin:0 auto 2px;'
+            . 'background:url("' . $iconUrl . '") center/contain no-repeat;'
+            . '}'
+            . '</style>';
     }
 
     public function getMenu(Tree $tree): ?Menu
@@ -678,6 +701,31 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         ]));
     }
 
+    public function postDeletePageAction(ServerRequestInterface $request): ResponseInterface
+    {
+        $this->requireManagerOrAdmin($request);
+        $repo = $this->repo();
+        $body = (array) ($request->getParsedBody() ?? []);
+        $pageId = (int) ($body['page_id'] ?? 0);
+        $tree = (string) ($body['tree'] ?? '');
+        $page = $pageId > 0 ? $repo->getPage($pageId) : null;
+        if (!$page) {
+            return redirect($this->moduleUrl('Projects', ['tree' => $tree, 'error' => 'Seite nicht gefunden.']));
+        }
+        $projectId = (int) $page->project_id;
+        $storagePath = (string) ($page->storage_path ?? '');
+        $repo->deletePage($pageId);
+        if ($storagePath !== '' && is_file($storagePath)) {
+            @unlink($storagePath);
+        }
+        HtrLogger::info(__DIR__, 'DeletePage', 'Seite gelöscht', ['page_id' => $pageId, 'file' => (string) $page->filename]);
+        return redirect($this->moduleUrl('ProjectDetail', [
+            'id'        => $projectId,
+            'tree'      => $tree,
+            'saved_msg' => "Seite „{$page->filename}“ wurde gelöscht.",
+        ]));
+    }
+
     public function getProjectDetailAction(ServerRequestInterface $request): ResponseInterface
     {
         $this->requireAdmin($request);
@@ -1095,16 +1143,21 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             ];
         }
 
+        $resolvedTreeName = !empty($project->tree_name) ? (string) $project->tree_name : $tree;
+        $treeObj = $this->treeService()->all()->get($resolvedTreeName);
+        $canImport = Auth::isAdmin() || ($treeObj instanceof Tree && Auth::isManager($treeObj));
+
         $html = $this->renderView('editor', [
             'title'      => 'Editor – ' . $page->filename,
-            'tree'       => !empty($project->tree_name) ? (string) $project->tree_name : $tree,
+            'tree'       => $resolvedTreeName,
             'project'    => $project,
             'page'       => $page,
             'blocksJson' => json_encode($enriched, JSON_UNESCAPED_UNICODE),
             'imageUrl'   => $this->moduleUrl('ScanImage', ['page_id' => $pageId, 'tree' => $tree]),
             'entryTypes' => EntryTypes::ALL,
+            'canImport'  => $canImport,
         ]);
-        return $this->pageResponse($html, 'Editor – ' . $page->filename, !empty($project->tree_name) ? (string) $project->tree_name : $tree, $request);
+        return $this->pageResponse($html, 'Editor – ' . $page->filename, $resolvedTreeName, $request);
     }
 
     public function postSaveBlockAction(ServerRequestInterface $request): ResponseInterface
@@ -1601,19 +1654,23 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
     }
 
     /**
-     * Crops a normalized rectangle from a scan image to a temporary PNG using PHP GD.
+     * Crops a normalized rectangle from a scan image to a temporary file using PHP GD.
+     * Caches decoded source images per request (avoids decoding 48 MP scans repeatedly)
+     * and caps crop width at 1800px as compact JPEG for faster Vision-LLM inference.
      */
     private function cropBlockToTemp(string $srcPath, float $x, float $y, float $w, float $h): ?string
     {
         if (!function_exists('imagecreatefromstring') || !function_exists('imagecrop')) {
             return null;
         }
-        $raw = @file_get_contents($srcPath);
-        if ($raw === false) {
-            return null;
+        if (!array_key_exists($srcPath, $this->gdCache)) {
+            $raw = @file_get_contents($srcPath);
+            $decoded = ($raw !== false) ? @imagecreatefromstring($raw) : false;
+            unset($raw);
+            $this->gdCache[$srcPath] = ($decoded instanceof \GdImage) ? $decoded : null;
         }
-        $im = @imagecreatefromstring($raw);
-        if (!$im) {
+        $im = $this->gdCache[$srcPath];
+        if (!$im instanceof \GdImage) {
             return null;
         }
         $iw = imagesx($im);
@@ -1624,13 +1681,29 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         $ch = max(10, min($ih - $cy, (int) ceil($h * $ih)));
 
         $cropped = @imagecrop($im, ['x' => $cx, 'y' => $cy, 'width' => $cw, 'height' => $ch]);
-        imagedestroy($im);
-        if (!$cropped) {
+        if (!$cropped instanceof \GdImage) {
             return null;
         }
-        $tmp = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'htr_crop_' . uniqid('', true) . '.png';
-        $ok = @imagepng($cropped, $tmp);
-        imagedestroy($cropped);
+
+        // Downscale oversized crops (> 1800px wide) to keep Ollama/Gemini fast & low-VRAM
+        $maxW = 1800;
+        if ($cw > $maxW && function_exists('imagescale')) {
+            $newH = max(10, (int) round($ch * ($maxW / $cw)));
+            $scaled = @imagescale($cropped, $maxW, $newH);
+            if ($scaled instanceof \GdImage) {
+                unset($cropped);
+                $cropped = $scaled;
+            }
+        }
+
+        if (function_exists('imagejpeg')) {
+            $tmp = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'htr_crop_' . uniqid('', true) . '.jpg';
+            $ok = @imagejpeg($cropped, $tmp, 92);
+        } else {
+            $tmp = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'htr_crop_' . uniqid('', true) . '.png';
+            $ok = @imagepng($cropped, $tmp);
+        }
+        unset($cropped);
         return $ok && is_file($tmp) ? $tmp : null;
     }
 
@@ -1716,6 +1789,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
 
         $modelRegistry = new LocalModelRegistry(__DIR__);
         $localModelCfg = LocalModelRegistry::loadConfiguredModels($repo);
+        $gitUpdater = new GitUpdater(__DIR__, $this->customModuleVersion());
 
         $html = $this->renderView('settings', [
             'title'             => 'HTR Provider-Einstellungen',
@@ -1733,10 +1807,25 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             'localModelByLang'  => $localModelCfg['by_language'],
             'languages'         => Languages::options(),
             'rustAvailable'     => is_file(__DIR__ . '/rust_engine/target/release/' . (DIRECTORY_SEPARATOR === '\\' ? 'htr-engine.exe' : 'htr-engine')),
+            'gitStatus'         => $gitUpdater->localStatus(),
             'logTail'           => HtrLogger::tail(__DIR__, 120),
             'saved'             => Validator::queryParams($request)->string('saved', '') === '1',
         ]);
         return $this->pageResponse($html, 'HTR Provider-Einstellungen', $tree, $request);
+    }
+
+    public function postCheckUpdateAction(ServerRequestInterface $request): ResponseInterface
+    {
+        $this->requireManagerOrAdmin($request);
+        $updater = new GitUpdater(__DIR__, $this->customModuleVersion());
+        return response(json_encode($updater->checkForUpdates(), JSON_UNESCAPED_UNICODE), 200, ['Content-Type' => 'application/json']);
+    }
+
+    public function postRunUpdateAction(ServerRequestInterface $request): ResponseInterface
+    {
+        $this->requireManagerOrAdmin($request);
+        $updater = new GitUpdater(__DIR__, $this->customModuleVersion());
+        return response(json_encode($updater->pullFastForward(), JSON_UNESCAPED_UNICODE), 200, ['Content-Type' => 'application/json']);
     }
 
     public function postClearLogAction(ServerRequestInterface $request): ResponseInterface

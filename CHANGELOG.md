@@ -47,6 +47,13 @@
   - Sofortiges `renderZoomBaselines()` nach dem Setzen eines Ankerpunkts im Hauptbild.
   - Neue `LocalModelRegistry`: liest alle trainierten Checkpoints unter `models/` inkl. `training_meta.json` (Samples, Hard-Examples, Holdout-CER, Loss, Epochen, Größe, Device, Datum) und sammelt Dataset-Statistiken pro Sprache (`Zeilen`, `Blöcke`, `Entwürfe`, `Ø CER`).
   - Unterstützung für **mehrere lokale Modelle**: Standard-Modell (`local_model_default`, Vorgabe `webtrees-htr-base-v1`) plus optionale Zuordnung pro Sprache (`local_model_<lang>`) direkt in **Provider & API**; `LocalRustPythonProvider` nutzt diese Auswahl automatisch.
+- **Menü-Icon, Cleanup, Performance, `EntityExtractor` & Git-Updater (`resources/images/htr-icon.png`, `module.php`, `TrainingDatasetExporter.php`, `BaptismImporter.php`, `EntityExtractor.php`, `Repository.php`, `GitUpdater.php`, `project_detail.phtml`, `editor.phtml`, `settings.phtml`):**
+  - Neues transparentes 512×512 Webtrees-Menü-Icon (`CB` über `HTR` vor Kirchenbuchseite) via `ModuleGlobalInterface::headContent()` eingebunden.
+  - `customModuleVersion()` auf `2.0.0-alpha.8` angeglichen; veraltete `imagedestroy()`-Aufrufe in `module.php` und `TrainingDatasetExporter.php` sowie ungenutztes `BaptismImporter::normalizeGedcomDate()` entfernt.
+  - Request-weiter GD-Bild-Cache in `cropBlockToTemp()` plus Downscaling (`max. 1800 px`, JPEG Q92) für schnelle Mehrfach-Blockerkennung auf 48-MP-Scans.
+  - Seite löschen (`postDeletePageAction`, inkl. Scan-Datei) in der Projektübersicht; Manager-Hinweis am Import-Button im Editor für Nicht-Manager.
+  - `EntityExtractor` um Muster für `heirat`, `beerdigung`, `konfirmation` und `allegata` erweitert.
+  - Neuer `GitUpdater` (`src/Services/GitUpdater.php`): Versionsabgleich gegen `origin` (`postCheckUpdateAction`) und sicheres `git pull --ff-only` (`postRunUpdateAction`, nur Manager/Admin, blockiert bei uncommitteten Änderungen).
 
 ## [2.0.0-alpha.7] - 2026-12-24
 

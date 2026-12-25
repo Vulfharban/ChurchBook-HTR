@@ -177,8 +177,15 @@ final class EntityExtractor
             }
         }
 
-        // 2) Birth date (highlighted green; normalized_value holds clean Webtrees/GEDCOM date)
+        // 2) Primary date (birth / marriage / death / confirmation / document)
         $birthMonth = '';
+        $dateRole = match ($entryType) {
+            'heirat'       => 'marriage',
+            'beerdigung'   => 'death',
+            'konfirmation' => 'confirmation',
+            'allegata'     => 'document',
+            default        => 'birth',
+        };
         $birthPattern = '/((?:d\.|den)\s*)?(\d{1,2})(?:st|nd|rd|th|ma|da|tia|ta)?\.?\s*(' . self::MONTH_REGEX . ')(?:\s*[\(\[]\s*([A-Za-zÄÖÜäöüß]+)\s*[\)\]])?(?:\s+(\d{4}))?/iu';
         if (preg_match($birthPattern, $flat, $dm)) {
             $birthRaw = trim($dm[0]);
@@ -186,26 +193,40 @@ final class EntityExtractor
             $birthMonth = $norm['month'];
             $entities[] = [
                 'entity_type'      => 'date',
-                'role'             => 'birth',
+                'role'             => $dateRole,
                 'value'            => $birthRaw,
                 'normalized_value' => $norm['gedcom'],
             ];
         }
 
-        // 3) Baptism date ("getauft d. 26. dito", "getauft d. 26. ej.", "getauft d. 2. February", etc.)
-        $baptPattern = '/(?:getaufft|getauft)\s+((?:(?:d\.|den)\s*)?\d{1,2}(?:st|nd|rd|th|ma|da|tia|ta)?\.?\s*(?:' . self::SAME_MONTH_REGEX . '|' . self::MONTH_REGEX . ')(?:\s*[\(\[]\s*[A-Za-zÄÖÜäöüß]+\s*[\)\]])?(?:\s+\d{4})?)/iu';
-        if (preg_match($baptPattern, $flat, $bm)) {
-            $baptRaw = trim($bm[1]);
-            $norm = self::normalizeDate($baptRaw, $year, $birthMonth);
-            $entities[] = [
-                'entity_type'      => 'date',
-                'role'             => 'baptism',
-                'value'            => $baptRaw,
-                'normalized_value' => $norm['gedcom'],
-            ];
+        // 3) Secondary event date (baptism for taufe, burial for beerdigung)
+        if ($entryType === 'taufe') {
+            $baptPattern = '/(?:getaufft|getauft)\s+((?:(?:d\.|den)\s*)?\d{1,2}(?:st|nd|rd|th|ma|da|tia|ta)?\.?\s*(?:' . self::SAME_MONTH_REGEX . '|' . self::MONTH_REGEX . ')(?:\s*[\(\[]\s*[A-Za-zÄÖÜäöüß]+\s*[\)\]])?(?:\s+\d{4})?)/iu';
+            if (preg_match($baptPattern, $flat, $bm)) {
+                $baptRaw = trim($bm[1]);
+                $norm = self::normalizeDate($baptRaw, $year, $birthMonth);
+                $entities[] = [
+                    'entity_type'      => 'date',
+                    'role'             => 'baptism',
+                    'value'            => $baptRaw,
+                    'normalized_value' => $norm['gedcom'],
+                ];
+            }
+        } elseif ($entryType === 'beerdigung') {
+            $burPattern = '/(?:begraben|beerdigt|sepult\.?)\s+((?:(?:d\.|den)\s*)?\d{1,2}(?:st|nd|rd|th|ma|da|tia|ta)?\.?\s*(?:' . self::SAME_MONTH_REGEX . '|' . self::MONTH_REGEX . ')(?:\s*[\(\[]\s*[A-Za-zÄÖÜäöüß]+\s*[\)\]])?(?:\s+\d{4})?)/iu';
+            if (preg_match($burPattern, $flat, $bm)) {
+                $burRaw = trim($bm[1]);
+                $norm = self::normalizeDate($burRaw, $year, $birthMonth);
+                $entities[] = [
+                    'entity_type'      => 'date',
+                    'role'             => 'burial',
+                    'value'            => $burRaw,
+                    'normalized_value' => $norm['gedcom'],
+                ];
+            }
         }
 
-        // 4) Child name (for Taufe)
+        // 4) Entry-type-specific person extraction
         if ($entryType === 'taufe') {
             if (preg_match('/\b(?:ist\s+)?(?:gebohren|geboren)\s+(?:ein\s+(?:Söhnlein|Töchterlein|Kind)\s*,?\s*)?([A-ZÄÖÜ][A-Za-zÄÖÜäöüß\-\.\[\]\?\s]{2,80}?)(?=\s*(?:,|;|\bgetaufft\b|\bgetauft\b|\bGefattern\b|\bGevattern\b|\bPaten\b|\bTestes\b|$))/iu', $flat, $cm)) {
                 $child = trim($cm[1], " ,.;:");
@@ -215,6 +236,31 @@ final class EntityExtractor
                         'role'        => 'child',
                         'value'       => $child,
                     ];
+                }
+            }
+        } elseif ($entryType === 'heirat' || $entryType === 'allegata') {
+            if (preg_match('/([A-ZÄÖÜ][A-Za-zÄÖÜäöüß\-\.\s]{2,55}?)\s+(?:mit|und|cum)\s+([A-ZÄÖÜ][A-Za-zÄÖÜäöüß\-\.\s]{2,55}?)(?=\s*(?:,|;|\bcopul|\bgetraut|\bZeugen|\bTestes|$))/iu', $flat, $hm)) {
+                $groom = trim($hm[1], " ,.;:");
+                $bride = trim($hm[2], " ,.;:");
+                if ($groom !== '') {
+                    $entities[] = ['entity_type' => 'person', 'role' => 'groom', 'value' => $groom];
+                }
+                if ($bride !== '') {
+                    $entities[] = ['entity_type' => 'person', 'role' => 'bride', 'value' => $bride];
+                }
+            }
+        } elseif ($entryType === 'beerdigung') {
+            if (preg_match('/\b(?:gestorben|begraben|beerdigt|verstorben)\s+(?:ist\s+)?([A-ZÄÖÜ][A-Za-zÄÖÜäöüß\-\.\s]{2,60}?)(?=\s*(?:,|;|\bzu\b|\bin\b|\bex\b|\balt\b|\bbegraben\b|\bbeerdigt\b|$))/iu', $flat, $dm2)) {
+                $dec = trim($dm2[1], " ,.;:");
+                if ($dec !== '') {
+                    $entities[] = ['entity_type' => 'person', 'role' => 'deceased', 'value' => $dec];
+                }
+            }
+        } elseif ($entryType === 'konfirmation') {
+            if (preg_match('/\b(?:konfirmiert|confirmirt)\s+(?:ist\s+)?([A-ZÄÖÜ][A-Za-zÄÖÜäöüß\-\.\s]{2,60}?)(?=\s*(?:,|;|\bSohn\b|\bTochter\b|\bzu\b|\bin\b|$))/iu', $flat, $km)) {
+                $conf = trim($km[1], " ,.;:");
+                if ($conf !== '') {
+                    $entities[] = ['entity_type' => 'person', 'role' => 'confirmand', 'value' => $conf];
                 }
             }
         }

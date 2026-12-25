@@ -423,11 +423,7 @@ final class TrainingDatasetExporter
                 }
             }
         } finally {
-            foreach ($imageCache as $res) {
-                if ($res instanceof \GdImage) {
-                    imagedestroy($res);
-                }
-            }
+            $imageCache = [];
         }
 
         // Write JSONL manifests (deduplicated/merged by id per script)
@@ -529,7 +525,7 @@ final class TrainingDatasetExporter
             return false;
         }
         $ok = @imagepng($cropped, $targetPath);
-        imagedestroy($cropped);
+        unset($cropped);
         return $ok && is_file($targetPath);
     }
 

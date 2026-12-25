@@ -106,6 +106,11 @@ final class Repository
         DB::table('htr_pages')->where('id', $id)->update($data);
     }
 
+    public function deletePage(int $id): void
+    {
+        DB::table('htr_pages')->where('id', $id)->delete();
+    }
+
     /** @return array<int, object> */
     public function listBlocks(int $pageId): array
     {

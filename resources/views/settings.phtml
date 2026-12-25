@@ -228,6 +228,25 @@ ollama pull qwen2.5vl:7b</pre>
 
     <div class="htr-card">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px">
+        <h2 style="margin:0;font-size:17px">Version &amp; Git-Updates</h2>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button type="button" class="htr-btn htr-btn-secondary" id="htr-check-update" style="padding:5px 10px;font-size:12px">Auf Updates prüfen</button>
+          <button type="button" class="htr-btn" id="htr-run-update" style="padding:5px 10px;font-size:12px;display:none">Update installieren (ff-only)</button>
+        </div>
+      </div>
+      <div style="font-size:13px;color:#475569">
+        Version: <strong><code><?= $e($gitStatus['version'] ?? '2.0.0-alpha.8') ?></code></strong>
+        · Branch: <strong><code><?= $e($gitStatus['branch'] ?? '-') ?></code></strong>
+        · Commit: <strong><code><?= $e($gitStatus['commit'] ?? '-') ?></code></strong>
+        <?php if (!empty($gitStatus['dirty'])): ?>
+          · <span class="htr-badge" style="background:#ffedd5;color:#9a3412">lokale Änderungen</span>
+        <?php endif; ?>
+      </div>
+      <div id="htr-update-status" class="htr-toast" style="display:none;margin-top:8px"></div>
+    </div>
+
+    <div class="htr-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px">
         <h2 style="margin:0;font-size:17px">HTR-Protokoll (<code>storage/logs/htr.log</code>)</h2>
         <form method="post" action="<?= $e($moduleUrl('ClearLog', ['tree' => $tree])) ?>" style="margin:0">
           <?= $csrf ?>
@@ -303,6 +322,68 @@ ollama pull qwen2.5vl:7b</pre>
         });
       } catch (e) {
         showTest('Netzwerkfehler: ' + (e && e.message ? e.message : String(e)), false);
+      }
+    });
+
+    const checkUpdBtn = document.getElementById('htr-check-update');
+    const runUpdBtn = document.getElementById('htr-run-update');
+    const updStatus = document.getElementById('htr-update-status');
+    const checkUpdUrl = <?= json_encode($moduleUrl('CheckUpdate', ['tree' => $tree])) ?>;
+    const runUpdUrl = <?= json_encode($moduleUrl('RunUpdate', ['tree' => $tree])) ?>;
+
+    function showUpd(msg, ok) {
+      if (!updStatus) return;
+      updStatus.className = 'htr-toast ' + (ok ? 'ok' : 'err');
+      updStatus.textContent = msg;
+      updStatus.style.display = 'block';
+    }
+
+    checkUpdBtn?.addEventListener('click', async () => {
+      showUpd('Prüfe Git-Remote…', true);
+      if (runUpdBtn) runUpdBtn.style.display = 'none';
+      try {
+        const res = await fetch(checkUpdUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken },
+          body: JSON.stringify({ _csrf: csrfToken }),
+        });
+        const data = await res.json();
+        if (!data.success) {
+          showUpd(data.error || 'Update-Prüfung fehlgeschlagen.', false);
+          return;
+        }
+        if (data.updates_available) {
+          const list = Array.isArray(data.pending_commits) && data.pending_commits.length
+            ? ' | ' + data.pending_commits.slice(0, 3).join(' · ')
+            : '';
+          showUpd(`${data.behind} neue(r) Commit(s) verfügbar (${data.commit} → ${data.remote_commit})${list}`, true);
+          if (runUpdBtn && !data.dirty) runUpdBtn.style.display = 'inline-flex';
+        } else {
+          showUpd(`Aktuell (${data.branch} @ ${data.commit}${data.latest_tag ? ', Tag ' + data.latest_tag : ''}).`, true);
+        }
+      } catch (e) {
+        showUpd('Netzwerkfehler: ' + (e && e.message ? e.message : String(e)), false);
+      }
+    });
+
+    runUpdBtn?.addEventListener('click', async () => {
+      if (!confirm('Fast-Forward-Update jetzt aus dem Git-Remote installieren?')) return;
+      showUpd('Installiere Update (git pull --ff-only)…', true);
+      try {
+        const res = await fetch(runUpdUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken },
+          body: JSON.stringify({ _csrf: csrfToken }),
+        });
+        const data = await res.json();
+        if (data.success) {
+          showUpd((data.message || 'Update installiert.') + ' Bitte Seite neu laden.', true);
+          runUpdBtn.style.display = 'none';
+        } else {
+          showUpd(data.error || 'Update fehlgeschlagen.', false);
+        }
+      } catch (e) {
+        showUpd('Netzwerkfehler: ' + (e && e.message ? e.message : String(e)), false);
       }
     });
   </script>
