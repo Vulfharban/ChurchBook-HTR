@@ -97,9 +97,38 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         $this->ensureMigrated();
     }
 
+    private const VALID_MENU_ROLES = ['admin', 'manager', 'moderator', 'editor', 'member'];
+
+    private function menuMinRole(): string
+    {
+        try {
+            $role = strtolower(trim($this->repo()->getSetting('menu_min_role', 'manager')));
+            return in_array($role, self::VALID_MENU_ROLES, true) ? $role : 'manager';
+        } catch (\Throwable) {
+            return 'manager';
+        }
+    }
+
+    private function userMeetsRole(string $minRole, ?Tree $tree): bool
+    {
+        if (Auth::isAdmin()) {
+            return true;
+        }
+        if ($minRole === 'admin' || $tree === null) {
+            return false;
+        }
+        return match ($minRole) {
+            'manager'   => Auth::isManager($tree),
+            'moderator' => Auth::isModerator($tree),
+            'editor'    => Auth::isEditor($tree),
+            'member'    => Auth::isMember($tree),
+            default     => Auth::isManager($tree),
+        };
+    }
+
     public function getMenu(Tree $tree): ?Menu
     {
-        if (!Auth::isManager($tree)) {
+        if (!$this->userMeetsRole($this->menuMinRole(), $tree)) {
             return null;
         }
         $url = route('module', [
@@ -152,7 +181,26 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         $tree = $treeName !== '' ? $this->treeService()->all()->get($treeName) : null;
         if ($tree instanceof Tree) {
             Auth::checkComponentAccess($this, 'menu', $tree, Auth::user());
-            if (!Auth::isManager($tree)) {
+            if (!$this->userMeetsRole($this->menuMinRole(), $tree)) {
+                throw new \Fisharebest\Webtrees\Http\Exceptions\HttpAccessDeniedException();
+            }
+            return;
+        }
+        if (!Auth::isAdmin()) {
+            throw new \Fisharebest\Webtrees\Http\Exceptions\HttpAccessDeniedException();
+        }
+    }
+
+    /**
+     * Settings (API keys & minimum menu role) stay restricted to Manager / Admin.
+     */
+    private function requireManagerOrAdmin(ServerRequestInterface $request): void
+    {
+        $treeName = Validator::queryParams($request)->string('tree', '');
+        $tree = $treeName !== '' ? $this->treeService()->all()->get($treeName) : null;
+        if ($tree instanceof Tree) {
+            Auth::checkComponentAccess($this, 'menu', $tree, Auth::user());
+            if (!Auth::isAdmin() && !Auth::isManager($tree)) {
                 throw new \Fisharebest\Webtrees\Http\Exceptions\HttpAccessDeniedException();
             }
             return;
@@ -1510,7 +1558,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
 
     public function getSettingsAction(ServerRequestInterface $request): ResponseInterface
     {
-        $this->requireAdmin($request);
+        $this->requireManagerOrAdmin($request);
         $repo = $this->repo();
         $tree = Validator::queryParams($request)->string('tree', '');
 
@@ -1522,6 +1570,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             'title'             => 'HTR Provider-Einstellungen',
             'tree'              => $tree,
             'preferredProvider' => $repo->getSetting('preferred_provider', '') ?: $defaultPref,
+            'menuMinRole'       => $this->menuMinRole(),
             'geminiKeySet'      => $geminiKey !== '',
             'geminiModel'       => $repo->getSetting('gemini_model', 'gemini-2.0-flash'),
             'ollamaUrl'         => $repo->getSetting('ollama_url', 'http://localhost:11434'),
@@ -1535,11 +1584,17 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
 
     public function postSaveSettingsAction(ServerRequestInterface $request): ResponseInterface
     {
-        $this->requireAdmin($request);
+        $this->requireManagerOrAdmin($request);
         $repo = $this->repo();
         $body = (array) ($request->getParsedBody() ?? []);
         $tree = (string) ($body['tree'] ?? '');
 
+        if (array_key_exists('menu_min_role', $body)) {
+            $role = strtolower(trim((string) $body['menu_min_role']));
+            if (in_array($role, self::VALID_MENU_ROLES, true)) {
+                $repo->setSetting('menu_min_role', $role);
+            }
+        }
         foreach (['preferred_provider', 'gemini_model', 'ollama_url', 'ollama_model'] as $key) {
             if (array_key_exists($key, $body)) {
                 $repo->setSetting($key, trim((string) $body[$key]));
@@ -1558,7 +1613,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
 
     public function postTestOllamaAction(ServerRequestInterface $request): ResponseInterface
     {
-        $this->requireAdmin($request);
+        $this->requireManagerOrAdmin($request);
         $repo = $this->repo();
         $payload = json_decode((string) $request->getBody(), true) ?: (array) ($request->getParsedBody() ?? []);
         $url = rtrim(trim((string) ($payload['ollama_url'] ?? '')), '/');
