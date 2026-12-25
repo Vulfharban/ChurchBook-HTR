@@ -41,6 +41,7 @@ use Genea\ChurchBookHtr\Services\EntryImporter;
 use Genea\ChurchBookHtr\Services\HttpClient;
 use Genea\ChurchBookHtr\Services\HtrLogger;
 use Genea\ChurchBookHtr\Services\Repository;
+use Genea\ChurchBookHtr\Services\TextMerge;
 use Genea\ChurchBookHtr\Services\TrainingDatasetExporter;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -1232,7 +1233,8 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
 
         $raw = @file_get_contents((string) $page->storage_path);
         $im = $raw !== false ? @imagecreatefromstring($raw) : false;
-        if (!$im) {
+        unset($raw);
+        if (!$im instanceof \GdImage) {
             return response(json_encode(['success' => false, 'error' => 'Bild konnte nicht geladen werden.'], JSON_UNESCAPED_UNICODE), 400, ['Content-Type' => 'application/json']);
         }
         $iw = imagesx($im);
@@ -1242,32 +1244,66 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         $cw = max(10, min($iw - $cx, (int) ceil((float) $blk->w * $iw)));
         $ch = max(10, min($ih - $cy, (int) ceil((float) $blk->h * $ih)));
         $crop = @imagecrop($im, ['x' => $cx, 'y' => $cy, 'width' => $cw, 'height' => $ch]);
-        imagedestroy($im);
-        if (!$crop) {
+        unset($im);
+        if (!$crop instanceof \GdImage) {
             return response(json_encode(['success' => false, 'error' => 'Block-Zuschnitt fehlgeschlagen.'], JSON_UNESCAPED_UNICODE), 400, ['Content-Type' => 'application/json']);
         }
 
-        // Sample dark ink density per row (stride for speed on high-res scans)
-        $stepX = max(1, (int) floor($cw / 360));
+        // 1) Adaptive paper background luminance (75th percentile inside block)
+        $xStart = (int) ($cw * 0.04);
+        $xEnd   = (int) ($cw * 0.96);
+        $stepX  = max(1, (int) floor(($xEnd - $xStart) / 300));
+        $bgSamples = [];
+        $bgStepY = max(1, (int) floor($ch / 40));
+        $bgStepX = max($stepX, (int) floor(($xEnd - $xStart) / 40));
+        for ($y = 0; $y < $ch; $y += $bgStepY) {
+            for ($x = $xStart; $x < $xEnd; $x += $bgStepX) {
+                $rgb = imagecolorat($crop, $x, $y);
+                $r = ($rgb >> 16) & 0xFF;
+                $g = ($rgb >> 8) & 0xFF;
+                $b = $rgb & 0xFF;
+                $bgSamples[] = (int) (($r * 299 + $g * 587 + $b * 114) / 1000);
+            }
+        }
+        sort($bgSamples);
+        $bgLum = $bgSamples !== [] ? $bgSamples[(int) floor(count($bgSamples) * 0.75)] : 220;
+        $inkCutoff = max(90, min(195, (int) round($bgLum * 0.74)));
+
+        // 2) Row ink density & horizontal ink bounds (suppress solid-black border rows)
         $rowInk = array_fill(0, $ch, 0.0);
+        $rowFirstX = array_fill(0, $ch, -1);
+        $rowLastX  = array_fill(0, $ch, -1);
         for ($y = 0; $y < $ch; $y++) {
             $dark = 0;
             $samples = 0;
-            for ($x = (int) ($cw * 0.03); $x < (int) ($cw * 0.97); $x += $stepX) {
+            $firstX = -1;
+            $lastX = -1;
+            for ($x = $xStart; $x < $xEnd; $x += $stepX) {
                 $rgb = imagecolorat($crop, $x, $y);
                 $r = ($rgb >> 16) & 0xFF;
                 $g = ($rgb >> 8) & 0xFF;
                 $b = $rgb & 0xFF;
                 $lum = ($r * 299 + $g * 587 + $b * 114) / 1000;
-                if ($lum < 155) {
+                if ($lum < $inkCutoff) {
                     $dark++;
+                    if ($firstX < 0) {
+                        $firstX = $x;
+                    }
+                    $lastX = $x;
                 }
                 $samples++;
             }
-            $rowInk[$y] = $samples > 0 ? ($dark / $samples) : 0.0;
+            $density = $samples > 0 ? ($dark / $samples) : 0.0;
+            if ($density > 0.72) {
+                $rowInk[$y] = 0.0;
+            } else {
+                $rowInk[$y] = $density;
+                $rowFirstX[$y] = $firstX;
+                $rowLastX[$y]  = $lastX;
+            }
         }
 
-        // Smooth with a small vertical window
+        // 3) Smooth with a small vertical window
         $smooth = array_fill(0, $ch, 0.0);
         for ($y = 0; $y < $ch; $y++) {
             $sum = 0.0;
@@ -1282,10 +1318,14 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             $smooth[$y] = $cnt > 0 ? ($sum / $cnt) : 0.0;
         }
 
-        $maxVal = max($smooth) ?: 0.01;
-        $meanVal = array_sum($smooth) / max(1, count($smooth));
-        $threshold = max($meanVal * 0.85, $maxVal * 0.22);
-        $minBandH = max(6, (int) ($ch * 0.035));
+        // Robust percentile threshold (immune to dark outliers & scanner borders)
+        $sortedSmooth = $smooth;
+        sort($sortedSmooth);
+        $p25 = $sortedSmooth[(int) floor($ch * 0.25)];
+        $p90 = $sortedSmooth[(int) floor($ch * 0.90)];
+        $spread = max(0.0, $p90 - $p25);
+        $threshold = max(0.020, min(0.16, $p25 + $spread * 0.22));
+        $minBandH = max(6, (int) ($ch * 0.03));
 
         $bands = [];
         $inBand = false;
@@ -1305,25 +1345,43 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             $bands[] = [$startY, $ch];
         }
 
-        imagedestroy($crop);
+        unset($crop);
 
         // Preserve any existing line texts in order if the user already typed some
         $existingLines = $repo->listLines($blockId);
         $detected = [];
+        $padX = max(4, (int) ($cw * 0.015));
         foreach ($bands as $i => [$y0, $y1]) {
-            $normX0 = max(0.0, min(1.0, (float) $blk->x + 0.02 * (float) $blk->w));
-            $normX1 = max(0.0, min(1.0, (float) $blk->x + 0.98 * (float) $blk->w));
+            $minX = $cw;
+            $maxX = 0;
+            for ($yy = $y0; $yy < $y1; $yy++) {
+                if ($rowFirstX[$yy] >= 0 && $rowFirstX[$yy] < $minX) {
+                    $minX = $rowFirstX[$yy];
+                }
+                if ($rowLastX[$yy] > $maxX) {
+                    $maxX = $rowLastX[$yy];
+                }
+            }
+            if ($maxX <= $minX || ($maxX - $minX) < ($cw * 0.15)) {
+                $minX = $xStart;
+                $maxX = $xEnd;
+            } else {
+                $minX = max(0, $minX - $padX);
+                $maxX = min($cw, $maxX + $padX);
+            }
+            $normX0 = max(0.0, min(1.0, (float) $blk->x + ($minX / $cw) * (float) $blk->w));
+            $normX1 = max(0.0, min(1.0, (float) $blk->x + ($maxX / $cw) * (float) $blk->w));
             $normY0 = max(0.0, min(1.0, (float) $blk->y + ($y0 / $ch) * (float) $blk->h));
             $normH  = max(0.012, min(1.0 - $normY0, (($y1 - $y0) / $ch) * (float) $blk->h));
             $baseY  = max(0.0, min(1.0, $normY0 + $normH * 0.88));
             $prevText = isset($existingLines[$i]) ? (string) ($existingLines[$i]->text ?? '') : '';
             $detected[] = [
                 'sort_order' => $i,
-                'x'          => $normX0,
-                'y'          => $normY0,
-                'w'          => max(0.02, $normX1 - $normX0),
-                'h'          => $normH,
-                'baseline'   => [[$normX0, $baseY], [$normX1, $baseY]],
+                'x'          => round($normX0, 5),
+                'y'          => round($normY0, 5),
+                'w'          => round(max(0.02, $normX1 - $normX0), 5),
+                'h'          => round($normH, 5),
+                'baseline'   => [[round($normX0, 5), round($baseY, 5)], [round($normX1, 5), round($baseY, 5)]],
                 'text'       => $prevText,
                 'confidence' => 0.8,
             ];
@@ -1464,7 +1522,33 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
                 $entities = (new EntityExtractor())->extract($mergedText, (string) $blk->entry_type);
             }
             $avgConf = $confCnt > 0 ? ($confSum / $confCnt) : 0.0;
-            $repo->updateBlockRecognition((int) $blk->id, $mergedText, $avgConf, $lines, $entities, $keepManual);
+
+            // Strict user-text protection: NEVER overwrite existing user text completely!
+            // If corrected_text already exists, only uncertain words (?, [?], [??], ...) may be replaced.
+            $existingUserText = (string) ($blk->corrected_text ?? '');
+            $replacements = [];
+            if (trim($existingUserText) !== '') {
+                if (TextMerge::hasUncertainTokens($existingUserText)) {
+                    $mergeRes = TextMerge::mergeUncertainWords($existingUserText, $mergedText);
+                    $replacements = $mergeRes['replaced'];
+                    $repo->updateBlockRecognition((int) $blk->id, $mergedText, $avgConf, $lines, $entities, true);
+                    if ($replacements !== []) {
+                        $repo->updateBlockGeometryAndText((int) $blk->id, [
+                            'corrected_text' => $mergeRes['merged'],
+                        ]);
+                        $reExtracted = (new EntityExtractor())->extract($mergeRes['merged'], (string) $blk->entry_type);
+                        if ($reExtracted !== []) {
+                            $repo->replaceBlockEntities((int) $blk->id, $reExtracted);
+                        }
+                    }
+                } else {
+                    // User text has no uncertain markers -> store raw_text only, preserve corrected_text verbatim
+                    $repo->updateBlockRecognition((int) $blk->id, $mergedText, $avgConf, $lines, $entities, true);
+                }
+            } else {
+                $repo->updateBlockRecognition((int) $blk->id, $mergedText, $avgConf, $lines, $entities, false);
+            }
+
             $fresh = $repo->getBlock((int) $blk->id);
 
             $updated[] = [
@@ -1475,6 +1559,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
                 'confidence'     => $avgConf,
                 'lines'          => $this->decodeLines($repo->listLines((int) $blk->id)),
                 'entities'       => $repo->listEntities((int) $blk->id),
+                'replacements'   => $replacements,
             ];
         }
 

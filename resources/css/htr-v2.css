@@ -135,16 +135,24 @@ body.htr-v2,
   position: absolute; inset: 0; width: 100%; height: 100%;
   pointer-events: none; z-index: 8; overflow: visible;
 }
-.htr-baseline-path {
-  fill: none; stroke: #22c55e; stroke-width: 2.5;
+.htr-baseline-hit {
+  fill: none; stroke: transparent; stroke-width: 22;
   pointer-events: stroke; cursor: copy;
 }
-.htr-baseline-path.active { stroke: #facc15; stroke-width: 3; }
+.htr-baseline-path {
+  fill: none; stroke: #22c55e; stroke-width: 3;
+  pointer-events: none;
+}
+.htr-baseline-path.active { stroke: #facc15; stroke-width: 3.5; }
 .htr-baseline-pt {
-  fill: #fff; stroke: #15803d; stroke-width: 2;
+  fill: #fff; stroke: #15803d; stroke-width: 2.5;
   pointer-events: all; cursor: grab;
 }
 .htr-baseline-pt:hover { fill: #facc15; stroke: #854d0e; }
+.htr-baseline-label {
+  font-size: 20px; font-weight: 700; fill: #15803d;
+  pointer-events: none; paint-order: stroke; stroke: #fff; stroke-width: 5px;
+}
 .htr-line-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
 .htr-line-item { display: flex; gap: 6px; align-items: center; }
 .htr-line-item span { font-size: 11px; color: var(--htr-muted); width: 26px; text-align: right; }

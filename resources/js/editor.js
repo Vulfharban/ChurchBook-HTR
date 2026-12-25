@@ -152,6 +152,31 @@
     return ln.baseline;
   }
 
+  function insertBaselinePoint(pts, p) {
+    let insertAt = pts.length;
+    let bestDist = Infinity;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const ax = Number(pts[i][0]), ay = Number(pts[i][1]);
+      const bx = Number(pts[i + 1][0]), by = Number(pts[i + 1][1]);
+      const dx = bx - ax, dy = by - ay;
+      const lenSq = Math.max(dx * dx + dy * dy, 1e-9);
+      const t = clamp(((p.x - ax) * dx + (p.y - ay) * dy) / lenSq, 0, 1);
+      const cx = ax + t * dx, cy = ay + t * dy;
+      const d = (p.x - cx) ** 2 + (p.y - cy) ** 2;
+      if (d < bestDist) { bestDist = d; insertAt = i + 1; }
+    }
+    pts.splice(insertAt, 0, [p.x, p.y]);
+    return insertAt;
+  }
+
+  function syncLineBoxFromBaseline(ln, pts) {
+    const xs = pts.map((q) => Number(q[0]));
+    const ys = pts.map((q) => Number(q[1]));
+    ln.x = Math.min(...xs);
+    ln.w = Math.max(0.02, Math.max(...xs) - ln.x);
+    ln.y = clamp(Math.min(...ys) - Number(ln.h || 0.03), 0, 1);
+  }
+
   function renderBaselines(activeBlock) {
     if (!overlay || !activeBlock || !Array.isArray(activeBlock.lines) || activeBlock.lines.length === 0) return;
     const svgNS = 'http://www.w3.org/2000/svg';
@@ -160,42 +185,56 @@
     svg.setAttribute('viewBox', '0 0 1000 1000');
     svg.setAttribute('preserveAspectRatio', 'none');
 
-    activeBlock.lines.forEach((ln) => {
+    activeBlock.lines.forEach((ln, lineIdx) => {
       const pts = ensureLineBaseline(ln);
       const pathStr = pts.map((p) => `${(Number(p[0]) * 1000).toFixed(1)},${(Number(p[1]) * 1000).toFixed(1)}`).join(' ');
+
       const poly = document.createElementNS(svgNS, 'polyline');
       poly.setAttribute('class', 'htr-baseline-path');
       poly.setAttribute('points', pathStr);
-      poly.setAttribute('title', 'Klick auf Linie = neuen Biegepunkt einsetzen');
 
-      // Click anywhere on polyline to insert a new bend point at that exact position
-      poly.addEventListener('mousedown', (ev) => {
+      // Wide invisible hit-area so clicking anywhere near the line inserts & drags a new anchor point
+      const hit = document.createElementNS(svgNS, 'polyline');
+      hit.setAttribute('class', 'htr-baseline-hit');
+      hit.setAttribute('points', pathStr);
+      hit.setAttribute('title', `Z${lineIdx + 1}: Klick = neuen Ankerpunkt setzen & ziehen | Rechtsklick = Zeile löschen`);
+      hit.addEventListener('mousedown', (ev) => {
         if (ev.button !== 0 || drawMode) return;
         ev.stopPropagation();
         ev.preventDefault();
         const p = relPoint(ev);
-        // Find closest segment
-        let insertAt = pts.length;
-        let bestDist = Infinity;
-        for (let i = 0; i < pts.length - 1; i++) {
-          const ax = Number(pts[i][0]), ay = Number(pts[i][1]);
-          const bx = Number(pts[i + 1][0]), by = Number(pts[i + 1][1]);
-          const dx = bx - ax, dy = by - ay;
-          const lenSq = Math.max(dx * dx + dy * dy, 1e-9);
-          const t = clamp(((p.x - ax) * dx + (p.y - ay) * dy) / lenSq, 0, 1);
-          const cx = ax + t * dx, cy = ay + t * dy;
-          const d = (p.x - cx) ** 2 + (p.y - cy) ** 2;
-          if (d < bestDist) {
-            bestDist = d;
-            insertAt = i + 1;
-          }
-        }
-        pts.splice(insertAt, 0, [p.x, p.y]);
+        const insertedIdx = insertBaselinePoint(pts, p);
         ln.baseline = pts;
+        syncLineBoxFromBaseline(ln, pts);
         renderOverlay();
-        setStatus('Neuer Zeilen-Punkt gesetzt — einfach ziehen zum Anpassen (Rechtsklick löscht Punkt).', true);
+        setStatus(`Ankerpunkt auf Z${lineIdx + 1} gesetzt — direkt ziehen zum Verschieben (Rechtsklick auf Punkt löscht).`, true);
+        function onMove(mv) {
+          const mp = relPoint(mv);
+          pts[insertedIdx] = [mp.x, mp.y];
+          ln.baseline = pts;
+          syncLineBoxFromBaseline(ln, pts);
+          renderOverlay();
+          if (zoomOpen) renderZoomBaselines(activeBlock);
+        }
+        function onUp() {
+          window.removeEventListener('mousemove', onMove);
+          window.removeEventListener('mouseup', onUp);
+        }
+        window.addEventListener('mousemove', onMove);
+        window.addEventListener('mouseup', onUp);
       });
+      hit.addEventListener('contextmenu', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (confirm(`Zeile Z${lineIdx + 1} wirklich löschen?`)) {
+          activeBlock.lines.splice(lineIdx, 1);
+          renderAll();
+          setStatus(`Zeile Z${lineIdx + 1} gelöscht.`, true);
+        }
+      });
+
       svg.appendChild(poly);
+      svg.appendChild(hit);
 
       // Draggable control points (right-click removes if > 2 points)
       pts.forEach((pt, pi) => {
@@ -203,7 +242,7 @@
         c.setAttribute('class', 'htr-baseline-pt');
         c.setAttribute('cx', (Number(pt[0]) * 1000).toFixed(1));
         c.setAttribute('cy', (Number(pt[1]) * 1000).toFixed(1));
-        c.setAttribute('r', '7');
+        c.setAttribute('r', '8');
 
         c.addEventListener('mousedown', (ev) => {
           if (ev.button !== 0 || drawMode) return;
@@ -213,13 +252,9 @@
             const p = relPoint(mv);
             pts[pi] = [p.x, p.y];
             ln.baseline = pts;
-            // Sync line bbox roughly to baseline span
-            const xs = pts.map((q) => Number(q[0]));
-            const ys = pts.map((q) => Number(q[1]));
-            ln.x = Math.min(...xs);
-            ln.w = Math.max(0.02, Math.max(...xs) - ln.x);
-            ln.y = clamp(Math.min(...ys) - Number(ln.h || 0.03), 0, 1);
+            syncLineBoxFromBaseline(ln, pts);
             renderOverlay();
+            if (zoomOpen) renderZoomBaselines(activeBlock);
           }
           function onUp() {
             window.removeEventListener('mousemove', onMove);
@@ -239,6 +274,7 @@
           pts.splice(pi, 1);
           ln.baseline = pts;
           renderOverlay();
+          if (zoomOpen) renderZoomBaselines(activeBlock);
         });
         svg.appendChild(c);
       });
@@ -383,7 +419,7 @@
       return { x: clamp(bx + lx * bw, 0, 1), y: clamp(by + ly * bh, 0, 1) };
     }
 
-    b.lines.forEach((ln) => {
+    b.lines.forEach((ln, lineIdx) => {
       const pts = ensureLineBaseline(ln);
       const toLocal = (p) => [
         ((Number(p[0]) - bx) / bw) * 1000,
@@ -397,29 +433,57 @@
       const poly = document.createElementNS(svgNS, 'polyline');
       poly.setAttribute('class', 'htr-baseline-path');
       poly.setAttribute('points', pathStr);
-      poly.addEventListener('mousedown', (ev) => {
+
+      const hit = document.createElementNS(svgNS, 'polyline');
+      hit.setAttribute('class', 'htr-baseline-hit');
+      hit.setAttribute('points', pathStr);
+      hit.setAttribute('title', `Z${lineIdx + 1}: Klick = neuen Ankerpunkt setzen & ziehen | Rechtsklick = Zeile löschen`);
+      hit.addEventListener('mousedown', (ev) => {
         if (ev.button !== 0) return;
         ev.stopPropagation();
         ev.preventDefault();
         const p = relZoomPoint(ev);
-        let insertAt = pts.length;
-        let bestDist = Infinity;
-        for (let i = 0; i < pts.length - 1; i++) {
-          const ax = Number(pts[i][0]), ay = Number(pts[i][1]);
-          const px = Number(pts[i + 1][0]), py = Number(pts[i + 1][1]);
-          const dx = px - ax, dy = py - ay;
-          const lenSq = Math.max(dx * dx + dy * dy, 1e-9);
-          const t = clamp(((p.x - ax) * dx + (p.y - ay) * dy) / lenSq, 0, 1);
-          const d = (p.x - (ax + t * dx)) ** 2 + (p.y - (ay + t * dy)) ** 2;
-          if (d < bestDist) { bestDist = d; insertAt = i + 1; }
-        }
-        pts.splice(insertAt, 0, [p.x, p.y]);
+        const insertedIdx = insertBaselinePoint(pts, p);
         ln.baseline = pts;
+        syncLineBoxFromBaseline(ln, pts);
         renderOverlay();
         renderZoomBaselines(b);
-        setStatus('Biegepunkt im Zoom gesetzt — ziehen zum Anpassen, Rechtsklick löscht.', true);
+        setStatus(`Ankerpunkt auf Z${lineIdx + 1} gesetzt — direkt ziehen zum Verschieben (Rechtsklick auf Punkt löscht).`, true);
+        function onMove(mv) {
+          const mp = relZoomPoint(mv);
+          pts[insertedIdx] = [mp.x, mp.y];
+          ln.baseline = pts;
+          syncLineBoxFromBaseline(ln, pts);
+          renderOverlay();
+          renderZoomBaselines(b);
+        }
+        function onUp() {
+          window.removeEventListener('mousemove', onMove);
+          window.removeEventListener('mouseup', onUp);
+        }
+        window.addEventListener('mousemove', onMove);
+        window.addEventListener('mouseup', onUp);
       });
+      hit.addEventListener('contextmenu', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (confirm(`Zeile Z${lineIdx + 1} wirklich löschen?`)) {
+          b.lines.splice(lineIdx, 1);
+          renderAll();
+          setStatus(`Zeile Z${lineIdx + 1} gelöscht.`, true);
+        }
+      });
+
+      const [lblX, lblY] = toLocal(pts[0]);
+      const lbl = document.createElementNS(svgNS, 'text');
+      lbl.setAttribute('class', 'htr-baseline-label');
+      lbl.setAttribute('x', Math.max(4, lblX - 28).toFixed(1));
+      lbl.setAttribute('y', (lblY + 6).toFixed(1));
+      lbl.textContent = `Z${lineIdx + 1}`;
+
       zoomSvg.appendChild(poly);
+      zoomSvg.appendChild(hit);
+      zoomSvg.appendChild(lbl);
 
       pts.forEach((pt, pi) => {
         const [lx, ly] = toLocal(pt);
@@ -427,7 +491,7 @@
         c.setAttribute('class', 'htr-baseline-pt');
         c.setAttribute('cx', lx.toFixed(1));
         c.setAttribute('cy', ly.toFixed(1));
-        c.setAttribute('r', '9');
+        c.setAttribute('r', '10');
         c.addEventListener('mousedown', (ev) => {
           if (ev.button !== 0) return;
           ev.stopPropagation();
@@ -436,11 +500,7 @@
             const p = relZoomPoint(mv);
             pts[pi] = [p.x, p.y];
             ln.baseline = pts;
-            const xs = pts.map((q) => Number(q[0]));
-            const ys = pts.map((q) => Number(q[1]));
-            ln.x = Math.min(...xs);
-            ln.w = Math.max(0.02, Math.max(...xs) - ln.x);
-            ln.y = clamp(Math.min(...ys) - Number(ln.h || 0.03), 0, 1);
+            syncLineBoxFromBaseline(ln, pts);
             renderOverlay();
             renderZoomBaselines(b);
           }
@@ -454,7 +514,10 @@
         c.addEventListener('contextmenu', (ev) => {
           ev.preventDefault();
           ev.stopPropagation();
-          if (pts.length <= 2) return;
+          if (pts.length <= 2) {
+            setStatus('Eine Zeile benötigt mindestens 2 Punkte.', false);
+            return;
+          }
           pts.splice(pi, 1);
           ln.baseline = pts;
           renderOverlay();
@@ -858,23 +921,8 @@
     const provider = document.getElementById('htr-provider-select')?.value || '';
     const keepManual = !!document.getElementById('htr-keep-manual')?.checked;
 
-    if (!keepManual) {
-      if (onlyBlockId) {
-        const target = blocks.find((x) => Number(x.id) === Number(onlyBlockId));
-        if (target && (String(target.corrected_text || '').trim() !== '' || target.status === 'edited' || target.status === 'imported')) {
-          if (!confirm('Dieser Block enthält bereits manuell bearbeiteten Text. Soll er wirklich überschrieben werden?')) {
-            return;
-          }
-        }
-      } else {
-        const hasEdited = blocks.some((x) => x.status === 'edited' || String(x.corrected_text || '').trim() !== '');
-        if (hasEdited && !confirm('Mindestens ein Block enthält bereits Text. Wirklich neu berechnen und überschreiben?')) {
-          return;
-        }
-      }
-    }
-
-    setStatus(onlyBlockId ? 'Block wird zugeschnitten & erkannt…' : 'Alle Blöcke werden zugeschnitten & erkannt…', true);
+    // User text is NEVER wiped completely anymore; backend only merges uncertain tokens (?, [?], ...)
+    setStatus(onlyBlockId ? 'Block wird geprüft (nur fragliche Stellen werden ergänzt)…' : 'Alle Blöcke werden geprüft (Benutzertext bleibt geschützt)…', true);
     try {
       const res = await fetch(cfg.recognizeUrl, {
         method: 'POST',
@@ -896,6 +944,7 @@
         return;
       }
       if (providerLabel && data.provider) providerLabel.textContent = data.provider;
+      const allRepl = [];
       (data.blocks || []).forEach((ub) => {
         const local = blocks.find((b) => Number(b.id) === Number(ub.id));
         if (local) {
@@ -906,10 +955,14 @@
           local.lines = ub.lines || [];
           local.entities = ub.entities || [];
         }
+        (ub.replacements || []).forEach((r) => allRepl.push(`${r.from} → ${r.to}`));
       });
       renderAll();
+      const replInfo = allRepl.length > 0
+        ? ` Ergänzte fragliche Stellen: ${allRepl.join(', ')} (restlicher Benutzertext unverändert).`
+        : '';
       const warn = data.warnings && data.warnings.length ? ` (Hinweis: ${data.warnings.join(' | ')})` : '';
-      setStatus(`${(data.blocks || []).length} Block/Blöcke über „${data.provider}“ erkannt.${warn}`, true);
+      setStatus(`${(data.blocks || []).length} Block/Blöcke über „${data.provider}“ geprüft.${replInfo}${warn}`, true);
     } catch (err) {
       setStatus('Netzwerk-/JS-Fehler: ' + (err && err.message ? err.message : String(err)), false);
     }

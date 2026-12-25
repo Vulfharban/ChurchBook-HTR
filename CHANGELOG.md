@@ -36,6 +36,12 @@
 - **HTR-Logdatei & Log-Viewer (`src/Services/HtrLogger.php`, `module.php`, `resources/views/settings.phtml`):**
   - Rotierendes Logfile `storage/logs/htr.log` (max. 2 MB, automatisches Maskieren von `AIza...` / `Bearer ...` Keys).
   - Protokolliert `RerunPage`, `ExportTraining` und `Import`; die letzten 120 Zeilen sind direkt unter **Provider & API** einsehbar und per Button leerbar (nur Manager/Admin).
+- **Strikter Schutz von Benutzertexten (`src/Services/TextMerge.php`, `module.php`, `resources/js/editor.js`):**
+  - Das Modell überschreibt Benutzertext (`corrected_text`) **nie** mehr komplett.
+  - Bei erneutem Lauf werden gezielt **nur fragliche Wörter** (`Wort?`, `[?]`, `[??]`, `...`, `...?`) anhand von Nachbar-Ankern ergänzt (Satzzeichen bleiben erhalten; die KI-Gesamtausgabe wird zum Vergleich in `raw_text` gespeichert).
+- **Zeilenerkennung & interaktive Baseline-Ankerpunkte (`module.php`, `resources/js/editor.js`, `resources/css/htr-v2.css`):**
+  - `postDetectLinesAction` auf adaptive 75.-Perzentil-Hintergrundschwelle, robuste `p25`/`p90`-Zeilenschwelle, Rand-Unterdrückung, horizontales Text-Trimming und PHP-8.5-sauberes `unset($im)` umgestellt.
+  - Breite unsichtbare Klickfläche (`.htr-baseline-hit`, `stroke-width: 22`) entlang jeder Linie: **Klick** setzt sofort einen neuen Ankerpunkt und **zieht ihn direkt mit**, **Rechtsklick auf Punkt** löscht den Punkt, **Rechtsklick auf Linie** (oder `×` in der Liste) löscht die ganze Zeile; `Z1`/`Z2`-Labels direkt im Zoom-Overlay.
 
 ## [2.0.0-alpha.7] - 2026-12-24
 
