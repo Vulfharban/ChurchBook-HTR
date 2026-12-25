@@ -529,6 +529,9 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         $chain = ProviderChain::fromSettings($repo, __DIR__, $providerId);
         $blocks = $repo->listBlocks($pageId);
         $updatedCount = 0;
+        $skippedImported = 0;
+        $skippedManual = 0;
+        $emptyResults = 0;
         $errors = [];
         $lastProvider = $providerId ?: 'none';
 
@@ -545,18 +548,25 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             if (!empty($res['blocks'])) {
                 $repo->saveRecognizedBlocks($pageId, $res['blocks']);
                 $updatedCount = count($res['blocks']);
+            } else {
+                $emptyResults = 1;
             }
             if (!empty($res['errors'])) {
                 $errors = $res['errors'];
             }
         } else {
-            // Re-run only blocks that are NOT imported and keep existing manual corrected_text!
+            // Re-run only blocks that are NOT imported and NOT manually edited
             foreach ($blocks as $blk) {
-                if ((string) $blk->status === 'imported') {
+                $blkStatus = (string) $blk->status;
+                if ($blkStatus === 'imported') {
+                    $skippedImported++;
                     continue;
                 }
-                if (trim((string) ($blk->corrected_text ?? '')) !== '') {
-                    continue; // preserve already transcribed manual text
+                $rawTxt = trim((string) ($blk->raw_text ?? ''));
+                $corrTxt = trim((string) ($blk->corrected_text ?? ''));
+                if ($blkStatus === 'edited' || ($corrTxt !== '' && $corrTxt !== $rawTxt)) {
+                    $skippedManual++;
+                    continue; // preserve manually transcribed/edited text
                 }
                 $cropPath = $this->cropBlockToTemp((string) $page->storage_path, (float) $blk->x, (float) $blk->y, (float) $blk->w, (float) $blk->h);
                 $examples = $repo->listFewShotExamples((int) $page->project_id, (string) $blk->entry_type, (int) $blk->id, 3);
@@ -569,6 +579,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
                     $errors = array_merge($errors, $res['errors']);
                 }
                 if (empty($res['blocks'])) {
+                    $emptyResults++;
                     continue;
                 }
                 $texts = [];
@@ -597,12 +608,13 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
                 }
                 $merged = implode("\n", $texts);
                 if ($merged === '' && $lines === []) {
+                    $emptyResults++;
                     continue;
                 }
                 if ($entities === [] && $merged !== '') {
                     $entities = (new EntityExtractor())->extract($merged, (string) $blk->entry_type);
                 }
-                $repo->updateBlockRecognition((int) $blk->id, $merged, 0.75, $lines, $entities, true);
+                $repo->updateBlockRecognition((int) $blk->id, $merged, 0.75, $lines, $entities, false);
                 $updatedCount++;
             }
         }
@@ -613,9 +625,24 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             'status'        => 'ready',
         ]);
 
-        $msg = $updatedCount > 0
-            ? "Erkennung abgeschlossen ({$updatedCount} Block/Blöcke über {$lastProvider})."
-            : ('Keine offenen Blöcke aktualisiert.' . ($errors !== [] ? ' Fehler: ' . implode(' | ', array_unique($errors)) : ''));
+        if ($updatedCount > 0) {
+            $msg = "Erkennung abgeschlossen ({$updatedCount} Block/Blöcke über {$lastProvider}).";
+        } else {
+            $reasons = [];
+            if ($skippedImported > 0) {
+                $reasons[] = "{$skippedImported} bereits importiert";
+            }
+            if ($skippedManual > 0) {
+                $reasons[] = "{$skippedManual} manuell bearbeitet";
+            }
+            if ($emptyResults > 0) {
+                $reasons[] = "{$emptyResults} ohne Text-Antwort von {$lastProvider}";
+            }
+            $msg = 'Keine offenen Blöcke aktualisiert'
+                . ($reasons !== [] ? ' (' . implode(', ', $reasons) . ')' : '')
+                . '.'
+                . ($errors !== [] ? ' Fehler: ' . implode(' | ', array_unique($errors)) : '');
+        }
 
         return redirect($this->moduleUrl('ProjectDetail', [
             'id'    => (int) $page->project_id,

@@ -30,6 +30,9 @@
 - **Benutzerlevel für Webtrees-Menü (`module.php`, `resources/views/settings.phtml`):**
   - Konfigurierbare Mindest-Rolle **`menu_min_role`** (`admin`, `manager`, `moderator`, `editor`, `member`; Standard: `manager`) in den Provider-Einstellungen.
   - Steuert die Sichtbarkeit in `getMenu()` sowie den Zugriff auf die HTR-Arbeitsseiten; Einstellungen/API-Keys und Webtrees-Import bleiben sicherheitsbewusst auf `Manager`/`Admin` beschränkt.
+- **Fix `Erkennen`-Button in der Seitenübersicht (`module.php`):**
+  - `postRerunPageAction` überspringt nicht mehr pauschal jeden Block mit `corrected_text !== ''` (auch unbearbeitete `detected`-Blöcke), sondern schützt gezielt `imported`, `edited` und manuell geänderte Texte (`corrected_text !== raw_text`).
+  - Aussagekräftige Rückmeldung, wenn nichts aktualisiert wurde (zeigt genau an, wie viele Blöcke bereits importiert, manuell bearbeitet oder ohne Text-Antwort waren).
 
 ## [2.0.0-alpha.7] - 2026-12-24
 
