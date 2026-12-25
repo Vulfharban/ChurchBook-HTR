@@ -93,6 +93,14 @@ final class GitUpdater
         }
 
         $branch = (string) $status['branch'];
+        if ($branch === '' || $branch === '-' || $branch === 'HEAD') {
+            return array_merge($status, [
+                'success'           => false,
+                'updates_available' => false,
+                'behind'            => 0,
+                'error'             => 'Kein aktiver Branch (Detached HEAD) — automatischer Vergleich übersprungen.',
+            ]);
+        }
         $target = 'origin/' . $branch;
         $revCheck = $this->runGit(['rev-parse', '--verify', $target]);
         if ($revCheck['code'] !== 0) {
@@ -152,6 +160,9 @@ final class GitUpdater
         }
 
         $branch = (string) $status['branch'];
+        if ($branch === '' || $branch === '-' || $branch === 'HEAD') {
+            return ['success' => false, 'error' => 'Kein aktiver Branch (Detached HEAD) — Update abgebrochen.'];
+        }
         $pull = $this->runGit(['pull', '--ff-only', 'origin', $branch], 45);
         $out = trim($pull['stdout'] . "\n" . $pull['stderr']);
         if ($pull['code'] !== 0) {
@@ -185,7 +196,12 @@ final class GitUpdater
             1 => ['pipe', 'w'],
             2 => ['pipe', 'w'],
         ];
-        $env = null;
+        // Prevent git from hanging on interactive credential prompts under Apache/web SAPI
+        $env = array_merge($_ENV, ['GIT_TERMINAL_PROMPT' => '0']);
+        if (DIRECTORY_SEPARATOR === '\\') {
+            $env['PATH'] = (string) (getenv('PATH') ?: '');
+            $env['SystemRoot'] = (string) (getenv('SystemRoot') ?: 'C:\\Windows');
+        }
         $proc = @proc_open($cmd, $desc, $pipes, $this->repoRoot, $env);
         if (!is_resource($proc)) {
             return ['code' => 127, 'stdout' => '', 'stderr' => 'proc_open(git) fehlgeschlagen'];

@@ -54,6 +54,7 @@
   - Seite löschen (`postDeletePageAction`, inkl. Scan-Datei) in der Projektübersicht; Manager-Hinweis am Import-Button im Editor für Nicht-Manager.
   - `EntityExtractor` um Muster für `heirat`, `beerdigung`, `konfirmation` und `allegata` erweitert.
   - Neuer `GitUpdater` (`src/Services/GitUpdater.php`): Versionsabgleich gegen `origin` (`postCheckUpdateAction`) und sicheres `git pull --ff-only` (`postRunUpdateAction`, nur Manager/Admin, blockiert bei uncommitteten Änderungen).
+  - **Review-Fixes (`GitUpdater.php`, `module.php`):** `GIT_TERMINAL_PROMPT=0` gegen Hängen bei Git-Passwortabfragen, Schutz gegen Detached `HEAD`, `realpath()`-Pfadgrenze beim Löschen von Scan-Dateien und 1-Bild-RAM-Limit im `$gdCache` (verhindert OOM bei Mehrfach-Seitenläufen).
 
 ## [2.0.0-alpha.7] - 2026-12-24
 

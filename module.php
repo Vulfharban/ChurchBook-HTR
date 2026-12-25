@@ -715,8 +715,10 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         $projectId = (int) $page->project_id;
         $storagePath = (string) ($page->storage_path ?? '');
         $repo->deletePage($pageId);
-        if ($storagePath !== '' && is_file($storagePath)) {
-            @unlink($storagePath);
+        $baseDir = realpath($this->storageDir());
+        $realFile = $storagePath !== '' ? realpath($storagePath) : false;
+        if ($baseDir !== false && $realFile !== false && str_starts_with($realFile, $baseDir . DIRECTORY_SEPARATOR) && is_file($realFile)) {
+            @unlink($realFile);
         }
         HtrLogger::info(__DIR__, 'DeletePage', 'Seite gelöscht', ['page_id' => $pageId, 'file' => (string) $page->filename]);
         return redirect($this->moduleUrl('ProjectDetail', [
@@ -1664,6 +1666,8 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             return null;
         }
         if (!array_key_exists($srcPath, $this->gdCache)) {
+            // Keep at most 1 decoded 48 MP bitmap (~194 MB) in RAM per request
+            $this->gdCache = [];
             $raw = @file_get_contents($srcPath);
             $decoded = ($raw !== false) ? @imagecreatefromstring($raw) : false;
             unset($raw);
