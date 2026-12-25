@@ -33,6 +33,9 @@
 - **Fix `Erkennen`-Button in der Seitenübersicht (`module.php`):**
   - `postRerunPageAction` überspringt nicht mehr pauschal jeden Block mit `corrected_text !== ''` (auch unbearbeitete `detected`-Blöcke), sondern schützt gezielt `imported`, `edited` und manuell geänderte Texte (`corrected_text !== raw_text`).
   - Aussagekräftige Rückmeldung, wenn nichts aktualisiert wurde (zeigt genau an, wie viele Blöcke bereits importiert, manuell bearbeitet oder ohne Text-Antwort waren).
+- **HTR-Logdatei & Log-Viewer (`src/Services/HtrLogger.php`, `module.php`, `resources/views/settings.phtml`):**
+  - Rotierendes Logfile `storage/logs/htr.log` (max. 2 MB, automatisches Maskieren von `AIza...` / `Bearer ...` Keys).
+  - Protokolliert `RerunPage`, `ExportTraining` und `Import`; die letzten 120 Zeilen sind direkt unter **Provider & API** einsehbar und per Button leerbar (nur Manager/Admin).
 
 ## [2.0.0-alpha.7] - 2026-12-24
 

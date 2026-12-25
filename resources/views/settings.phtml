@@ -133,6 +133,22 @@ ollama pull qwen2.5vl:7b</pre>
         <li><strong>Wichtig:</strong> Der PC muss beim Erkennen eingeschaltet sein; ist er aus, greift automatisch die Provider-Kette (Cloud/Rust).</li>
       </ul>
     </div>
+
+    <div class="htr-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px">
+        <h2 style="margin:0;font-size:17px">HTR-Protokoll (<code>storage/logs/htr.log</code>)</h2>
+        <form method="post" action="<?= $e($moduleUrl('ClearLog', ['tree' => $tree])) ?>" style="margin:0">
+          <?= $csrf ?>
+          <input type="hidden" name="tree" value="<?= $e($tree) ?>">
+          <button type="submit" class="htr-btn htr-btn-secondary" style="padding:5px 10px;font-size:12px">Log leeren</button>
+        </form>
+      </div>
+      <?php if (empty($logTail)): ?>
+        <p style="font-size:13px;color:#647084;margin:0">Noch keine Log-Einträge vorhanden.</p>
+      <?php else: ?>
+        <pre style="background:#0f172a;color:#e2e8f0;padding:10px 12px;border-radius:6px;font-size:11px;max-height:260px;overflow:auto;margin:0;white-space:pre-wrap"><?= $e($logTail) ?></pre>
+      <?php endif; ?>
+    </div>
   </div>
 
   <script>

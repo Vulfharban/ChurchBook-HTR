@@ -39,6 +39,7 @@ use Genea\ChurchBookHtr\Services\BlockSegmenter;
 use Genea\ChurchBookHtr\Services\EntityExtractor;
 use Genea\ChurchBookHtr\Services\EntryImporter;
 use Genea\ChurchBookHtr\Services\HttpClient;
+use Genea\ChurchBookHtr\Services\HtrLogger;
 use Genea\ChurchBookHtr\Services\Repository;
 use Genea\ChurchBookHtr\Services\TrainingDatasetExporter;
 use Psr\Http\Message\ResponseInterface;
@@ -643,6 +644,14 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
                 . '.'
                 . ($errors !== [] ? ' Fehler: ' . implode(' | ', array_unique($errors)) : '');
         }
+        HtrLogger::info(__DIR__, 'RerunPage', $msg, [
+            'page_id'          => $pageId,
+            'provider'         => $lastProvider,
+            'updated'          => $updatedCount,
+            'skipped_imported' => $skippedImported,
+            'skipped_manual'   => $skippedManual,
+            'empty_results'    => $emptyResults,
+        ]);
 
         return redirect($this->moduleUrl('ProjectDetail', [
             'id'    => (int) $page->project_id,
@@ -697,6 +706,13 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
 
         $exporter = new TrainingDatasetExporter(__DIR__, $repo);
         $res = $exporter->exportProject($projectId, $includeDrafts, $includeUncertain);
+        HtrLogger::info(__DIR__, 'ExportTraining', 'Trainingsdaten exportiert', [
+            'project_id' => $projectId,
+            'lines'      => $res['lines_exported'],
+            'blocks'     => $res['blocks_exported'],
+            'drafts'     => $res['drafts_exported'],
+            'avg_cer'    => $res['avg_cer'],
+        ]);
 
         $msg = sprintf(
             'Export abgeschlossen: %d Zeilen (TrOCR), %d Blöcke (VLM-JSONL)%s%s%s.',
@@ -1574,6 +1590,9 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         $result = $importer->import($entryType, $tree, $fields, $rawText, $source, $familyXref, $meta);
         if (!empty($result['success']) && $blockId > 0) {
             $repo->recordImport($blockId, (string) $result['target_type'], (string) $result['xref'], (string) $result['action']);
+            HtrLogger::info(__DIR__, 'Import', "Eintrag ({$entryType}) übernommen", ['block_id' => $blockId, 'xref' => $result['xref'] ?? '']);
+        } elseif (empty($result['success'])) {
+            HtrLogger::warn(__DIR__, 'Import', (string) ($result['error'] ?? 'Import fehlgeschlagen'), ['block_id' => $blockId, 'entry_type' => $entryType]);
         }
 
         return response(json_encode($result, JSON_UNESCAPED_UNICODE), $result['success'] ? 200 : 400, ['Content-Type' => 'application/json']);
@@ -1604,9 +1623,19 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             'ollamaModel'       => $repo->getSetting('ollama_model', 'qwen2.5vl:7b'),
             'ollamaKeySet'      => $ollamaKey !== '',
             'rustAvailable'     => is_file(__DIR__ . '/rust_engine/target/release/' . (DIRECTORY_SEPARATOR === '\\' ? 'htr-engine.exe' : 'htr-engine')),
+            'logTail'           => HtrLogger::tail(__DIR__, 120),
             'saved'             => Validator::queryParams($request)->string('saved', '') === '1',
         ]);
         return $this->pageResponse($html, 'HTR Provider-Einstellungen', $tree, $request);
+    }
+
+    public function postClearLogAction(ServerRequestInterface $request): ResponseInterface
+    {
+        $this->requireManagerOrAdmin($request);
+        $body = (array) ($request->getParsedBody() ?? []);
+        $tree = (string) ($body['tree'] ?? '');
+        HtrLogger::clear(__DIR__);
+        return redirect($this->moduleUrl('Settings', ['tree' => $tree, 'saved' => '1']));
     }
 
     public function postSaveSettingsAction(ServerRequestInterface $request): ResponseInterface
