@@ -55,6 +55,9 @@
   - `EntityExtractor` um Muster für `heirat`, `beerdigung`, `konfirmation` und `allegata` erweitert.
   - Neuer `GitUpdater` (`src/Services/GitUpdater.php`): Versionsabgleich gegen `origin` (`postCheckUpdateAction`) und sicheres `git pull --ff-only` (`postRunUpdateAction`, nur Manager/Admin, blockiert bei uncommitteten Änderungen).
   - **Review-Fixes (`GitUpdater.php`, `module.php`):** `GIT_TERMINAL_PROMPT=0` gegen Hängen bei Git-Passwortabfragen, Schutz gegen Detached `HEAD`, `realpath()`-Pfadgrenze beim Löschen von Scan-Dateien und 1-Bild-RAM-Limit im `$gdCache` (verhindert OOM bei Mehrfach-Seitenläufen).
+- **Glyphenweise Transkription, Kontext-Zusammenfassung & Duplikat-/Elternprüfung (`OllamaVisionProvider.php`, `GeminiVisionProvider.php`, `src/Services/DuplicateChecker.php`, `module.php`, `editor.phtml`, `editor.js`):**
+  - Vision-Prompts verlangen jetzt **streng glyphenweises Transkribieren Buchstabe für Buchstabe** ohne Plausibilitätsraten (`[?]` / alternative Lesarten), warnen explizit vor **Mischschrift (Kurrent + Latein/Antiqua)**, nutzen bis zu 3 geprüfte Few-Shot-Einträge inkl. Entitäten und liefern getrennt im Feld `summary` eine **kontextbasierte Zusammenfassung** (im Editor in eigener Box angezeigt).
+  - Neuer `DuplicateChecker` + Button **`Personen / Eltern prüfen`** im Editor: prüft vor der Personenanlage in Webtrees (über `SearchService`) auf **ähnliche Personen** (inkl. ±3 Jahre Abgleich) und **bestehende Eltern-Familien (`FAM`)** und bietet einen konkreten Vorschlag inkl. Ein-Klick-Übernahme der Familien-XREF.
 
 ## [2.0.0-alpha.7] - 2026-12-24
 

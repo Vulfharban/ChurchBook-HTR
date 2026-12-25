@@ -87,24 +87,34 @@ final class OllamaVisionProvider implements HtrProviderInterface
     ): array {
         $exampleSection = '';
         if ($examples !== []) {
-            $lines = ["\nStil-Beispiele aus demselben Projekt (NICHT den Inhalt abschreiben, nur Schreibweise/Stil!):"];
-            foreach (array_slice($examples, 0, 2) as $i => $ex) {
+            $lines = ["\nBEISPIELE vorangegangener geprüfter Transkriptionen desselben Projekts (Lerne Stil, Abbreviaturen & Schreibweisen — KEINE fremden Namen/Daten übernehmen!):"];
+            foreach (array_slice($examples, 0, 3) as $i => $ex) {
                 $lines[] = 'Beispiel ' . ($i + 1) . ': ' . json_encode($ex['text'], JSON_UNESCAPED_UNICODE);
+                if (!empty($ex['entities'])) {
+                    $lines[] = 'Entitäten ' . ($i + 1) . ': ' . json_encode($ex['entities'], JSON_UNESCAPED_UNICODE);
+                }
             }
             $exampleSection = "\n" . implode("\n", $lines) . "\n";
         }
+
+        $glyphRules = 'STRENGE VORGEHENSWEISE: '
+            . '1) Transkribiere ZUERST streng glyphenweise, Buchstabe für Buchstabe! '
+            . '2) Wenn ein Name oder Wort unklar ist, NICHT nach Plausibilität raten, sondern unsichere Zeichen mit [?] (mehrere: [??]) markieren oder alternative Lesarten in eckigen Klammern angeben (z. B. Hans [oder: Hanns]). '
+            . '3) ACHTUNG: Es kann lateinische Schrift (Antiqua, oft bei Monatsnamen, Formeln oder Eigennamen) direkt mit deutscher Kurrentschrift vermischt sein! '
+            . '4) Erstelle erst IM ANSCHLUSS im Feld "summary" eine kurze kontextbasierte Zusammenfassung des Eintrags (Wer, Wann, Eltern, Ort, Paten — getrennt von der strengen Transkription!). ';
 
         // Fast, compact mode for cropped single blocks (avoids JSON truncation on 7B local models).
         // Line splits and structured entities are extracted cleanly from the returned text.
         if ($layoutType === 'single') {
             $prompt = sprintf(
-                'Transkribiere NUR die Handschrift in diesem Kirchenbuch-Ausschnitt zeilengetreu (Sprache/Schrift: %s, Eintragsart: %s). '
-                . 'Behalte historische Schreibweisen bei (z. B. Xbr, dito, Gefattern, gebohren). '
-                . 'Unleserliches Zeichen: [?], unsicheres Wort: Wort?, unleserliches Wort: ... . '
+                'Transkribiere die Handschrift in diesem Kirchenbuch-Ausschnitt (Sprache/Schrift: %s, Eintragsart: %s). '
                 . '%s'
-                . 'Antworte AUSSCHLIESSLICH als JSON: {"text":"Zeile 1\\nZeile 2"}',
+                . 'Behalte historische Schreibweisen bei (z. B. Xbr, dito, Gefattern, gebohren). '
+                . '%s'
+                . 'Antworte AUSSCHLIESSLICH als JSON: {"text":"Zeile 1\\nZeile 2","summary":"Kurze kontextbasierte Zusammenfassung"}',
                 Languages::label($language),
                 EntryTypes::label($entryType),
+                $glyphRules,
                 $exampleSection
             );
             $decoded = $this->callJson($imagePath, $prompt);
@@ -112,6 +122,7 @@ final class OllamaVisionProvider implements HtrProviderInterface
             if ($text === '' && !empty($decoded['blocks'][0]['text'])) {
                 $text = trim((string) $decoded['blocks'][0]['text']);
             }
+            $summary = trim((string) ($decoded['summary'] ?? ($decoded['blocks'][0]['summary'] ?? '')));
             if ($text === '') {
                 return ['blocks' => []];
             }
@@ -141,6 +152,7 @@ final class OllamaVisionProvider implements HtrProviderInterface
                     'w'            => 1.0,
                     'h'            => 1.0,
                     'text'         => implode("\n", $rawLines),
+                    'summary'      => $summary,
                     'confidence'   => 0.78,
                     'lines'        => $linesOut,
                     'entities'     => [],
@@ -155,14 +167,17 @@ final class OllamaVisionProvider implements HtrProviderInterface
 
         $prompt = sprintf(
             'Transkribiere dieses historische Kirchenbuch-Bild (Sprache/Schrift: %s, Eintragsart: %s, Layout: %s, split=%.2f). '
+            . '%s'
             . 'WICHTIG: Jeder Eintrag, der mit einem neuen Datum beginnt (z. B. "d. 7. Xbr", "d. 8. dito", "d. 4. Febr.", "Anno 1677"), ist ein EIGENER Block/Eintrag. '
-            . 'Behalte historische Schreibweisen bei; markiere unleserliche Zeichen mit [?], unsichere Wörter mit Wort?, unleserliche Wörter mit ... . '
+            . '%s'
             . 'Antworte AUSSCHLIESSLICH als kompaktes JSON ohne Markdown: '
-            . '{"blocks":[{"side":"full|left|right","x":0.0,"y":0.0,"w":0.45,"h":0.12,"text":"Zeile 1\\nZeile 2"}]}.',
+            . '{"blocks":[{"side":"full|left|right","x":0.0,"y":0.0,"w":0.45,"h":0.12,"text":"Zeile 1\\nZeile 2","summary":"Kurze Zusammenfassung"}]}.',
             Languages::label($language),
             EntryTypes::label($entryType),
             LayoutTypes::label($layoutType),
-            $splitRatio
+            $splitRatio,
+            $glyphRules,
+            $exampleSection
         );
         $decoded = $this->callJson($imagePath, $prompt);
         return ['blocks' => is_array($decoded['blocks'] ?? null) ? $decoded['blocks'] : []];

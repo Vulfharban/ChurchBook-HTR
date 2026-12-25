@@ -77,8 +77,8 @@ final class GeminiVisionProvider implements HtrProviderInterface
 
         $exampleSection = '';
         if ($examples !== []) {
-            $lines = ["\nBEISPIELE bereits korrigierter Einträge aus demselben Projekt (nur Stil & Schreibweisen übernehmen, KEINE fremden Namen/Daten!):"];
-            foreach ($examples as $i => $ex) {
+            $lines = ["\nBEISPIELE vorangegangener geprüfter Transkriptionen desselben Projekts (Lerne Stil, Abbreviaturen & Schreibweisen — KEINE fremden Namen/Daten übernehmen!):"];
+            foreach (array_slice($examples, 0, 3) as $i => $ex) {
                 $lines[] = 'Beispiel ' . ($i + 1) . ': ' . json_encode($ex['text'], JSON_UNESCAPED_UNICODE);
                 if (!empty($ex['entities'])) {
                     $lines[] = 'Entitäten ' . ($i + 1) . ': ' . json_encode($ex['entities'], JSON_UNESCAPED_UNICODE);
@@ -87,18 +87,26 @@ final class GeminiVisionProvider implements HtrProviderInterface
             $exampleSection = "\n" . implode("\n", $lines) . "\n";
         }
 
+        $glyphRules = 'STRENGE VORGEHENSWEISE: '
+            . '1) Transkribiere ZUERST streng glyphenweise, Buchstabe für Buchstabe! '
+            . '2) Wenn ein Name oder Wort unklar ist, NICHT nach Plausibilität raten, sondern unsichere Zeichen mit [?] (mehrere: [??]) markieren oder alternative Lesarten in eckigen Klammern angeben (z. B. Hans [oder: Hanns]). '
+            . '3) ACHTUNG: Es kann lateinische Schrift (Antiqua, oft bei Monatsnamen, Formeln oder Eigennamen) direkt mit deutscher Kurrentschrift vermischt sein! '
+            . '4) Erstelle erst IM ANSCHLUSS im Feld "summary" eine kurze kontextbasierte Zusammenfassung des Eintrags (Wer, Wann, Eltern, Ort, Paten — getrennt von der strengen Transkription!). ';
+
         $prompt = sprintf(
             'Transkribiere dieses historische Kirchenbuch-Bild (Sprache/Schrift: %s, Eintragsart: %s, Layout: %s, Trennlinie bei x=%.2f). '
+            . '%s'
             . 'Teile die Seite in einzelne Eintrags-Blöcke (je 1 Eintrag = 1 Block) und Zeilen mit normalisierten Koordinaten (0.0..1.0). '
-            . 'Erkenne für jeden Block neben dem Volltext auch Entitäten (%s) sowie das Wort für die Eintragsart (entity_type="entry_type"). %s'
+            . 'Erkenne für jeden Block neben dem Volltext und der Zusammenfassung auch Entitäten (%s) sowie das Wort für die Eintragsart (entity_type="entry_type"). %s'
             . 'Antworte AUSSCHLIESSLICH als JSON: '
-            . '{"blocks":[{"side":"full|left|right","column_index":0,"sort_order":0,"entry_type":"%s","x":0.0,"y":0.0,"w":1.0,"h":0.2,"text":"...","confidence":0.85,'
+            . '{"blocks":[{"side":"full|left|right","column_index":0,"sort_order":0,"entry_type":"%s","x":0.0,"y":0.0,"w":1.0,"h":0.2,"text":"...","summary":"Kurze kontextbasierte Zusammenfassung","confidence":0.85,'
             . '"lines":[{"sort_order":0,"x":0.0,"y":0.0,"w":1.0,"h":0.04,"text":"...","confidence":0.85}],'
             . '"entities":[{"entity_type":"person|date|entry_type|place|occupation|godparent|witness|note","role":"child|father|mother|birth|baptism|godparent|...","value":"...","normalized_value":""}]}]}.',
             Languages::label($language),
             EntryTypes::label($entryType),
             LayoutTypes::label($layoutType),
             $splitRatio,
+            $glyphRules,
             implode(', ', $fieldHints),
             $exampleSection,
             $entryType

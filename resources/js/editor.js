@@ -584,6 +584,13 @@
       cmpBox.style.display = showCmp ? 'block' : 'none';
       if (showCmp) cmpTxt.textContent = b.raw_text;
     }
+    const sumBox = document.getElementById('htr-summary-box');
+    const sumTxt = document.getElementById('htr-summary-text');
+    if (sumBox && sumTxt) {
+      const showSum = !!(b.summary && String(b.summary).trim() !== '');
+      sumBox.style.display = showSum ? 'block' : 'none';
+      if (showSum) sumTxt.textContent = b.summary;
+    }
     renderLines(b);
     renderFields(b);
   }
@@ -777,6 +784,58 @@
 
   document.getElementById('htr-save-block')?.addEventListener('click', saveActiveBlock);
 
+  document.getElementById('htr-check-duplicates')?.addEventListener('click', async () => {
+    const b = blocks[activeIndex];
+    const dupBox = document.getElementById('htr-dup-box');
+    if (!b || !cfg.checkDupUrl || !dupBox) return;
+    const { map } = collectFieldsFromUI(b);
+    dupBox.style.display = 'block';
+    dupBox.innerHTML = 'Prüfe vorhandene Personen &amp; Eltern-Familien in Webtrees…';
+    try {
+      const res = await fetch(cfg.checkDupUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': cfg.csrfToken || '' },
+        body: JSON.stringify({
+          _csrf: cfg.csrfToken || '',
+          block_id: b.id,
+          tree: cfg.tree,
+          entry_type: typeEl.value || 'taufe',
+          year: (document.getElementById('htr-entry-year')?.value || '').trim(),
+          fields: map,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        dupBox.innerHTML = `<span style="color:#991b1b">${escHtml(data.error || 'Prüfung fehlgeschlagen.')}</span>`;
+        return;
+      }
+      let html = `<strong>Vorschlag:</strong> ${escHtml(data.summary || '')}`;
+      if (Array.isArray(data.persons) && data.persons.length > 0) {
+        html += '<div style="margin-top:6px"><strong>Ähnliche Personen:</strong><ul style="margin:4px 0 0 18px;padding:0">';
+        data.persons.forEach((p) => {
+          html += `<li><code>@${escHtml(p.xref)}@</code> ${escHtml(p.name)} ${p.lifespan ? `(${escHtml(p.lifespan)})` : ''} ${p.year_match ? '<span class="htr-badge" style="background:#ffedd5;color:#9a3412">Jahr passt</span>' : ''}</li>`;
+        });
+        html += '</ul></div>';
+      }
+      if (Array.isArray(data.families) && data.families.length > 0) {
+        html += '<div style="margin-top:6px"><strong>Mögliche Eltern / Familien:</strong><div style="display:flex;flex-direction:column;gap:4px;margin-top:4px">';
+        data.families.forEach((f) => {
+          html += `<div style="display:flex;align-items:center;gap:8px"><span><code>@${escHtml(f.xref)}@</code> ${escHtml(f.husband)} &amp; ${escHtml(f.wife)} (${Number(f.children) || 0} Kinder)</span><button type="button" class="htr-marker-btn htr-pick-fam" data-xref="${escHtml(f.xref)}">Übernehmen</button></div>`;
+        });
+        html += '</div></div>';
+      }
+      dupBox.innerHTML = html;
+      dupBox.querySelectorAll('.htr-pick-fam').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (familyEl) familyEl.value = btn.dataset.xref || '';
+          setStatus(`Familie @${btn.dataset.xref}@ als Eltern-Verknüpfung übernommen.`, true);
+        });
+      });
+    } catch (err) {
+      dupBox.innerHTML = `<span style="color:#991b1b">Netzwerkfehler: ${escHtml(err && err.message ? err.message : String(err))}</span>`;
+    }
+  });
+
   document.getElementById('htr-import-block')?.addEventListener('click', async () => {
     const b = blocks[activeIndex];
     const importStatusEl = document.getElementById('htr-import-status');
@@ -955,6 +1014,7 @@
           local.confidence = ub.confidence;
           local.lines = ub.lines || [];
           local.entities = ub.entities || [];
+          if (ub.summary) local.summary = ub.summary;
         }
         (ub.replacements || []).forEach((r) => allRepl.push(`${r.from} → ${r.to}`));
       });

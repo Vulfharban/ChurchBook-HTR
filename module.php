@@ -38,6 +38,7 @@ use Genea\ChurchBookHtr\Domain\LayoutTypes;
 use Genea\ChurchBookHtr\Providers\ProviderChain;
 use Genea\ChurchBookHtr\Services\BaptismImporter;
 use Genea\ChurchBookHtr\Services\BlockSegmenter;
+use Genea\ChurchBookHtr\Services\DuplicateChecker;
 use Genea\ChurchBookHtr\Services\EntityExtractor;
 use Genea\ChurchBookHtr\Services\EntryImporter;
 use Genea\ChurchBookHtr\Services\GitUpdater;
@@ -1556,6 +1557,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
 
             // Merge returned blocks inside this cropped snippet into the single user block
             $texts = [];
+            $summaries = [];
             $lines = [];
             $entities = [];
             $confSum = 0.0;
@@ -1565,6 +1567,10 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
                 $t = trim((string) ($rb['text'] ?? ''));
                 if ($t !== '') {
                     $texts[] = $t;
+                }
+                $s = trim((string) ($rb['summary'] ?? ''));
+                if ($s !== '') {
+                    $summaries[] = $s;
                 }
                 $confSum += (float) ($rb['confidence'] ?? 0.5);
                 $confCnt++;
@@ -1632,6 +1638,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
                 'lines'          => $this->decodeLines($repo->listLines((int) $blk->id)),
                 'entities'       => $repo->listEntities((int) $blk->id),
                 'replacements'   => $replacements,
+                'summary'        => implode("\n", $summaries),
             ];
         }
 
@@ -1714,6 +1721,38 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
     // -------------------------------------------------------------------------
     // Webtrees Import (MVP: Taufe)
     // -------------------------------------------------------------------------
+
+    public function postCheckDuplicatesAction(ServerRequestInterface $request): ResponseInterface
+    {
+        $this->requireAdmin($request);
+        $repo = $this->repo();
+        $payload = json_decode((string) $request->getBody(), true) ?: (array) ($request->getParsedBody() ?? []);
+        $blockId = (int) ($payload['block_id'] ?? 0);
+        $treeName = (string) ($payload['tree'] ?? '');
+        $fields = is_array($payload['fields'] ?? null) ? $payload['fields'] : [];
+        $entryType = (string) ($payload['entry_type'] ?? 'taufe');
+        $yearHint = (string) ($payload['year'] ?? '');
+
+        $block = $blockId > 0 ? $repo->getBlock($blockId) : null;
+        $page = $block ? $repo->getPage((int) $block->page_id) : null;
+        $project = $page ? $repo->getProject((int) $page->project_id) : null;
+        if ($treeName === '' && !empty($project->tree_name)) {
+            $treeName = (string) $project->tree_name;
+        }
+        $tree = $this->treeService()->all()->get($treeName);
+        if (!$tree instanceof Tree && !empty($project->tree_name)) {
+            $tree = $this->treeService()->all()->get((string) $project->tree_name);
+        }
+        if (!$tree instanceof Tree) {
+            return response(json_encode([
+                'success' => false,
+                'error'   => 'Ziel-Stammbaum für die Duplikatprüfung nicht gefunden.',
+            ], JSON_UNESCAPED_UNICODE), 400, ['Content-Type' => 'application/json']);
+        }
+
+        $res = (new DuplicateChecker())->check($tree, $fields, $entryType, $yearHint);
+        return response(json_encode(array_merge(['success' => true], $res), JSON_UNESCAPED_UNICODE), 200, ['Content-Type' => 'application/json']);
+    }
 
     public function postImportBlockAction(ServerRequestInterface $request): ResponseInterface
     {
