@@ -19,6 +19,10 @@
   - `TrainingDatasetExporter::hasUncertainMarkers()` erkennt `Wort?` auch unmittelbar vor Satzzeichen (`Sophir?,`, `Wort?.`).
   - N+1-Abfrage in `TrainingDatasetExporter::statsForProject()` durch gebündelte `whereIn`-Zeilenzählung ersetzt.
   - `EntryImporter::importBurial()` erzeugt `1 BURI` nur noch bei tatsächlich vorhandenem Beerdigungsdatum.
+- **Einheitliches Modell & Active-Learning-Training (`training/train_script_model.py`):**
+  - Neues sprachunabhängiges Namensschema **`webtrees-htr-base-v1`** (und **`webtrees-htr-<projekt>-v1`** als spezialisiertes Fine-Tune, das automatisch vom neuesten `webtrees-htr-base-*`-Checkpoint erbt).
+  - Lädt standardmäßig alle Schriftordner kombiniert (`--script all`), gewichtet Korrekturen/Teacher-Fehler (`CER > 0` aus `block_dataset.jsonl`) per `WeightedRandomSampler` (`--error-weight 2.5`) und hält bestätigte Erfolge bei Gewicht `1.0`.
+  - Deterministischer 90/10 Train/Eval-Split mit Holdout-CER-Gate (`checkpoint-best` wird nur bei Verbesserung überschrieben), `training_meta.json`, `--dry-run`-Modus und `torch.optim.AdamW`-Fallback.
 
 ## [2.0.0-alpha.7] - 2026-12-24
 
