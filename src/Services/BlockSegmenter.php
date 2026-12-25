@@ -7,15 +7,18 @@ namespace Genea\ChurchBookHtr\Services;
 /**
  * Fast, deterministic PHP-GD block segmenter for historical church books.
  *
- * Strategy (Stufe 1 + 2):
+ * Optimized for high-resolution aged/white scans (e.g. 8000x5800 px):
  * 1. For double pages (`double_lr` / `two_col`), analyzes LEFT and RIGHT half-pages
- *    independently using the user-confirmed `split_ratio`.
- * 2. Detects horizontal ink-density text lines AND horizontal divider rules.
- * 3. Groups consecutive text lines into entry blocks (e.g. individual baptisms),
- *    splitting on:
- *      - horizontal separator rules (> 42% row darkness)
- *      - vertical whitespace gaps (> 1.45 * median gap and >= 0.65 * median line height)
- *      - left-margin outdents (entry start hanging left, e.g. "d. 23.", "№ 1.")
+ *    independently using `split_ratio`, avoiding the book spine shadow.
+ * 2. Estimates paper background luminance per half-page (75th percentile) instead
+ *    of a hardcoded brightness cutoff.
+ * 3. Ignores solid-black scanner borders & cover edges (row ink > 0.72) and uses
+ *    a robust percentile threshold (p25/p90) instead of max(), so faint Kurrent
+ *    lines are never drowned out by dark edges.
+ * 4. Groups consecutive text lines into entry blocks (e.g. individual baptisms),
+ *    splitting on horizontal divider rules, vertical whitespace gaps, and
+ *    left-margin outdents (e.g. "d. 23.", "№ 1.").
+ * 5. PHP 8.5 clean (no deprecated imagedestroy()).
  */
 final class BlockSegmenter
 {
@@ -37,6 +40,7 @@ final class BlockSegmenter
             return [];
         }
         $im = @imagecreatefromstring($raw);
+        unset($raw);
         if (!$im instanceof \GdImage) {
             return [];
         }
@@ -44,7 +48,7 @@ final class BlockSegmenter
         $iw = imagesx($im);
         $ih = imagesy($im);
         if ($iw < 40 || $ih < 40) {
-            imagedestroy($im);
+            unset($im);
             return [];
         }
 
@@ -54,10 +58,10 @@ final class BlockSegmenter
 
         $regions = [];
         if (in_array($layoutType, ['double_lr', 'two_col'], true)) {
-            $regions[] = ['side' => 'left',  'x0' => $mL,    'x1' => max($mL + 0.05, $split - 0.01)];
-            $regions[] = ['side' => 'right', 'x0' => min(0.95, $split + 0.01), 'x1' => max($split + 0.06, 1.0 - $mR)];
+            $regions[] = ['side' => 'left',  'x0' => $mL, 'x1' => max($mL + 0.05, $split - 0.015)];
+            $regions[] = ['side' => 'right', 'x0' => min(0.95, $split + 0.015), 'x1' => max($split + 0.06, 1.0 - $mR)];
         } else {
-            $regions[] = ['side' => 'full',  'x0' => $mL,    'x1' => max($mL + 0.05, 1.0 - $mR)];
+            $regions[] = ['side' => 'full',  'x0' => $mL, 'x1' => max($mL + 0.05, 1.0 - $mR)];
         }
 
         $blocks = [];
@@ -72,7 +76,7 @@ final class BlockSegmenter
             $blocks = array_merge($blocks, $regionBlocks);
         }
 
-        imagedestroy($im);
+        unset($im);
         return $blocks;
     }
 
@@ -82,19 +86,42 @@ final class BlockSegmenter
     private function segmentRegion(\GdImage $im, int $px0, int $px1, int $iw, int $ih, string $side): array
     {
         $rw = $px1 - $px0;
-        $innerX0 = $px0 + (int) ($rw * 0.04);
-        $innerX1 = $px1 - (int) ($rw * 0.04);
-        $stepX = max(1, (int) floor(($innerX1 - $innerX0) / 220));
-        $stepY = max(1, (int) floor($ih / 900));
+        // Trim slightly inward to avoid outer scanner borders & inner book spine shadow
+        $innerX0 = $px0 + (int) ($rw * 0.07);
+        $innerX1 = $px1 - (int) ($rw * 0.07);
+        $yStart = (int) ($ih * 0.05);
+        $yEnd = (int) ($ih * 0.94);
 
-        // 1) Row ink density & horizontal separator rules
+        $stepX = max(1, (int) floor(($innerX1 - $innerX0) / 220));
+        $stepY = max(1, (int) floor(($yEnd - $yStart) / 700));
+
+        // 1) Adaptive paper background luminance (75th percentile of interior samples)
+        $bgSamples = [];
+        $bgStepY = max($stepY, (int) floor(($yEnd - $yStart) / 45));
+        $bgStepX = max($stepX, (int) floor(($innerX1 - $innerX0) / 40));
+        for ($y = $yStart; $y < $yEnd; $y += $bgStepY) {
+            for ($x = $innerX0; $x < $innerX1; $x += $bgStepX) {
+                $rgb = imagecolorat($im, $x, $y);
+                $r = ($rgb >> 16) & 0xFF;
+                $g = ($rgb >> 8) & 0xFF;
+                $b = $rgb & 0xFF;
+                $bgSamples[] = (int) (($r * 299 + $g * 587 + $b * 114) / 1000);
+            }
+        }
+        sort($bgSamples);
+        $bgLum = $bgSamples !== [] ? $bgSamples[(int) floor(count($bgSamples) * 0.75)] : 220;
+        // Ink must be noticeably darker than paper background
+        $inkCutoff = max(90, min(195, (int) round($bgLum * 0.74)));
+
+        // 2) Row ink density, left/right ink edges, and horizontal divider rules
         $sampledRows = [];
         $rowInk = [];
         $ruleYs = [];
-        for ($y = (int) ($ih * 0.02); $y < (int) ($ih * 0.98); $y += $stepY) {
+        for ($y = $yStart; $y < $yEnd; $y += $stepY) {
             $dark = 0;
             $samples = 0;
             $firstDarkX = -1;
+            $lastDarkX = -1;
             $darkRun = 0;
             $maxDarkRun = 0;
 
@@ -104,7 +131,7 @@ final class BlockSegmenter
                 $g = ($rgb >> 8) & 0xFF;
                 $b = $rgb & 0xFF;
                 $lum = ($r * 299 + $g * 587 + $b * 114) / 1000;
-                if ($lum < 155) {
+                if ($lum < $inkCutoff) {
                     $dark++;
                     $darkRun++;
                     if ($darkRun > $maxDarkRun) {
@@ -113,6 +140,7 @@ final class BlockSegmenter
                     if ($firstDarkX < 0) {
                         $firstDarkX = $x;
                     }
+                    $lastDarkX = $x;
                 } else {
                     $darkRun = 0;
                 }
@@ -121,11 +149,20 @@ final class BlockSegmenter
 
             $density = $samples > 0 ? ($dark / $samples) : 0.0;
             $runFrac = $samples > 0 ? ($maxDarkRun / $samples) : 0.0;
-            $sampledRows[] = ['y' => $y, 'ink' => $density, 'firstX' => $firstDarkX];
-            $rowInk[] = $density;
+            // Suppress solid-black scanner border / cover rows
+            $isBorder = $density > 0.72;
+            $effectiveInk = $isBorder ? 0.0 : $density;
 
-            // Long dark horizontal rule separating entries
-            if ($density > 0.42 && $runFrac > 0.35) {
+            $sampledRows[] = [
+                'y'      => $y,
+                'ink'    => $effectiveInk,
+                'firstX' => $isBorder ? -1 : $firstDarkX,
+                'lastX'  => $isBorder ? -1 : $lastDarkX,
+            ];
+            $rowInk[] = $effectiveInk;
+
+            // Horizontal divider rule between entries (not top/bottom scanner edge)
+            if (!$isBorder && $density >= 0.36 && $runFrac >= 0.30 && $y > ($ih * 0.08) && $y < ($ih * 0.91)) {
                 $ruleYs[] = $y;
             }
         }
@@ -135,7 +172,7 @@ final class BlockSegmenter
             return [];
         }
 
-        // 2) Smooth ink profile
+        // 3) Smooth ink profile vertically (small window keeps narrow gaps sharp)
         $smooth = array_fill(0, $nRows, 0.0);
         for ($i = 0; $i < $nRows; $i++) {
             $sum = 0.0;
@@ -150,12 +187,19 @@ final class BlockSegmenter
             $smooth[$i] = $cnt > 0 ? ($sum / $cnt) : 0.0;
         }
 
-        $maxVal = max($smooth) ?: 0.01;
-        $meanVal = array_sum($smooth) / max(1, $nRows);
-        $threshold = max($meanVal * 0.65, $maxVal * 0.16);
-        $minLineH = max(4, (int) ($ih * 0.008));
+        // Robust percentile threshold (immune to dark outliers & scanner borders)
+        $sortedSmooth = $smooth;
+        sort($sortedSmooth);
+        $p25 = $sortedSmooth[(int) floor($nRows * 0.25)];
+        $p90 = $sortedSmooth[(int) floor($nRows * 0.90)];
+        $spread = max(0.0, $p90 - $p25);
+        if ($p90 < 0.025) {
+            return []; // Blank / nearly empty page
+        }
+        $threshold = max(0.022, min(0.14, $p25 + $spread * 0.22));
+        $minLineH = max(5, (int) ($ih * 0.008));
 
-        // 3) Extract text line bands
+        // 4) Extract text line bands
         $lines = [];
         $inBand = false;
         $startIdx = 0;
@@ -168,18 +212,7 @@ final class BlockSegmenter
                 $y0 = $sampledRows[$startIdx]['y'];
                 $y1 = $sampledRows[$i]['y'];
                 if (($y1 - $y0) >= $minLineH) {
-                    $leftEdges = [];
-                    for ($j = $startIdx; $j < $i; $j++) {
-                        if ($sampledRows[$j]['firstX'] >= 0) {
-                            $leftEdges[] = $sampledRows[$j]['firstX'];
-                        }
-                    }
-                    $lines[] = [
-                        'y0' => $y0,
-                        'y1' => $y1,
-                        'h'  => $y1 - $y0,
-                        'xL' => $leftEdges !== [] ? min($leftEdges) : $innerX0,
-                    ];
+                    $lines[] = $this->buildLineInfo($sampledRows, $startIdx, $i, $innerX0, $innerX1, $y0, $y1);
                 }
             }
         }
@@ -187,7 +220,7 @@ final class BlockSegmenter
             $y0 = $sampledRows[$startIdx]['y'];
             $y1 = $sampledRows[$nRows - 1]['y'];
             if (($y1 - $y0) >= $minLineH) {
-                $lines[] = ['y0' => $y0, 'y1' => $y1, 'h' => $y1 - $y0, 'xL' => $innerX0];
+                $lines[] = $this->buildLineInfo($sampledRows, $startIdx, $nRows - 1, $innerX0, $innerX1, $y0, $y1);
             }
         }
 
@@ -195,7 +228,7 @@ final class BlockSegmenter
             return [];
         }
 
-        // 4) Median line height & median vertical gap
+        // 5) Compute median line height & median vertical gap
         $heights = array_column($lines, 'h');
         sort($heights);
         $medH = $heights[(int) floor(count($heights) / 2)] ?: 10;
@@ -209,10 +242,10 @@ final class BlockSegmenter
         }
         sort($gaps);
         $medGap = $gaps !== [] ? $gaps[(int) floor(count($gaps) / 2)] : (int) ($medH * 0.5);
-        $gapSplitThreshold = max((int) ($medGap * 1.45), (int) ($medH * 0.65));
+        $gapSplitThreshold = max((int) ($medGap * 1.45), (int) ($medH * 0.60));
         $outdentThreshold = (int) ($rw * 0.045);
 
-        // 5) Group lines into entry blocks
+        // 6) Group consecutive lines into entry blocks
         $groups = [];
         $current = [$lines[0]];
         for ($i = 1; $i < count($lines); $i++) {
@@ -228,7 +261,7 @@ final class BlockSegmenter
                 }
             }
             $isGapBreak = $gap >= $gapSplitThreshold;
-            $isOutdent = ($prev['xL'] - $curr['xL']) >= $outdentThreshold && $gap >= (int) ($medGap * 0.7);
+            $isOutdent = ($prev['xL'] - $curr['xL']) >= $outdentThreshold && $gap >= (int) ($medGap * 0.65);
 
             if ($hasRuleBetween || $isGapBreak || $isOutdent) {
                 $groups[] = $current;
@@ -239,22 +272,33 @@ final class BlockSegmenter
         }
         $groups[] = $current;
 
-        // 6) Convert groups to normalized full-page bounding boxes
+        // 7) Convert groups to normalized full-page bounding boxes with tight horizontal trim
         $out = [];
         $padY = max(4, (int) ($medH * 0.25));
-        $xNorm = max(0.0, min(0.95, ($px0 + $rw * 0.02) / $iw));
-        $wNorm = max(0.05, min(1.0 - $xNorm, ($rw * 0.96) / $iw));
+        $padX = max(8, (int) ($rw * 0.02));
+        $minBlockH = max(20, (int) ($ih * 0.032));
 
         foreach ($groups as $grp) {
             $gy0 = max(0, $grp[0]['y0'] - $padY);
             $gy1 = min($ih, $grp[count($grp) - 1]['y1'] + $padY);
             $gh = $gy1 - $gy0;
-            // Ignore tiny specks / stray single-dot noise
-            if ($gh < max(16, (int) ($ih * 0.025))) {
+            if ($gh < $minBlockH) {
                 continue;
             }
+
+            $gx0 = max($px0, min(array_column($grp, 'xL')) - $padX);
+            $gx1 = min($px1, max(array_column($grp, 'xR')) + $padX);
+            if (($gx1 - $gx0) < ($rw * 0.25)) {
+                // Ensure narrow single-word glitches don't produce unusable slivers
+                $gx0 = $px0 + (int) ($rw * 0.04);
+                $gx1 = $px1 - (int) ($rw * 0.04);
+            }
+
+            $xNorm = max(0.0, min(0.95, $gx0 / $iw));
             $yNorm = max(0.0, min(0.97, $gy0 / $ih));
+            $wNorm = max(0.05, min(1.0 - $xNorm, ($gx1 - $gx0) / $iw));
             $hNorm = max(0.03, min(1.0 - $yNorm, $gh / $ih));
+
             $out[] = [
                 'side' => $side,
                 'x'    => round($xNorm, 4),
@@ -265,5 +309,30 @@ final class BlockSegmenter
         }
 
         return $out;
+    }
+
+    /**
+     * @param array<int, array{y:int, ink:float, firstX:int, lastX:int}> $sampledRows
+     * @return array{y0:int, y1:int, h:int, xL:int, xR:int}
+     */
+    private function buildLineInfo(array $sampledRows, int $startIdx, int $endIdx, int $innerX0, int $innerX1, int $y0, int $y1): array
+    {
+        $leftEdges = [];
+        $rightEdges = [];
+        for ($j = $startIdx; $j <= $endIdx; $j++) {
+            if ($sampledRows[$j]['firstX'] >= 0) {
+                $leftEdges[] = $sampledRows[$j]['firstX'];
+            }
+            if ($sampledRows[$j]['lastX'] >= 0) {
+                $rightEdges[] = $sampledRows[$j]['lastX'];
+            }
+        }
+        return [
+            'y0' => $y0,
+            'y1' => $y1,
+            'h'  => $y1 - $y0,
+            'xL' => $leftEdges !== [] ? min($leftEdges) : $innerX0,
+            'xR' => $rightEdges !== [] ? max($rightEdges) : $innerX1,
+        ];
     }
 }

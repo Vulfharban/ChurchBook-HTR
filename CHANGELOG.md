@@ -26,6 +26,7 @@
 - **Halbseiten-Block-Erkennung (`src/Services/BlockSegmenter.php`, `module.php`, `resources/views/layout_confirm.phtml`):**
   - Neuer deterministischer Standard-Modus **`Schnell (PHP-GD, Halbseiten)`**: zerlegt Doppelseiten (`double_lr` / `two_col`) am Buchfalz (`split_ratio`) in linke und rechte Halbseite und trennt Taufeinträge anhand von Trennstrichen, vertikalen Lücken und Einzügen/Ausrückungen am linken Rand.
   - Bei Wahl eines Vision-LLM (`ollama`/`gemini`) werden Doppelseiten jetzt ebenfalls vorher in Halbseiten zugeschnitten und auf die Gesamtseite zurückprojiziert (mit automatischem PHP-GD-Fallback).
+  - **Optimierung an echten 8300×5800-Scans:** Adaptive Papier-Hintergrundschwelle (75.-Perzentil), Ausblenden schwarzer Scanner-Ränder (`ink > 0.72`), robuste `p25`/`p90`-Zeilenschwelle statt `max()`, straffes horizontales Text-Trimming und PHP-8.5-sauberes `unset($im)` statt veraltetem `imagedestroy()`. Ergebnis auf den 3 Projekt-Scans: von `3 / 4 / 11` (inkl. Rändern) auf **`15 / 13 / 12` saubere Blöcke** in jeweils **~200 ms**.
 
 ## [2.0.0-alpha.7] - 2026-12-24
 
