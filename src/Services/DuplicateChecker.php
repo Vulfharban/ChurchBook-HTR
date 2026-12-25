@@ -59,11 +59,20 @@ final class DuplicateChecker
                         }
                         $lifespan = trim($indi->lifespan());
                         $yearMatch = false;
-                        if ($targetYear > 0 && preg_match_all('/\b(1[5-9]\d{2}|20\d{2})\b/', $lifespan, $lm)) {
-                            foreach ($lm[1] as $yr) {
-                                if (abs(((int) $yr) - $targetYear) <= 3) {
-                                    $yearMatch = true;
-                                    break;
+                        if ($targetYear > 0) {
+                            $eventYear = match ($entryType) {
+                                'beerdigung'   => (int) $indi->getDeathYear(),
+                                'taufe', 'konfirmation' => (int) $indi->getBirthYear(),
+                                default        => 0,
+                            };
+                            if ($eventYear > 0) {
+                                $yearMatch = abs($eventYear - $targetYear) <= 3;
+                            } elseif (preg_match_all('/\b(1[5-9]\d{2}|20\d{2})\b/', $lifespan, $lm)) {
+                                foreach ($lm[1] as $yr) {
+                                    if (abs(((int) $yr) - $targetYear) <= 3) {
+                                        $yearMatch = true;
+                                        break;
+                                    }
                                 }
                             }
                         }
@@ -91,15 +100,30 @@ final class DuplicateChecker
             : trim((string) ($fields['mother'] ?? ''));
 
         $families = [];
-        $famTerms = array_values(array_unique(array_merge($this->nameTerms($parentA), $this->nameTerms($parentB))));
-        if ($famTerms !== []) {
+        $termsA = $this->nameTerms($parentA);
+        $termsB = $this->nameTerms($parentB);
+        $famQueries = [];
+        if ($termsA !== [] && $termsB !== []) {
+            $famQueries[] = array_slice(array_values(array_unique(array_merge($termsA, $termsB))), 0, 4);
+        }
+        if ($termsA !== []) {
+            $famQueries[] = array_slice($termsA, 0, 2);
+        }
+        if ($termsB !== []) {
+            $famQueries[] = array_slice($termsB, 0, 2);
+        }
+        $seenFamXrefs = [];
+        foreach ($famQueries as $qTerms) {
+            if (count($families) >= 5) {
+                break;
+            }
             try {
-                // Limit terms so surname/given matches stay fast & relevant
-                $hits = $search->searchFamilyNames([$tree], array_slice($famTerms, 0, 4), 0, 12);
+                $hits = $search->searchFamilyNames([$tree], $qTerms, 0, 10);
                 foreach ($hits as $fam) {
-                    if (!$fam instanceof Family) {
+                    if (!$fam instanceof Family || isset($seenFamXrefs[$fam->xref()])) {
                         continue;
                     }
+                    $seenFamXrefs[$fam->xref()] = true;
                     $husb = $fam->husband();
                     $wife = $fam->wife();
                     $families[] = [
@@ -108,12 +132,14 @@ final class DuplicateChecker
                         'wife'     => $wife ? strip_tags($wife->fullName()) : '-',
                         'children' => $fam->children()->count(),
                     ];
+                    if (count($families) >= 5) {
+                        break;
+                    }
                 }
-            } catch (\Throwable) {
-                // Graceful fallback
+            } catch (\Throwable $e) {
+                error_log('[ChurchBookHTR] DuplicateChecker family search failed: ' . $e->getMessage());
             }
         }
-        $families = array_slice($families, 0, 5);
 
         if ($persons !== [] && $persons[0]['year_match']) {
             $recommendation = 'review_person';
@@ -148,11 +174,16 @@ final class DuplicateChecker
         $clean = (string) preg_replace('/[^\p{L}\p{N}\s\-]/u', ' ', $clean);
         $parts = preg_split('/\s+/u', trim($clean), -1, PREG_SPLIT_NO_EMPTY) ?: [];
         $terms = [];
+        $seen = [];
         foreach ($parts as $p) {
             if (mb_strlen($p, 'UTF-8') >= 2) {
-                $terms[] = $p;
+                $lk = mb_strtolower($p, 'UTF-8');
+                if (!isset($seen[$lk])) {
+                    $seen[$lk] = true;
+                    $terms[] = $p;
+                }
             }
         }
-        return array_slice(array_values(array_unique($terms)), 0, 3);
+        return array_slice($terms, 0, 3);
     }
 }
