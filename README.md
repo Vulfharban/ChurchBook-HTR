@@ -102,3 +102,12 @@ curl --max-time 8 http://<PC-TAILSCALE-IP>:11434/api/tags
 echo "client_max_body_size 50M;" | sudo tee /etc/nginx/conf.d/upload_size.conf
 sudo nginx -t && sudo systemctl reload nginx
 ```
+*(Alternativ nutzt das Plugin automatisch `512 KB`-Chunked-Uploads — funktioniert auch ohne Proxy-Änderung.)*
+
+### 6. Schreibrechte für `storage/` (nach SFTP-Upload auf Linux)
+```bash
+sudo mkdir -p /var/www/webtrees/modules_v4/webtrees_htr_plugin/storage/scans/.chunks \
+              /var/www/webtrees/modules_v4/webtrees_htr_plugin/storage/logs
+sudo chown -R www-data:www-data /var/www/webtrees/modules_v4/webtrees_htr_plugin/storage
+sudo chmod -R 775 /var/www/webtrees/modules_v4/webtrees_htr_plugin/storage
+```

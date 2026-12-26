@@ -242,6 +242,8 @@ tailscale ip -4</pre>
       <p style="font-size:12px;color:#647084;margin-top:6px">
         <strong>Tipp bei <code>413 Request Entity Too Large</code> (Scan-Upload auf Nginx-Servern):</strong>
         <code>echo "client_max_body_size 50M;" | sudo tee /etc/nginx/conf.d/upload_size.conf &amp;&amp; sudo nginx -t &amp;&amp; sudo systemctl reload nginx</code><br>
+        <strong>Tipp bei „Upload-Ordner nicht beschreibbar“ (Linux-Server nach SFTP-Upload):</strong>
+        <code>sudo mkdir -p /var/www/webtrees/modules_v4/webtrees_htr_plugin/storage/scans/.chunks /var/www/webtrees/modules_v4/webtrees_htr_plugin/storage/logs &amp;&amp; sudo chown -R www-data:www-data /var/www/webtrees/modules_v4/webtrees_htr_plugin/storage &amp;&amp; sudo chmod -R 775 /var/www/webtrees/modules_v4/webtrees_htr_plugin/storage</code><br>
         <strong>Alternativ:</strong> Cloudflare Tunnel (<code>cloudflared tunnel --url http://localhost:11434</code>) · Ist der PC ausgeschaltet, greift automatisch die Provider-Kette.
       </p>
     </div>
