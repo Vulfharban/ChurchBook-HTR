@@ -35,7 +35,16 @@ final class DuplicateChecker
         $search = Registry::container()->get(SearchService::class);
 
         $targetYear = 0;
-        if (preg_match('/\b(1[5-9]\d{2}|20\d{2})\b/', $yearHint . ' ' . ($fields['birth_date'] ?? '') . ' ' . ($fields['bapt_date'] ?? '') . ' ' . ($fields['death_date'] ?? '') . ' ' . ($fields['marr_date'] ?? ''), $ym)) {
+        $dateBlob = implode(' ', [
+            $yearHint,
+            (string) ($fields['birth_date'] ?? ''),
+            (string) ($fields['bapt_date'] ?? ''),
+            (string) ($fields['death_date'] ?? ''),
+            (string) ($fields['bur_date'] ?? ''),
+            (string) ($fields['marr_date'] ?? ''),
+            (string) ($fields['conf_date'] ?? ''),
+        ]);
+        if (preg_match('/\b(1[5-9]\d{2}|20\d{2})\b/', $dateBlob, $ym)) {
             $targetYear = (int) $ym[1];
         }
 
@@ -43,8 +52,9 @@ final class DuplicateChecker
         $personQuery = match ($entryType) {
             'beerdigung'   => trim((string) ($fields['deceased'] ?? '')),
             'konfirmation' => trim((string) ($fields['confirmand'] ?? '')),
-            'heirat'       => trim((string) ($fields['groom'] ?? '')),
-            'allegata'     => trim((string) ($fields['groom'] ?? '')),
+            'heirat', 'allegata' => trim((string) ($fields['groom'] ?? '')) !== ''
+                ? trim((string) ($fields['groom'] ?? ''))
+                : trim((string) ($fields['bride'] ?? '')),
             default        => trim((string) ($fields['child'] ?? '')),
         };
 
@@ -76,18 +86,27 @@ final class DuplicateChecker
                         $lifespan = trim($indi->lifespan());
                         $yearMatch = false;
                         if ($targetYear > 0) {
-                            $eventYear = match ($entryType) {
-                                'beerdigung'            => (int) $indi->getDeathYear(),
-                                'taufe', 'konfirmation' => (int) $indi->getBirthYear(),
-                                default                 => 0,
-                            };
-                            if ($eventYear > 0) {
-                                $yearMatch = abs($eventYear - $targetYear) <= 3;
-                            } elseif (preg_match_all('/\b(1[5-9]\d{2}|20\d{2})\b/', $lifespan, $lm)) {
-                                foreach ($lm[1] as $yr) {
-                                    if (abs(((int) $yr) - $targetYear) <= 3) {
-                                        $yearMatch = true;
-                                        break;
+                            if ($entryType === 'konfirmation') {
+                                // Confirmation typically takes place ~13-16 years after birth
+                                $bYear = (int) $indi->getBirthYear();
+                                if ($bYear > 0) {
+                                    $ageAtConf = $targetYear - $bYear;
+                                    $yearMatch = $ageAtConf >= 11 && $ageAtConf <= 18;
+                                }
+                            } else {
+                                $eventYear = match ($entryType) {
+                                    'beerdigung' => (int) $indi->getDeathYear(),
+                                    'taufe'      => (int) $indi->getBirthYear(),
+                                    default      => 0,
+                                };
+                                if ($eventYear > 0) {
+                                    $yearMatch = abs($eventYear - $targetYear) <= 3;
+                                } elseif (preg_match_all('/\b(1[5-9]\d{2}|20\d{2})\b/', $lifespan, $lm)) {
+                                    foreach ($lm[1] as $yr) {
+                                        if (abs(((int) $yr) - $targetYear) <= 3) {
+                                            $yearMatch = true;
+                                            break;
+                                        }
                                     }
                                 }
                             }

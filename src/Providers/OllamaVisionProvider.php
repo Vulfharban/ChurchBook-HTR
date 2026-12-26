@@ -168,11 +168,6 @@ final class OllamaVisionProvider implements HtrProviderInterface
             ];
         }
 
-        $fieldHints = array_map(
-            static fn(array $f): string => "{$f['entity_type']}(role={$f['role']}): {$f['label']}",
-            EntryTypes::fieldsFor($entryType)
-        );
-
         $prompt = sprintf(
             'Transkribiere dieses historische Kirchenbuch-Bild (Sprache/Schrift: %s, Eintragsart: %s, Layout: %s, split=%.2f). '
             . '%s %s '

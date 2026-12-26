@@ -98,32 +98,33 @@ final class PlausibilityChecker
                 }
             }
 
-            if ($linkedFamily instanceof Family && $birthYear > 0) {
+            $refBirthYear = $birthYear > 0 ? $birthYear : $baptYear;
+            if ($linkedFamily instanceof Family && $refBirthYear > 0) {
                 $mother = $linkedFamily->wife();
                 if ($mother instanceof Individual) {
                     $mBirth = (int) $mother->getBirthYear();
                     $mDeath = (int) $mother->getDeathYear();
                     if ($mBirth > 0) {
-                        $age = $birthYear - $mBirth;
+                        $age = $refBirthYear - $mBirth;
                         if ($age < self::MIN_MOTHER_AGE) {
                             $issues[] = [
                                 'code'     => 'MOTHER_TOO_YOUNG',
                                 'severity' => 'error',
-                                'message'  => 'Mutter (' . strip_tags($mother->fullName()) . ") wäre bei Geburt nur {$age} Jahre alt (geb. {$mBirth}).",
+                                'message'  => 'Mutter (' . strip_tags($mother->fullName()) . ") wäre bei Geburt/Taufe nur {$age} Jahre alt (geb. {$mBirth}).",
                             ];
                         } elseif ($age > self::MAX_MOTHER_AGE) {
                             $issues[] = [
                                 'code'     => 'MOTHER_TOO_OLD',
                                 'severity' => 'warning',
-                                'message'  => 'Mutter (' . strip_tags($mother->fullName()) . ") wäre bei Geburt {$age} Jahre alt (geb. {$mBirth}).",
+                                'message'  => 'Mutter (' . strip_tags($mother->fullName()) . ") wäre bei Geburt/Taufe {$age} Jahre alt (geb. {$mBirth}).",
                             ];
                         }
                     }
-                    if ($mDeath > 0 && ($birthYear - $mDeath) > 1) {
+                    if ($mDeath > 0 && ($refBirthYear - $mDeath) > 1) {
                         $issues[] = [
                             'code'     => 'BIRTH_AFTER_MOTHER_DEATH',
                             'severity' => 'error',
-                            'message'  => "Geburt ({$birthYear}) liegt nach dem Tod der Mutter (" . strip_tags($mother->fullName()) . ", gest. {$mDeath}).",
+                            'message'  => "Geburt/Taufe ({$refBirthYear}) liegt nach dem Tod der Mutter (" . strip_tags($mother->fullName()) . ", gest. {$mDeath}).",
                         ];
                     }
                 }
@@ -133,26 +134,26 @@ final class PlausibilityChecker
                     $fBirth = (int) $father->getBirthYear();
                     $fDeath = (int) $father->getDeathYear();
                     if ($fBirth > 0) {
-                        $age = $birthYear - $fBirth;
+                        $age = $refBirthYear - $fBirth;
                         if ($age < self::MIN_FATHER_AGE) {
                             $issues[] = [
                                 'code'     => 'FATHER_TOO_YOUNG',
                                 'severity' => 'error',
-                                'message'  => 'Vater (' . strip_tags($father->fullName()) . ") wäre bei Geburt nur {$age} Jahre alt (geb. {$fBirth}).",
+                                'message'  => 'Vater (' . strip_tags($father->fullName()) . ") wäre bei Geburt/Taufe nur {$age} Jahre alt (geb. {$fBirth}).",
                             ];
                         } elseif ($age > self::MAX_FATHER_AGE) {
                             $issues[] = [
                                 'code'     => 'FATHER_TOO_OLD',
                                 'severity' => 'warning',
-                                'message'  => 'Vater (' . strip_tags($father->fullName()) . ") wäre bei Geburt {$age} Jahre alt (geb. {$fBirth}).",
+                                'message'  => 'Vater (' . strip_tags($father->fullName()) . ") wäre bei Geburt/Taufe {$age} Jahre alt (geb. {$fBirth}).",
                             ];
                         }
                     }
-                    if ($fDeath > 0 && ($birthYear - $fDeath) > 1) {
+                    if ($fDeath > 0 && ($refBirthYear - $fDeath) > 1) {
                         $issues[] = [
                             'code'     => 'BIRTH_AFTER_FATHER_DEATH',
                             'severity' => 'error',
-                            'message'  => "Geburt ({$birthYear}) liegt über 1 Jahr nach Tod des Vaters (" . strip_tags($father->fullName()) . ", gest. {$fDeath}).",
+                            'message'  => "Geburt/Taufe ({$refBirthYear}) liegt über 1 Jahr nach Tod des Vaters (" . strip_tags($father->fullName()) . ", gest. {$fDeath}).",
                         ];
                     }
                 }
@@ -174,20 +175,21 @@ final class PlausibilityChecker
                     ];
                 }
             }
-            if ($candidatePerson instanceof Individual && $deathYear > 0) {
+            $refDeathYear = $deathYear > 0 ? $deathYear : $burYear;
+            if ($candidatePerson instanceof Individual && $refDeathYear > 0) {
                 $cBirth = (int) $candidatePerson->getBirthYear();
                 if ($cBirth > 0) {
-                    if ($deathYear < $cBirth) {
+                    if ($refDeathYear < $cBirth) {
                         $issues[] = [
                             'code'     => 'BIRTH_AFTER_DEATH',
                             'severity' => 'error',
-                            'message'  => "Sterbejahr ({$deathYear}) liegt vor Geburtsjahr ({$cBirth}) von " . strip_tags($candidatePerson->fullName()) . '.',
+                            'message'  => "Sterbe-/Beerdigungsjahr ({$refDeathYear}) liegt vor Geburtsjahr ({$cBirth}) von " . strip_tags($candidatePerson->fullName()) . '.',
                         ];
-                    } elseif (($deathYear - $cBirth) > self::MAX_LIFESPAN) {
+                    } elseif (($refDeathYear - $cBirth) > self::MAX_LIFESPAN) {
                         $issues[] = [
                             'code'     => 'LIFESPAN_TOO_HIGH',
                             'severity' => 'warning',
-                            'message'  => 'Ungewöhnlich hohes Alter (' . ($deathYear - $cBirth) . ' Jahre) für ' . strip_tags($candidatePerson->fullName()) . '.',
+                            'message'  => 'Ungewöhnlich hohes Alter (' . ($refDeathYear - $cBirth) . ' Jahre) für ' . strip_tags($candidatePerson->fullName()) . '.',
                         ];
                     }
                 }
