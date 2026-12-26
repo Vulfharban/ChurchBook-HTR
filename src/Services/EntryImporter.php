@@ -192,9 +192,10 @@ final class EntryImporter
         array $meta,
         string $sourceXref
     ): array {
-        $deceased = trim((string) ($fields['deceased'] ?? ''));
-        if ($deceased === '') {
-            return ['success' => false, 'error' => 'Bitte den Namen der verstorbenen Person angeben.'];
+        $deceased   = trim((string) ($fields['deceased'] ?? ''));
+        $personXref = strtoupper(trim((string) ($meta['person_xref'] ?? ''), " @\t\n\r"));
+        if ($personXref === '' && $deceased === '') {
+            return ['success' => false, 'error' => 'Bitte den Namen der verstorbenen Person oder eine bestehende Person (XREF) angeben.'];
         }
 
         $deathDateRaw = trim((string) ($fields['death_date'] ?? ''));
@@ -238,7 +239,6 @@ final class EntryImporter
 
         // Non-overwrite rule: when linking to an existing person (person_xref),
         // NEVER overwrite existing BIRT/CHR/DEAT/BURI/NAME — only append source & truly missing facts.
-        $personXref = strtoupper(trim((string) ($meta['person_xref'] ?? ''), " @\t\n\r"));
         if ($personXref !== '') {
             $existing = Registry::individualFactory()->make($personXref, $tree);
             if ($existing === null) {
@@ -248,6 +248,7 @@ final class EntryImporter
             $append = [];
             $hasBirthOrChrDate = $this->hasGedcomFactDate($existingGedcom, ['BIRT', 'CHR']) || (int) $existing->getBirthYear() > 0;
             $hasDeat = $this->hasGedcomTag($existingGedcom, 'DEAT');
+            $hasBuri = $this->hasGedcomTag($existingGedcom, 'BURI');
 
             if (!$hasDeat) {
                 $append[] = '1 DEAT';
@@ -261,6 +262,18 @@ final class EntryImporter
             } else {
                 // DEAT already exists -> do NOT overwrite it; attach new source citation directly
                 $this->appendTopLevelSource($append, $sourValue, $pageCitation, $textLines);
+            }
+
+            if (!$hasBuri && $burParsed['gedcom'] !== '') {
+                $append[] = '1 BURI';
+                $append[] = '2 DATE ' . $burParsed['gedcom'];
+                if ($place !== '') {
+                    $append[] = '2 PLAC ' . $place;
+                }
+                $append[] = '2 SOUR ' . $sourValue;
+                if ($pageCitation !== '') {
+                    $append[] = '3 PAGE ' . $pageCitation;
+                }
             }
 
             if ($calBirthYear > 0 && !$hasBirthOrChrDate) {
@@ -371,8 +384,9 @@ final class EntryImporter
         string $sourceXref
     ): array {
         $confirmand = trim((string) ($fields['confirmand'] ?? ''));
-        if ($confirmand === '') {
-            return ['success' => false, 'error' => 'Bitte den Namen des Konfirmanden / der Konfirmandin angeben.'];
+        $personXref = strtoupper(trim((string) ($meta['person_xref'] ?? ''), " @\t\n\r"));
+        if ($personXref === '' && $confirmand === '') {
+            return ['success' => false, 'error' => 'Bitte den Namen des Konfirmanden / der Konfirmandin oder eine bestehende Person (XREF) angeben.'];
         }
 
         $confDateRaw = trim((string) ($fields['conf_date'] ?? ''));
@@ -382,7 +396,6 @@ final class EntryImporter
 
         // Non-overwrite rule: when linking to an existing person (person_xref),
         // NEVER overwrite existing data — only append a new SOUR citation (+ CONF only if missing).
-        $personXref = strtoupper(trim((string) ($meta['person_xref'] ?? ''), " @\t\n\r"));
         if ($personXref !== '') {
             $existing = Registry::individualFactory()->make($personXref, $tree);
             if ($existing === null) {
@@ -664,14 +677,19 @@ final class EntryImporter
         if ($raw === '') {
             return 0;
         }
-        // Ignore pure infant ages in months/weeks/days (do not compute CAL year offset)
-        if (preg_match('/^\d+\s*(?:monat|woche|tag|m\.|w\.|t\.)/iu', $raw)) {
+        // Ignore pure fractional infant ages (e.g. "1/2 Jahr", "½ Jahr")
+        if (preg_match('/(?:1\/2|½)\s*(?:jahr|j\.?)/iu', $raw)) {
             return 0;
         }
-        if (preg_match('/(\d{1,3})\s*(?:jahr|jahre|j\.|a\b|ann)?/iu', $raw, $m)) {
+        // Prefer explicit year unit (handles "88 Jahre", "ca. 88 J.", "88 J. 3 Monate")
+        if (preg_match('/(\d{1,3})\s*(?:jahr|jahre|j\.|a\b|ann)/iu', $raw, $m)) {
             return (int) $m[1];
         }
-        return 0;
+        // Ignore pure infant ages in months/weeks/days (e.g. "6 Monate", "ca. 4 Wochen")
+        if (preg_match('/\b(?:monat|woche|tag|m\.|w\.|t\.)/iu', $raw)) {
+            return 0;
+        }
+        return preg_match('/^\s*(?:ca\.?\s*)?(\d{1,3})\s*$/iu', $raw, $m) ? (int) $m[1] : 0;
     }
 
     /**

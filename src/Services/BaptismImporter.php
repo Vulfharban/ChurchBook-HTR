@@ -30,9 +30,10 @@ final class BaptismImporter
         string $familyXref = '',
         array $meta = []
     ): array {
-        $childName = trim((string) ($fields['child'] ?? ''));
-        if ($childName === '') {
-            return ['success' => false, 'error' => 'Bitte mindestens den Namen des Täuflings angeben.'];
+        $childName  = trim((string) ($fields['child'] ?? ''));
+        $personXref = strtoupper(trim((string) ($meta['person_xref'] ?? ''), " @\t\n\r"));
+        if ($personXref === '' && $childName === '') {
+            return ['success' => false, 'error' => 'Bitte mindestens den Namen des Täuflings oder eine bestehende Person (XREF) angeben.'];
         }
 
         $sourceXref = strtoupper(trim((string) ($meta['source_xref'] ?? ''), " @\t\n\r"));
@@ -58,7 +59,6 @@ final class BaptismImporter
 
         // Non-overwrite rule: when linking to an existing person (person_xref),
         // NEVER overwrite existing BIRT/CHR/NAME data — only append a new SOUR citation.
-        $personXref = strtoupper(trim((string) ($meta['person_xref'] ?? ''), " @\t\n\r"));
         if ($personXref !== '') {
             $existing = Registry::individualFactory()->make($personXref, $tree);
             if ($existing === null) {
