@@ -65,6 +65,10 @@
 - **Einmalige Datenbank-Einrichtung (`ModuleConfigInterface`, `src/Database/Migrations.php`, `resources/views/install.phtml`, `module.php`):**
   - Schraubenschlüssel-Einstellungen direkt in Webtrees (*Verwaltung → Module → Alle Module → ChurchBook HTR*) mit Statusübersicht aller 7 `htr_*`-Tabellen und Button **`Datenbank-Tabellen jetzt einmalig anlegen`**.
   - Behebt `SQLSTATE[42S02] Table 'wt_htr_projects' doesn't exist` bei Erstinstallation auf Live-Servern (`Migrations::runForced()` startet die Webtrees-PDO-Transaktion nach MySQLs implizitem DDL-Commit sauber neu); `getProjectsAction()` leitet bei fehlenden Tabellen automatisch zur Einrichtungsseite weiter.
+- **Theme-spezifische Menü-Icons (`module.php`, übernommen aus `webtrees-datencheck-plugin`):**
+  - Exakte Darstellung für **`Webtrees`/`Modern`** (`57,2×56,2 px`), **`Xenea`** (`28×28 px` Kachel), **`Clouds`** (`22×22 px` Kachel), **`Colors`** (`40×40 px` Kachel) sowie **Mobile** (`1,25 rem` inline).
+  - Text-only-/Drittanbieter-Themes (`JustLight`, `Minimal`, `FAB`, `Paper`) bleiben sauber ohne Icon (`getMenu()` gibt reinen Text zurück).
+  - `customModuleImage()` ergänzt (Base64-PNG).
 
 ## [2.0.0-alpha.7] - 2026-12-24
 

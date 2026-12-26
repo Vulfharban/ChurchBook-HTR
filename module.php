@@ -139,11 +139,65 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         };
     }
 
+    public function customModuleImage(): string
+    {
+        $iconPath = __DIR__ . '/resources/images/htr-icon.png';
+        if (is_file($iconPath)) {
+            $raw = @file_get_contents($iconPath);
+            if ($raw !== false) {
+                return 'data:image/png;base64,' . base64_encode($raw);
+            }
+        }
+        return '';
+    }
+
     public function headContent(): string
     {
+        $iconPath = __DIR__ . '/resources/images/htr-icon.png';
+        if (!is_file($iconPath)) {
+            return '';
+        }
+        $raw = @file_get_contents($iconPath);
+        if ($raw === false) {
+            return '';
+        }
+        $iconUri = 'data:image/png;base64,' . base64_encode($raw);
+
+        // Theme-specific menu icon rules matching native Webtrees themes (from webtrees-datencheck-plugin):
+        // Text-only / 3rd-party themes (JustLight, Minimal, FAB, Paper) stay cleanly text-only.
         return '<style>'
-            . '.wt-genealogy-menu .menu-htr-v2 > .nav-link{text-align:center;}'
-            . '.wt-genealogy-menu .menu-htr-v2 > .nav-link .wt-icon-menu{width:46px;height:46px;object-fit:contain;display:block;margin:0 auto 2px;}'
+            . '/* 1. Default: hide icon on text-only & 3rd-party themes */'
+            . '.menu-htr-v2 .nav-link::before,.menu-htr-v2 > a::before{display:none !important;}'
+            . '/* 2. Webtrees default & Modern */'
+            . '.wt-theme-webtrees .menu-htr-v2 .nav-link::before,.wt-theme-webtrees .menu-htr-v2 > a::before,'
+            . '.wt-theme-modern .menu-htr-v2 .nav-link::before,.wt-theme-modern .menu-htr-v2 > a::before{'
+            . 'content:"" !important;display:block !important;width:57.2px !important;height:56.2px !important;margin:0 auto !important;'
+            . 'background-color:transparent !important;border:none !important;box-shadow:none !important;border-radius:0 !important;'
+            . 'background-image:url("' . $iconUri . '") !important;background-repeat:no-repeat !important;background-position:center center !important;background-size:contain !important;}'
+            . '/* 3. Xenea */'
+            . '.wt-theme-xenea .menu-htr-v2 .nav-link::before,.wt-theme-xenea .menu-htr-v2 > a::before{'
+            . 'content:"" !important;display:block !important;width:28px !important;height:28px !important;margin:0 auto 6px auto !important;'
+            . 'background-color:#ffffff !important;border:1px solid #a6a6a6 !important;border-radius:4px !important;box-shadow:0 1px 2px rgba(0,0,0,0.08) !important;'
+            . 'background-image:url("' . $iconUri . '") !important;background-repeat:no-repeat !important;background-position:center center !important;background-size:22px 22px !important;}'
+            . '/* 4. Clouds */'
+            . '.wt-theme-clouds .menu-htr-v2 .nav-link::before,.wt-theme-clouds .menu-htr-v2 > a::before{'
+            . 'content:"" !important;display:block !important;width:22px !important;height:22px !important;margin:0 auto 4px auto !important;'
+            . 'background-color:#ffffff !important;border:1px solid #5b82a6 !important;border-radius:3px !important;box-shadow:0 1px 3px rgba(0,0,0,0.15) !important;'
+            . 'background-image:url("' . $iconUri . '") !important;background-repeat:no-repeat !important;background-position:center center !important;background-size:18px 18px !important;}'
+            . '/* 5. Colors */'
+            . '.wt-theme-colors .menu-htr-v2 .nav-link::before,.wt-theme-colors .menu-htr-v2 > a::before{'
+            . 'content:"" !important;display:block !important;width:40px !important;height:40px !important;margin:0 auto !important;'
+            . 'background-color:#ffffff !important;border:1px solid #555555 !important;border-radius:4px !important;box-shadow:0 1px 3px rgba(0,0,0,0.2) !important;'
+            . 'background-image:url("' . $iconUri . '") !important;background-repeat:no-repeat !important;background-position:center center !important;background-size:32px 32px !important;}'
+            . '/* 6. Mobile / collapsed navbar */'
+            . '@media (max-width:767.98px){'
+            . '.wt-theme-webtrees .navbar-collapse .menu-htr-v2 .nav-link::before,.wt-theme-webtrees .navbar-collapse .menu-htr-v2 > a::before,'
+            . '.wt-theme-modern .navbar-collapse .menu-htr-v2 .nav-link::before,.wt-theme-modern .navbar-collapse .menu-htr-v2 > a::before,'
+            . '.wt-theme-xenea .navbar-collapse .menu-htr-v2 .nav-link::before,.wt-theme-xenea .navbar-collapse .menu-htr-v2 > a::before,'
+            . '.wt-theme-clouds .navbar-collapse .menu-htr-v2 .nav-link::before,.wt-theme-clouds .navbar-collapse .menu-htr-v2 > a::before,'
+            . '.wt-theme-colors .navbar-collapse .menu-htr-v2 .nav-link::before,.wt-theme-colors .navbar-collapse .menu-htr-v2 > a::before{'
+            . 'display:inline-block !important;width:1.25rem !important;height:1.25rem !important;vertical-align:middle !important;margin:0 0.4rem 0 0 !important;'
+            . 'background-color:transparent !important;border:none !important;box-shadow:none !important;background-size:contain !important;}}'
             . '</style>';
     }
 
@@ -158,19 +212,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             'tree'   => $tree->name(),
         ]);
 
-        // Theme-safe inline icon pattern (learned from webtrees-datencheck-plugin):
-        // Renders reliably across all Webtrees themes without ::before or URL-rewrite issues.
-        $iconPath = __DIR__ . '/resources/images/htr-icon.png';
-        $iconHtml = '<i class="menu-icon fas fa-book-open" aria-hidden="true"></i>';
-        if (is_file($iconPath)) {
-            $raw = @file_get_contents($iconPath);
-            if ($raw !== false) {
-                $iconHtml = '<img src="data:image/png;base64,' . base64_encode($raw) . '" alt="" class="wt-icon-menu" width="46" height="46">';
-            }
-        }
-        $label = $iconHtml . '<span>' . $this->title() . '</span>';
-
-        return new Menu($label, $url, 'menu-htr-v2');
+        return new Menu($this->title(), $url, 'menu-htr-v2');
     }
 
     private function ensureMigrated(): void
