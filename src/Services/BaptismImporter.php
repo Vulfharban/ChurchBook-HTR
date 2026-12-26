@@ -44,32 +44,17 @@ final class BaptismImporter
         $baptDateRaw  = trim((string) ($fields['bapt_date'] ?? ''));
         $place        = trim((string) ($fields['place'] ?? ''));
         $godparents   = trim((string) ($fields['godparents'] ?? ''));
-        $bookPage     = trim((string) ($meta['book_page'] ?? ''));
-        $entryNo      = trim((string) ($meta['entry_no'] ?? ''));
-        $quality      = trim((string) ($meta['quality'] ?? 'mäßig lesbar'));
-        $imageName    = trim((string) ($meta['image_name'] ?? ''));
-        $sideRaw      = (string) ($meta['side'] ?? '');
-        $sideLabel    = $sideRaw === 'right' ? 'rechts' : ($sideRaw === 'left' ? 'links' : 'ganze Seite');
 
-        $year = trim((string) ($meta['year'] ?? ''));
-        if ($year === '' && preg_match('/\b(1[5-9]\d{2}|20\d{2})\b/', $birthDateRaw . ' ' . $baptDateRaw . ' ' . $rawText, $ym)) {
-            $year = $ym[1];
-        }
+        $ctx = CitationFormatter::build('taufe', $rawText, $sourceLabel, $sourceXref, $meta, $birthDateRaw . ' ' . $baptDateRaw);
+        $year         = $ctx['year'];
+        $sourValue    = $ctx['sour_value'];
+        $pageCitation = $ctx['page_citation'];
+        $textLines    = $ctx['text_lines'];
 
         $birthParsed = EntityExtractor::normalizeDate($birthDateRaw, $year, '');
         $birthDate   = $birthParsed['gedcom'];
         $baptParsed  = EntityExtractor::normalizeDate($baptDateRaw, $year !== '' ? $year : $birthParsed['year'], $birthParsed['month']);
         $baptDate    = $baptParsed['gedcom'];
-
-        $pageParts = [];
-        if ($bookPage !== '') {
-            $pageParts[] = 'Seite ' . $bookPage;
-        }
-        $subRef = trim(($year !== '' ? $year . ' ' : '') . ($entryNo !== '' ? 'Nr. ' . $entryNo : ''));
-        if ($subRef !== '') {
-            $pageParts[] = $subRef;
-        }
-        $pageCitation = implode(' / ', $pageParts);
 
         $nameParts = $this->splitGedcomName($childName);
         $lines = [
@@ -93,34 +78,9 @@ final class BaptismImporter
             $lines[] = '2 PLAC ' . $place;
         }
 
-        $sourValue = $sourceXref !== '' ? '@' . $sourceXref . '@' : ($sourceLabel !== '' ? $sourceLabel : 'Kirchenbuch');
         $lines[] = '2 SOUR ' . $sourValue;
         if ($pageCitation !== '') {
             $lines[] = '3 PAGE ' . $pageCitation;
-        }
-
-        $textLines = ['=== TRANSKRIPTION ==='];
-        $rawLines = preg_split('/\r\n|\r|\n/', trim($rawText)) ?: [];
-        $lineIdx = 1;
-        foreach ($rawLines as $rl) {
-            $rl = trim($rl);
-            if ($rl === '') {
-                continue;
-            }
-            $textLines[] = preg_match('/^Zeile\s+\d+:/i', $rl) ? $rl : ('Zeile ' . $lineIdx . ': ' . $rl);
-            $lineIdx++;
-        }
-        $textLines[] = '';
-        $textLines[] = '=== METADATEN ===';
-        if ($imageName !== '') {
-            $textLines[] = 'Bild: ' . $imageName;
-        }
-        $textLines[] = $sideLabel . ($bookPage !== '' ? ', Seite: ' . $bookPage : '');
-        if ($entryNo !== '' || $year !== '') {
-            $textLines[] = trim(($entryNo !== '' ? 'Eintrag Nr. ' . $entryNo : '') . ($entryNo !== '' && $year !== '' ? ', ' : '') . $year);
-        }
-        if ($quality !== '') {
-            $textLines[] = 'Qualität: ' . $quality;
         }
 
         $lines[] = '3 DATA';
@@ -143,6 +103,11 @@ final class BaptismImporter
         $lines[] = '2 SOUR ' . $sourValue;
         if ($pageCitation !== '') {
             $lines[] = '3 PAGE ' . $pageCitation;
+        }
+
+        // Automatic _TODO task when transcription has unreadable/uncertain words
+        if ($ctx['todo_line'] !== null) {
+            $lines[] = $ctx['todo_line'];
         }
 
         // Extra parent / occupation note (when not linked to a family yet)

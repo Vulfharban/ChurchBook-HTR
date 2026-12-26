@@ -66,7 +66,7 @@ final class EntryImporter
             return ['success' => false, 'error' => 'Bitte Bräutigam/Braut oder eine bestehende Familien-XREF angeben.'];
         }
 
-        [$sourValue, $pageCitation, $year, $textLines] = $this->buildSourceContext($rawText, $sourceLabel, $sourceXref, $meta, (string) ($fields['marr_date'] ?? ''));
+        [$sourValue, $pageCitation, $year, $textLines, $todoLine] = $this->buildSourceContext('heirat', $rawText, $sourceLabel, $sourceXref, $meta, (string) ($fields['marr_date'] ?? ''));
         $marrDate = EntityExtractor::normalizeDate(trim((string) ($fields['marr_date'] ?? '')), $year, '')['gedcom'];
         $place = trim((string) ($fields['place'] ?? ''));
         $occupation = trim((string) ($fields['occupation'] ?? ''));
@@ -114,6 +114,9 @@ final class EntryImporter
             }
             $famLines = array_merge($famLines, $eventLines);
 
+            if ($todoLine !== null) {
+                $famLines[] = $todoLine;
+            }
             $family = $tree->createRecord(implode("\n", $famLines));
             $famXref = $family->xref();
 
@@ -152,7 +155,7 @@ final class EntryImporter
 
         $deathDateRaw = trim((string) ($fields['death_date'] ?? ''));
         $burDateRaw = trim((string) ($fields['bur_date'] ?? ''));
-        [$sourValue, $pageCitation, $year, $textLines] = $this->buildSourceContext($rawText, $sourceLabel, $sourceXref, $meta, $deathDateRaw . ' ' . $burDateRaw);
+        [$sourValue, $pageCitation, $year, $textLines, $todoLine] = $this->buildSourceContext('beerdigung', $rawText, $sourceLabel, $sourceXref, $meta, $deathDateRaw . ' ' . $burDateRaw);
 
         $deathParsed = EntityExtractor::normalizeDate($deathDateRaw, $year, '');
         $burParsed = EntityExtractor::normalizeDate($burDateRaw, $year !== '' ? $year : $deathParsed['year'], $deathParsed['month']);
@@ -185,6 +188,9 @@ final class EntryImporter
             }
         }
 
+        if ($todoLine !== null) {
+            $lines[] = $todoLine;
+        }
         try {
             $indi = $tree->createRecord(implode("\n", $lines));
             $xref = $indi->xref();
@@ -215,7 +221,7 @@ final class EntryImporter
         }
 
         $confDateRaw = trim((string) ($fields['conf_date'] ?? ''));
-        [$sourValue, $pageCitation, $year, $textLines] = $this->buildSourceContext($rawText, $sourceLabel, $sourceXref, $meta, $confDateRaw);
+        [$sourValue, $pageCitation, $year, $textLines, $todoLine] = $this->buildSourceContext('konfirmation', $rawText, $sourceLabel, $sourceXref, $meta, $confDateRaw);
         $confDate = EntityExtractor::normalizeDate($confDateRaw, $year, '')['gedcom'];
         $place = trim((string) ($fields['place'] ?? ''));
 
@@ -229,6 +235,9 @@ final class EntryImporter
         }
         $this->appendSourceCitation($lines, $sourValue, $pageCitation, $textLines);
 
+        if ($todoLine !== null) {
+            $lines[] = $todoLine;
+        }
         if (!empty($fields['father'])) {
             $lines[] = '1 NOTE Vater: ' . trim((string) $fields['father']);
         }
@@ -284,7 +293,7 @@ final class EntryImporter
             return ['success' => false, 'error' => 'Bitte eine bestehende Familien-XREF oder Bräutigam/Braut angeben.'];
         }
 
-        [$sourValue, $pageCitation, $year, $textLines] = $this->buildSourceContext($rawText, $sourceLabel, $sourceXref, $meta, (string) ($fields['date'] ?? ''));
+        [$sourValue, $pageCitation, $year, $textLines, $todoLine] = $this->buildSourceContext('allegata', $rawText, $sourceLabel, $sourceXref, $meta, (string) ($fields['date'] ?? ''));
         $docDate = EntityExtractor::normalizeDate(trim((string) ($fields['date'] ?? '')), $year, '')['gedcom'];
         $place = trim((string) ($fields['place'] ?? ''));
         $witnesses = trim((string) ($fields['witnesses'] ?? ''));
@@ -332,6 +341,9 @@ final class EntryImporter
             }
             $famLines = array_merge($famLines, $noteLines);
 
+            if ($todoLine !== null) {
+                $famLines[] = $todoLine;
+            }
             $family = $tree->createRecord(implode("\n", $famLines));
             $famXref = $family->xref();
             foreach ($createdIndis as $ix) {
@@ -386,63 +398,18 @@ final class EntryImporter
 
     /**
      * @param array<string, mixed> $meta
-     * @return array{0:string, 1:string, 2:string, 3:array<int,string>}
+     * @return array{0:string, 1:string, 2:string, 3:array<int,string>, 4:?string}
      */
     private function buildSourceContext(
+        string $entryType,
         string $rawText,
         string $sourceLabel,
         string $sourceXref,
         array $meta,
         string $dateHint
     ): array {
-        $bookPage  = trim((string) ($meta['book_page'] ?? ''));
-        $entryNo   = trim((string) ($meta['entry_no'] ?? ''));
-        $quality   = trim((string) ($meta['quality'] ?? 'mäßig lesbar'));
-        $imageName = trim((string) ($meta['image_name'] ?? ''));
-        $sideRaw   = (string) ($meta['side'] ?? '');
-        $sideLabel = $sideRaw === 'right' ? 'rechts' : ($sideRaw === 'left' ? 'links' : 'ganze Seite');
-
-        $year = trim((string) ($meta['year'] ?? ''));
-        if ($year === '' && preg_match('/\b(1[5-9]\d{2}|20\d{2})\b/', $dateHint . ' ' . $rawText, $ym)) {
-            $year = $ym[1];
-        }
-
-        $pageParts = [];
-        if ($bookPage !== '') {
-            $pageParts[] = 'Seite ' . $bookPage;
-        }
-        $subRef = trim(($year !== '' ? $year . ' ' : '') . ($entryNo !== '' ? 'Nr. ' . $entryNo : ''));
-        if ($subRef !== '') {
-            $pageParts[] = $subRef;
-        }
-        $pageCitation = implode(' / ', $pageParts);
-        $sourValue = $sourceXref !== '' ? '@' . $sourceXref . '@' : ($sourceLabel !== '' ? $sourceLabel : 'Kirchenbuch');
-
-        $textLines = ['=== TRANSKRIPTION ==='];
-        $rawLines = preg_split('/\r\n|\r|\n/', trim($rawText)) ?: [];
-        $lineIdx = 1;
-        foreach ($rawLines as $rl) {
-            $rl = trim($rl);
-            if ($rl === '') {
-                continue;
-            }
-            $textLines[] = preg_match('/^Zeile\s+\d+:/i', $rl) ? $rl : ('Zeile ' . $lineIdx . ': ' . $rl);
-            $lineIdx++;
-        }
-        $textLines[] = '';
-        $textLines[] = '=== METADATEN ===';
-        if ($imageName !== '') {
-            $textLines[] = 'Bild: ' . $imageName;
-        }
-        $textLines[] = $sideLabel . ($bookPage !== '' ? ', Seite: ' . $bookPage : '');
-        if ($entryNo !== '' || $year !== '') {
-            $textLines[] = trim(($entryNo !== '' ? 'Eintrag Nr. ' . $entryNo : '') . ($entryNo !== '' && $year !== '' ? ', ' : '') . $year);
-        }
-        if ($quality !== '') {
-            $textLines[] = 'Qualität: ' . $quality;
-        }
-
-        return [$sourValue, $pageCitation, $year, $textLines];
+        $ctx = CitationFormatter::build($entryType, $rawText, $sourceLabel, $sourceXref, $meta, $dateHint);
+        return [$ctx['sour_value'], $ctx['page_citation'], $ctx['year'], $ctx['text_lines'], $ctx['todo_line']];
     }
 
     /**
