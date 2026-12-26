@@ -79,7 +79,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
 
     public function customModuleAuthorName(): string
     {
-        return 'Genea Web';
+        return 'Christian Wolfrum';
     }
 
     public function customModuleVersion(): string
