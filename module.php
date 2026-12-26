@@ -985,9 +985,12 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         $totalChunks = (int) ($body['total_chunks'] ?? 0);
         $origName = basename(str_replace('\\', '/', (string) ($body['filename'] ?? 'scan.png')));
         $ext = strtolower(pathinfo($origName, PATHINFO_EXTENSION));
-        if (!in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true)) {
+        if ($ext === '') {
             $ext = 'png';
-            $origName = pathinfo($origName, PATHINFO_FILENAME) . '.png';
+            $origName .= '.png';
+        }
+        if (!in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true)) {
+            return response(json_encode(['success' => false, 'error' => 'Bitte JPG, PNG oder WEBP hochladen (TIFF wird vom Browser nicht direkt angezeigt).'], JSON_UNESCAPED_UNICODE), 400, ['Content-Type' => 'application/json']);
         }
 
         if (strlen($uploadId) < 8 || $chunkIndex < 0 || $totalChunks < 1 || $totalChunks > 200 || $chunkIndex >= $totalChunks) {
@@ -999,13 +1002,25 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         if (!$chunk || $chunk->getError() !== UPLOAD_ERR_OK) {
             return response(json_encode(['success' => false, 'error' => 'Chunk-Upload fehlgeschlagen.'], JSON_UNESCAPED_UNICODE), 400, ['Content-Type' => 'application/json']);
         }
+        if (($chunk->getSize() ?? 0) > 1024 * 1024) {
+            return response(json_encode(['success' => false, 'error' => 'Einzelner Chunk ist zu groß (max. 1 MB).'], JSON_UNESCAPED_UNICODE), 413, ['Content-Type' => 'application/json']);
+        }
 
         $chunkDir = $this->storageDir() . '/.chunks';
         if (!is_dir($chunkDir)) {
             @mkdir($chunkDir, 0775, true);
         }
-        $partPath = $chunkDir . '/' . $uploadId . '.part.' . $chunkIndex;
-        $chunk->moveTo($partPath);
+        $prefix = 'p' . $projectId . '_' . $uploadId . '.part.';
+        // Opportunistic cleanup of abandoned chunk files older than 1 hour
+        if ($chunkIndex === 0) {
+            $staleBefore = time() - 3600;
+            foreach (glob($chunkDir . '/*.part.*') ?: [] as $oldPart) {
+                if (is_file($oldPart) && (@filemtime($oldPart) ?: 0) < $staleBefore) {
+                    @unlink($oldPart);
+                }
+            }
+        }
+        $chunk->moveTo($chunkDir . '/' . $prefix . $chunkIndex);
 
         if ($chunkIndex < $totalChunks - 1) {
             return response(json_encode([
@@ -1016,7 +1031,13 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             ], JSON_UNESCAPED_UNICODE), 200, ['Content-Type' => 'application/json']);
         }
 
-        // Last chunk arrived: verify all parts exist & assemble atomically
+        $cleanupParts = static function () use ($chunkDir, $prefix, $totalChunks): void {
+            for ($i = 0; $i < $totalChunks; $i++) {
+                @unlink($chunkDir . '/' . $prefix . $i);
+            }
+        };
+
+        // Last chunk arrived: verify all parts exist & assemble via streaming
         $projDir = $this->storageDir() . '/project_' . $projectId;
         if (!is_dir($projDir)) {
             @mkdir($projDir, 0775, true);
@@ -1024,37 +1045,39 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         $target = $projDir . '/' . uniqid('scan_', true) . '.' . $ext;
         $out = @fopen($target, 'wb');
         if ($out === false) {
+            $cleanupParts();
             return response(json_encode(['success' => false, 'error' => 'Zieldatei konnte nicht angelegt werden.'], JSON_UNESCAPED_UNICODE), 500, ['Content-Type' => 'application/json']);
         }
 
         $totalBytes = 0;
         $maxBytes = 60 * 1024 * 1024;
         for ($i = 0; $i < $totalChunks; $i++) {
-            $p = $chunkDir . '/' . $uploadId . '.part.' . $i;
+            $p = $chunkDir . '/' . $prefix . $i;
             if (!is_file($p)) {
                 fclose($out);
                 @unlink($target);
+                $cleanupParts();
                 return response(json_encode(['success' => false, 'error' => "Fehlender Dateiteil {$i}/{$totalChunks}."], JSON_UNESCAPED_UNICODE), 400, ['Content-Type' => 'application/json']);
             }
-            $data = @file_get_contents($p);
-            if ($data === false) {
+            $in = @fopen($p, 'rb');
+            if ($in === false) {
                 fclose($out);
                 @unlink($target);
+                $cleanupParts();
                 return response(json_encode(['success' => false, 'error' => "Dateiteil {$i} konnte nicht gelesen werden."], JSON_UNESCAPED_UNICODE), 500, ['Content-Type' => 'application/json']);
             }
-            $totalBytes += strlen($data);
-            if ($totalBytes > $maxBytes) {
+            $copied = stream_copy_to_stream($in, $out);
+            fclose($in);
+            $totalBytes += ($copied !== false ? $copied : 0);
+            if ($copied === false || $totalBytes > $maxBytes) {
                 fclose($out);
                 @unlink($target);
+                $cleanupParts();
                 return response(json_encode(['success' => false, 'error' => 'Maximale Dateigröße (60 MB) überschritten.'], JSON_UNESCAPED_UNICODE), 413, ['Content-Type' => 'application/json']);
             }
-            fwrite($out, $data);
         }
         fclose($out);
-
-        for ($i = 0; $i < $totalChunks; $i++) {
-            @unlink($chunkDir . '/' . $uploadId . '.part.' . $i);
-        }
+        $cleanupParts();
 
         $language = Languages::isValid((string) ($body['language'] ?? '')) ? (string) $body['language'] : (string) $project->default_language;
         $entryType = EntryTypes::isValid((string) ($body['entry_type'] ?? '')) ? (string) $body['entry_type'] : (string) $project->default_entry_type;
