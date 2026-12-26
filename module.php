@@ -951,14 +951,144 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         $target = $projDir . '/' . uniqid('scan_', true) . '.' . $ext;
         $upload->moveTo($target);
 
-        $imgSize = @getimagesize($target);
-        if (!$imgSize || ($imgSize[0] ?? 0) <= 0 || ($imgSize[1] ?? 0) <= 0) {
-            @unlink($target);
-            return redirect($this->moduleUrl('ProjectDetail', ['id' => $projectId, 'tree' => $tree, 'error' => 'Die hochgeladene Datei ist kein gültiges Bild.']));
-        }
         $language = Languages::isValid((string) ($body['language'] ?? '')) ? (string) $body['language'] : (string) $project->default_language;
         $entryType = EntryTypes::isValid((string) ($body['entry_type'] ?? '')) ? (string) $body['entry_type'] : (string) $project->default_entry_type;
         $requestedLayout = LayoutTypes::isValid((string) ($body['layout_type'] ?? '')) ? (string) $body['layout_type'] : (string) $project->default_layout;
+
+        $res = $this->finalizeUploadedScan($repo, $project, $target, $origName, $language, $entryType, $requestedLayout, $tree);
+        if (!$res['success']) {
+            return redirect($this->moduleUrl('ProjectDetail', ['id' => $projectId, 'tree' => $tree, 'error' => $res['error']]));
+        }
+        return redirect($res['redirect']);
+    }
+
+    /**
+     * Chunked image upload endpoint (default 512 KB chunks from browser).
+     * Bypasses strict 1 MB reverse-proxy limits (e.g. default Nginx client_max_body_size)
+     * with ZERO image quality loss. Also used for clipboard copy/paste snippets.
+     */
+    public function postUploadPageChunkAction(ServerRequestInterface $request): ResponseInterface
+    {
+        @set_time_limit(300);
+        $this->requireAdmin($request);
+        $repo = $this->repo();
+        $body = (array) ($request->getParsedBody() ?? []);
+        $projectId = (int) ($body['project_id'] ?? 0);
+        $project = $repo->getProject($projectId);
+        if (!$project) {
+            return response(json_encode(['success' => false, 'error' => 'Projekt nicht gefunden.'], JSON_UNESCAPED_UNICODE), 404, ['Content-Type' => 'application/json']);
+        }
+        $tree = (string) ($body['tree'] ?? $project->tree_name);
+
+        $uploadId = (string) preg_replace('/[^a-zA-Z0-9_-]/', '', (string) ($body['upload_id'] ?? ''));
+        $chunkIndex = (int) ($body['chunk_index'] ?? -1);
+        $totalChunks = (int) ($body['total_chunks'] ?? 0);
+        $origName = basename(str_replace('\\', '/', (string) ($body['filename'] ?? 'scan.png')));
+        $ext = strtolower(pathinfo($origName, PATHINFO_EXTENSION));
+        if (!in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true)) {
+            $ext = 'png';
+            $origName = pathinfo($origName, PATHINFO_FILENAME) . '.png';
+        }
+
+        if (strlen($uploadId) < 8 || $chunkIndex < 0 || $totalChunks < 1 || $totalChunks > 200 || $chunkIndex >= $totalChunks) {
+            return response(json_encode(['success' => false, 'error' => 'Ungültige Chunk-Parameter.'], JSON_UNESCAPED_UNICODE), 400, ['Content-Type' => 'application/json']);
+        }
+
+        $files = $request->getUploadedFiles();
+        $chunk = $files['chunk'] ?? null;
+        if (!$chunk || $chunk->getError() !== UPLOAD_ERR_OK) {
+            return response(json_encode(['success' => false, 'error' => 'Chunk-Upload fehlgeschlagen.'], JSON_UNESCAPED_UNICODE), 400, ['Content-Type' => 'application/json']);
+        }
+
+        $chunkDir = $this->storageDir() . '/.chunks';
+        if (!is_dir($chunkDir)) {
+            @mkdir($chunkDir, 0775, true);
+        }
+        $partPath = $chunkDir . '/' . $uploadId . '.part.' . $chunkIndex;
+        $chunk->moveTo($partPath);
+
+        if ($chunkIndex < $totalChunks - 1) {
+            return response(json_encode([
+                'success'  => true,
+                'done'     => false,
+                'received' => $chunkIndex + 1,
+                'total'    => $totalChunks,
+            ], JSON_UNESCAPED_UNICODE), 200, ['Content-Type' => 'application/json']);
+        }
+
+        // Last chunk arrived: verify all parts exist & assemble atomically
+        $projDir = $this->storageDir() . '/project_' . $projectId;
+        if (!is_dir($projDir)) {
+            @mkdir($projDir, 0775, true);
+        }
+        $target = $projDir . '/' . uniqid('scan_', true) . '.' . $ext;
+        $out = @fopen($target, 'wb');
+        if ($out === false) {
+            return response(json_encode(['success' => false, 'error' => 'Zieldatei konnte nicht angelegt werden.'], JSON_UNESCAPED_UNICODE), 500, ['Content-Type' => 'application/json']);
+        }
+
+        $totalBytes = 0;
+        $maxBytes = 60 * 1024 * 1024;
+        for ($i = 0; $i < $totalChunks; $i++) {
+            $p = $chunkDir . '/' . $uploadId . '.part.' . $i;
+            if (!is_file($p)) {
+                fclose($out);
+                @unlink($target);
+                return response(json_encode(['success' => false, 'error' => "Fehlender Dateiteil {$i}/{$totalChunks}."], JSON_UNESCAPED_UNICODE), 400, ['Content-Type' => 'application/json']);
+            }
+            $data = @file_get_contents($p);
+            if ($data === false) {
+                fclose($out);
+                @unlink($target);
+                return response(json_encode(['success' => false, 'error' => "Dateiteil {$i} konnte nicht gelesen werden."], JSON_UNESCAPED_UNICODE), 500, ['Content-Type' => 'application/json']);
+            }
+            $totalBytes += strlen($data);
+            if ($totalBytes > $maxBytes) {
+                fclose($out);
+                @unlink($target);
+                return response(json_encode(['success' => false, 'error' => 'Maximale Dateigröße (60 MB) überschritten.'], JSON_UNESCAPED_UNICODE), 413, ['Content-Type' => 'application/json']);
+            }
+            fwrite($out, $data);
+        }
+        fclose($out);
+
+        for ($i = 0; $i < $totalChunks; $i++) {
+            @unlink($chunkDir . '/' . $uploadId . '.part.' . $i);
+        }
+
+        $language = Languages::isValid((string) ($body['language'] ?? '')) ? (string) $body['language'] : (string) $project->default_language;
+        $entryType = EntryTypes::isValid((string) ($body['entry_type'] ?? '')) ? (string) $body['entry_type'] : (string) $project->default_entry_type;
+        $requestedLayout = LayoutTypes::isValid((string) ($body['layout_type'] ?? '')) ? (string) $body['layout_type'] : (string) $project->default_layout;
+
+        $res = $this->finalizeUploadedScan($repo, $project, $target, $origName, $language, $entryType, $requestedLayout, $tree);
+        if (!$res['success']) {
+            return response(json_encode($res, JSON_UNESCAPED_UNICODE), 400, ['Content-Type' => 'application/json']);
+        }
+        return response(json_encode([
+            'success'  => true,
+            'done'     => true,
+            'redirect' => $res['redirect'],
+        ], JSON_UNESCAPED_UNICODE), 200, ['Content-Type' => 'application/json']);
+    }
+
+    /**
+     * @return array{success:bool, redirect?:string, error?:string}
+     */
+    private function finalizeUploadedScan(
+        Repository $repo,
+        object $project,
+        string $target,
+        string $origName,
+        string $language,
+        string $entryType,
+        string $requestedLayout,
+        string $tree
+    ): array {
+        $imgSize = @getimagesize($target);
+        if (!$imgSize || ($imgSize[0] ?? 0) <= 0 || ($imgSize[1] ?? 0) <= 0) {
+            @unlink($target);
+            return ['success' => false, 'error' => 'Die hochgeladene Datei ist kein gültiges Bild.'];
+        }
 
         $chain = ProviderChain::fromSettings($repo, __DIR__);
         if ($requestedLayout === 'auto') {
@@ -977,7 +1107,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         }
 
         $pageId = $repo->createPage([
-            'project_id'        => $projectId,
+            'project_id'        => (int) $project->id,
             'filename'          => $origName,
             'storage_path'      => $target,
             'width'             => (int) $imgSize[0],
@@ -993,11 +1123,11 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         ]);
 
         if (!$confirmed) {
-            return redirect($this->moduleUrl('LayoutConfirm', ['page_id' => $pageId, 'tree' => $tree]));
+            return ['success' => true, 'redirect' => $this->moduleUrl('LayoutConfirm', ['page_id' => $pageId, 'tree' => $tree])];
         }
 
         $this->runRecognition($repo, $pageId, $chain);
-        return redirect($this->moduleUrl('Editor', ['page_id' => $pageId, 'tree' => $tree]));
+        return ['success' => true, 'redirect' => $this->moduleUrl('Editor', ['page_id' => $pageId, 'tree' => $tree])];
     }
 
     public function getLayoutConfirmAction(ServerRequestInterface $request): ResponseInterface

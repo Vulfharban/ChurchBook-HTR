@@ -83,14 +83,14 @@ $e = static fn($v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8')
     <?php endif; ?>
     <div class="htr-card">
       <h2 style="margin-top:0">Scan importieren (<?= $e($project->name) ?>)</h2>
-      <form method="post" enctype="multipart/form-data" action="<?= $e($moduleUrl('UploadPage', ['tree' => $tree])) ?>">
+      <form id="htr-upload-form" method="post" enctype="multipart/form-data" action="<?= $e($moduleUrl('UploadPage', ['tree' => $tree])) ?>">
         <?= $csrf ?>
         <input type="hidden" name="project_id" value="<?= (int) $project->id ?>">
         <input type="hidden" name="tree" value="<?= $e($tree) ?>">
         <div class="htr-row">
           <div class="htr-field" style="flex:1.4">
-            <label>Kirchenbuch-Scan (JPG/PNG/TIFF/WEBP)</label>
-            <input type="file" name="scan" accept="image/*" required>
+            <label>Kirchenbuch-Scan (JPG/PNG/WEBP)<span class="htr-info-dot" title="Große Scans werden automatisch in 512-KB-Teilen hochgeladen — umgeht das 1-MB-Limit von Reverse-Proxys verlustfrei.">?</span></label>
+            <input type="file" id="htr-scan-input" name="scan" accept="image/jpeg,image/png,image/webp">
           </div>
           <div class="htr-field">
             <label>Sprache / Schrift</label>
@@ -116,7 +116,30 @@ $e = static fn($v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8')
               <?php endforeach; ?>
             </select>
           </div>
-          <button class="htr-btn" type="submit">Importieren & analysieren</button>
+          <button class="htr-btn" id="htr-upload-submit" type="submit">Importieren &amp; analysieren</button>
+        </div>
+
+        <div id="htr-paste-zone" tabindex="0" style="margin-top:10px;padding:12px 14px;border:1.5px dashed #cbd5e1;border-radius:8px;background:#f8fafc;color:#475569;font-size:13px;cursor:pointer">
+          <div id="htr-paste-hint">
+            Oder <strong>Bildausschnitt per <code>Strg+V</code> einfügen</strong> (z. B. aus dem Windows Snipping Tool <code>Win+Shift+S</code>) — wird automatisch in 512-KB-Teilen hochgeladen.
+          </div>
+          <div id="htr-paste-preview" style="display:none;margin-top:8px;align-items:center;gap:12px;flex-wrap:wrap">
+            <img id="htr-paste-img" src="" alt="Vorschau" style="max-height:90px;border:1px solid #cbd5e1;border-radius:4px;background:#fff">
+            <div style="display:flex;flex-direction:column;gap:6px">
+              <div style="font-size:12px;color:#334155" id="htr-paste-meta"></div>
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                <input type="text" id="htr-paste-name" placeholder="Dateiname (z. B. ausschnitt.png)" style="padding:5px 8px;border:1px solid #cbd5e1;border-radius:5px;font-size:12px;width:220px">
+                <button type="button" class="htr-btn htr-btn-secondary" id="htr-paste-clear" style="padding:4px 10px;font-size:12px">× Verwerfen</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="htr-upload-progress-wrap" style="display:none;margin-top:10px">
+          <div style="height:8px;background:#e2e8f0;border-radius:999px;overflow:hidden">
+            <div id="htr-upload-bar" style="height:100%;width:0%;background:#2563eb;transition:width .15s"></div>
+          </div>
+          <div id="htr-upload-status" style="font-size:12px;color:#475569;margin-top:4px"></div>
         </div>
       </form>
     </div>
@@ -172,5 +195,158 @@ $e = static fn($v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8')
       <?php endif; ?>
     </div>
   </div>
+
+  <script>
+    (() => {
+      const form = document.getElementById('htr-upload-form');
+      if (!form) return;
+
+      const chunkUrl = <?= json_encode($moduleUrl('UploadPageChunk', ['tree' => $tree])) ?>;
+      const csrfToken = <?= json_encode(csrf_token()) ?>;
+      const fileInput = document.getElementById('htr-scan-input');
+      const submitBtn = document.getElementById('htr-upload-submit');
+      const pasteZone = document.getElementById('htr-paste-zone');
+      const pasteHint = document.getElementById('htr-paste-hint');
+      const pastePreview = document.getElementById('htr-paste-preview');
+      const pasteImg = document.getElementById('htr-paste-img');
+      const pasteMeta = document.getElementById('htr-paste-meta');
+      const pasteName = document.getElementById('htr-paste-name');
+      const pasteClear = document.getElementById('htr-paste-clear');
+      const progWrap = document.getElementById('htr-upload-progress-wrap');
+      const progBar = document.getElementById('htr-upload-bar');
+      const progStatus = document.getElementById('htr-upload-status');
+
+      let pastedFile = null;
+      let previewUrl = '';
+      const CHUNK_SIZE = 512 * 1024; // 512 KB -> safely under 1 MB Nginx limit
+
+      function setStatus(msg, pct, isErr) {
+        progWrap.style.display = 'block';
+        if (typeof pct === 'number') {
+          progBar.style.width = Math.max(0, Math.min(100, pct)) + '%';
+        }
+        progBar.style.background = isErr ? '#dc2626' : '#2563eb';
+        progStatus.style.color = isErr ? '#991b1b' : '#475569';
+        progStatus.textContent = msg;
+      }
+
+      function clearPaste() {
+        pastedFile = null;
+        if (previewUrl) {
+          URL.revokeObjectURL(previewUrl);
+          previewUrl = '';
+        }
+        pastePreview.style.display = 'none';
+        pasteHint.style.display = 'block';
+        pasteImg.src = '';
+        pasteName.value = '';
+        pasteZone.style.borderColor = '#cbd5e1';
+      }
+
+      function handlePastedImage(file) {
+        if (!file || !file.type.startsWith('image/')) return;
+        clearPaste();
+        pastedFile = file;
+        if (fileInput) fileInput.value = '';
+        const ext = file.type === 'image/jpeg' ? 'jpg' : (file.type === 'image/webp' ? 'webp' : 'png');
+        const ts = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
+        pasteName.value = `ausschnitt-${ts}.${ext}`;
+        previewUrl = URL.createObjectURL(file);
+        pasteImg.src = previewUrl;
+        pasteImg.onload = () => {
+          const kb = (file.size / 1024).toFixed(0);
+          pasteMeta.textContent = `Eingefügter Ausschnitt: ${pasteImg.naturalWidth}×${pasteImg.naturalHeight} px · ${kb} KB`;
+        };
+        pasteHint.style.display = 'none';
+        pastePreview.style.display = 'flex';
+        pasteZone.style.borderColor = '#2563eb';
+      }
+
+      pasteClear?.addEventListener('click', clearPaste);
+      fileInput?.addEventListener('change', () => {
+        if (fileInput.files && fileInput.files.length > 0) clearPaste();
+      });
+
+      window.addEventListener('paste', (ev) => {
+        const items = ev.clipboardData && ev.clipboardData.items;
+        if (!items) return;
+        for (const item of items) {
+          if (item.type && item.type.startsWith('image/')) {
+            const f = item.getAsFile();
+            if (f) {
+              ev.preventDefault();
+              handlePastedImage(f);
+              break;
+            }
+          }
+        }
+      });
+
+      form.addEventListener('submit', async (ev) => {
+        const chosen = pastedFile || (fileInput && fileInput.files ? fileInput.files[0] : null);
+        if (!chosen) {
+          ev.preventDefault();
+          setStatus('Bitte zuerst eine Bilddatei auswählen oder per Strg+V einen Ausschnitt einfügen.', 0, true);
+          return;
+        }
+        ev.preventDefault();
+        submitBtn.disabled = true;
+
+        const uploadId = 'u_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10);
+        const totalChunks = Math.max(1, Math.ceil(chosen.size / CHUNK_SIZE));
+        const filename = (pastedFile && pasteName.value.trim() !== '') ? pasteName.value.trim() : (chosen.name || 'scan.png');
+        const projectId = form.querySelector('input[name="project_id"]').value;
+        const treeVal = form.querySelector('input[name="tree"]').value;
+        const language = form.querySelector('select[name="language"]').value;
+        const entryType = form.querySelector('select[name="entry_type"]').value;
+        const layoutType = form.querySelector('select[name="layout_type"]').value;
+
+        try {
+          let lastData = {};
+          for (let i = 0; i < totalChunks; i++) {
+            const start = i * CHUNK_SIZE;
+            const end = Math.min(chosen.size, start + CHUNK_SIZE);
+            const blob = chosen.slice(start, end);
+            const fd = new FormData();
+            fd.append('_csrf', csrfToken);
+            fd.append('project_id', projectId);
+            fd.append('tree', treeVal);
+            fd.append('language', language);
+            fd.append('entry_type', entryType);
+            fd.append('layout_type', layoutType);
+            fd.append('upload_id', uploadId);
+            fd.append('chunk_index', String(i));
+            fd.append('total_chunks', String(totalChunks));
+            fd.append('filename', filename);
+            fd.append('chunk', blob, 'chunk.bin');
+
+            const pct = Math.round(((i + 1) / totalChunks) * 90);
+            setStatus(`Lade Teil ${i + 1} / ${totalChunks} hoch (${(chosen.size / 1024 / 1024).toFixed(2)} MB)…`, pct, false);
+
+            const res = await fetch(chunkUrl, {
+              method: 'POST',
+              headers: { 'X-CSRF-TOKEN': csrfToken },
+              body: fd,
+            });
+            const raw = await res.text();
+            try { lastData = JSON.parse(raw); } catch (_) { lastData = {}; }
+            if (!res.ok || !lastData.success) {
+              throw new Error(lastData.error || `HTTP ${res.status}: Upload fehlgeschlagen.`);
+            }
+          }
+
+          setStatus('Bild wird auf dem Server geprüft & analysiert…', 100, false);
+          if (lastData.redirect) {
+            window.location.href = lastData.redirect;
+          } else {
+            window.location.reload();
+          }
+        } catch (err) {
+          setStatus('Fehler: ' + (err && err.message ? err.message : String(err)), 0, true);
+          submitBtn.disabled = false;
+        }
+      });
+    })();
+  </script>
 </body>
 </html>

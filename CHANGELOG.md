@@ -10,6 +10,8 @@
 - **DuplicateChecker- & Review-Fixes:** Korrektes Konfirmationsalter-Matching (11–18 Jahre), Braut-Fallback bei `heirat`/`allegata`, `person_xref` ohne Namensfeld, fehlendes `1 BURI` ergänzen und präzisiertes `parseAgeYears()`.
 - **Fix aktiver Stammbaum (`module.php`, `projects.phtml`):** Webtrees 2.2 übergibt den Stammbaum als Route-Attribut (`$request->getAttribute('tree')`), nicht nur als Query-Parameter (`?tree=...`). Neues `resolveTreeName($request)` an allen 9 Stellen sowie Bevorzugung des gespeicherten `$project->tree_name` auf Detail-, Layout- und Projektkarten verhindern den Rücksprung auf den ersten Stammbaum in der Liste.
 - **Mouseover-Hilfen & Projektkarten (`projects.phtml`, `project_detail.phtml`, `editor.phtml`, `settings.phtml`, `htr-v2.css`):** `?`-Tooltips für `Quelle XREF`, `Person XREF`, `Familie XREF`, `Eintrag Nr.` (optional, manuell nach Seite/Jahr), Provider/API-Felder, `Ø CER` und `ff-only`-Updates; gespeichertes `tree_name`- und `Quelle: S...`-Badge direkt auf jeder Projektkarte.
+- **Chunked Upload (512 KB) & Copy/Paste (`Strg+V`) (`module.php`, `project_detail.phtml`):** Große Scans werden automatisch verlustfrei in 512-KB-Teilen über `UploadPageChunk` hochgeladen (Fortschrittsbalken, max. 60 MB, umgeht strikte `1 MB`-Nginx-Reverse-Proxy-Limits). Bildausschnitte (z. B. `Win+Shift+S`) können direkt per `Strg+V` mit Vorschau und editierbarem Dateinamen in das Projekt eingefügt werden.
+- **Doku (`README.md`, `settings.phtml`):** Schritt-für-Schritt-Anleitung für lokale Ollama-GPU über Tailscale inkl. PowerShell-Befehlen, Avast-Firewall-Check und Nginx-`413`-Tipp.
 
 ## [2.0.0-alpha.8] - 2026-12-25
 
