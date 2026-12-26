@@ -249,6 +249,26 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         ], $params));
     }
 
+    private function resolveTreeName(ServerRequestInterface $request): string
+    {
+        $attr = $request->getAttribute('tree');
+        if ($attr instanceof Tree) {
+            return $attr->name();
+        }
+        if (is_string($attr) && $attr !== '') {
+            return $attr;
+        }
+        $q = Validator::queryParams($request)->string('tree', '');
+        if ($q !== '') {
+            return $q;
+        }
+        $b = $request->getParsedBody();
+        if (is_array($b) && !empty($b['tree'])) {
+            return (string) $b['tree'];
+        }
+        return '';
+    }
+
     private function treeService(): TreeService
     {
         return Registry::container()->get(TreeService::class);
@@ -256,7 +276,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
 
     private function requireAdmin(ServerRequestInterface $request): void
     {
-        $treeName = Validator::queryParams($request)->string('tree', '');
+        $treeName = $this->resolveTreeName($request);
         $tree = $treeName !== '' ? $this->treeService()->all()->get($treeName) : null;
         if ($tree instanceof Tree) {
             Auth::checkComponentAccess($this, 'menu', $tree, Auth::user());
@@ -275,7 +295,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
      */
     private function requireManagerOrAdmin(ServerRequestInterface $request): void
     {
-        $treeName = Validator::queryParams($request)->string('tree', '');
+        $treeName = $this->resolveTreeName($request);
         $tree = $treeName !== '' ? $this->treeService()->all()->get($treeName) : null;
         if ($tree instanceof Tree) {
             Auth::checkComponentAccess($this, 'menu', $tree, Auth::user());
@@ -412,7 +432,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
     public function getAdminConfigAction(ServerRequestInterface $request): ResponseInterface
     {
         $this->requireManagerOrAdmin($request);
-        $tree = Validator::queryParams($request)->string('tree', '');
+        $tree = $this->resolveTreeName($request);
         $dbStatus = Migrations::status();
 
         $html = $this->renderView('install', [
@@ -429,7 +449,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
     {
         $this->requireManagerOrAdmin($request);
         $body = (array) ($request->getParsedBody() ?? []);
-        $tree = (string) ($body['tree'] ?? Validator::queryParams($request)->string('tree', ''));
+        $tree = (string) ($body['tree'] ?? $this->resolveTreeName($request));
         $res = Migrations::runForced();
 
         if (!empty($res['success'])) {
@@ -448,7 +468,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
     public function getProjectsAction(ServerRequestInterface $request): ResponseInterface
     {
         $this->requireAdmin($request);
-        $tree = Validator::queryParams($request)->string('tree', '');
+        $tree = $this->resolveTreeName($request);
         if (!Migrations::allTablesExist()) {
             return redirect($this->moduleUrl('AdminConfig', ['tree' => $tree]));
         }
@@ -830,7 +850,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         $this->requireAdmin($request);
         $repo = $this->repo();
         $id   = Validator::queryParams($request)->integer('id', 0);
-        $tree = Validator::queryParams($request)->string('tree', '');
+        $tree = $this->resolveTreeName($request);
         $project = $repo->getProject($id);
         if (!$project) {
             return redirect($this->moduleUrl('Projects', ['tree' => $tree]));
@@ -984,7 +1004,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         $this->requireAdmin($request);
         $repo = $this->repo();
         $pageId = Validator::queryParams($request)->integer('page_id', 0);
-        $tree = Validator::queryParams($request)->string('tree', '');
+        $tree = $this->resolveTreeName($request);
         $page = $repo->getPage($pageId);
         if (!$page) {
             return redirect($this->moduleUrl('Projects', ['tree' => $tree]));
@@ -1213,7 +1233,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         $this->requireAdmin($request);
         $repo = $this->repo();
         $pageId = Validator::queryParams($request)->integer('page_id', 0);
-        $tree = Validator::queryParams($request)->string('tree', '');
+        $tree = $this->resolveTreeName($request);
         $page = $repo->getPage($pageId);
         if (!$page) {
             return redirect($this->moduleUrl('Projects', ['tree' => $tree]));
@@ -1933,7 +1953,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
     {
         $this->requireManagerOrAdmin($request);
         $repo = $this->repo();
-        $tree = Validator::queryParams($request)->string('tree', '');
+        $tree = $this->resolveTreeName($request);
 
         $ollamaKey = $repo->getSetting('ollama_api_key', '');
         $geminiKey = $repo->getSetting('gemini_api_key', '');
