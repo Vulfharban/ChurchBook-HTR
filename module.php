@@ -857,10 +857,11 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         }
 
         $exporter = new TrainingDatasetExporter(__DIR__, $repo);
+        $effectiveTree = !empty($project->tree_name) ? (string) $project->tree_name : $tree;
 
         $html = $this->renderView('project_detail', [
             'title'         => $project->name,
-            'tree'          => $tree !== '' ? $tree : (string) $project->tree_name,
+            'tree'          => $effectiveTree,
             'project'       => $project,
             'pages'         => $repo->listPages($id),
             'trainingStats' => $exporter->statsForProject($id),
@@ -871,7 +872,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             'saved'         => Validator::queryParams($request)->string('saved', '') === '1',
             'savedMsg'      => Validator::queryParams($request)->string('saved_msg', ''),
         ]);
-        return $this->pageResponse($html, (string) $project->name, $tree, $request);
+        return $this->pageResponse($html, (string) $project->name, $effectiveTree, $request);
     }
 
     public function postExportTrainingAction(ServerRequestInterface $request): ResponseInterface
@@ -1010,15 +1011,18 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             return redirect($this->moduleUrl('Projects', ['tree' => $tree]));
         }
 
+        $project = $repo->getProject((int) $page->project_id);
+        $effectiveTree = !empty($project->tree_name) ? (string) $project->tree_name : $tree;
+
         $html = $this->renderView('layout_confirm', [
             'title'      => 'Seitenaufteilung bestätigen',
-            'tree'       => $tree,
+            'tree'       => $effectiveTree,
             'page'       => $page,
-            'project'    => $repo->getProject((int) $page->project_id),
-            'imageUrl'   => $this->moduleUrl('ScanImage', ['page_id' => $pageId, 'tree' => $tree]),
+            'project'    => $project,
+            'imageUrl'   => $this->moduleUrl('ScanImage', ['page_id' => $pageId, 'tree' => $effectiveTree]),
             'layouts'    => LayoutTypes::options(false),
         ]);
-        return $this->pageResponse($html, 'Seitenaufteilung bestätigen', $tree, $request);
+        return $this->pageResponse($html, 'Seitenaufteilung bestätigen', $effectiveTree, $request);
     }
 
     public function postConfirmLayoutAction(ServerRequestInterface $request): ResponseInterface
