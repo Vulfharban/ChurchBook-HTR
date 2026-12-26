@@ -1,5 +1,14 @@
 # Changelog – ChurchBook HTR Plugin (Webtrees)
 
+## [2.0.0-alpha.9] - 2026-12-26
+
+### Alle Eintragsarten, Datencheck-Vorprüfung, `CAL`-Geburtsjahr & Nicht-Überschreib-Schutz
+
+- **Erweiterte Eintragsarten & Vision-Prompts:** Spezifische Fokus-Hinweise für alle 5 Eintragsarten (`taufe`, `heirat`, `beerdigung`, `konfirmation`, `allegata`) sowie neue optionale Felder für `heirat` (`groom_birth`, `groom_parents`, `bride_birth`, `bride_parents`, `witnesses`) und `beerdigung` (`age`, `origin`, `parents`, `spouse`, `witnesses`).
+- **Pre-Import-Plausibilitätsprüfung (`PlausibilityChecker.php`):** Prüft vor dem Import biologische/zeitliche Plausibilität (`FUTURE_DATE`, `BAPTISM_BEFORE_BIRTH`, `BURIAL_BEFORE_DEATH`, Eltern-Alter/-Tod, `LIFESPAN_TOO_HIGH`, `MARRIAGE_TOO_YOUNG`/`AFTER_DEATH`, `CONF_TOO_YOUNG`, `MISSING_SURNAME`) inkl. deutscher und ISO-Datumsformate.
+- **`CAL`-Geburtsjahr & Nicht-Überschreib-Schutz (`EntryImporter.php`, `BaptismImporter.php`, `editor.phtml`, `editor.js`):** Errechnet `CAL <Jahr>` aus dem Sterbealter nur wenn kein besseres `BIRT`/`CHR`-Datum vorliegt; bestehende Personen/Familien (`person_xref`/`family_xref`) werden niemals überschrieben, sondern nur um eine weitere `SOUR`-Quelle ergänzt.
+- **DuplicateChecker- & Review-Fixes:** Korrektes Konfirmationsalter-Matching (11–18 Jahre), Braut-Fallback bei `heirat`/`allegata`, `person_xref` ohne Namensfeld, fehlendes `1 BURI` ergänzen und präzisiertes `parseAgeYears()`.
+
 ## [2.0.0-alpha.8] - 2026-12-25
 
 ### PHP-GD-Zeilenerkennung, skalierbarer Zoom, Trainingsdaten-Export & alle 5 Eintragsarten
