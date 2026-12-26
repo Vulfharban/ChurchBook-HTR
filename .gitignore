@@ -27,3 +27,6 @@ Thumbs.db
 # Local secrets / API keys
 .env
 .env.local
+
+# Release / upload packages
+/dist/
