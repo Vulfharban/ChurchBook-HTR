@@ -54,3 +54,51 @@ python training/train_script_model.py --epochs 5
 # Projekt-/Handschrift-Spezialisierung (webtrees-htr-kb-plate-v1, erbt von base)
 python training/train_script_model.py --project "KB Plate" --epochs 5
 ```
+
+## Lokale GPU (Ollama) mit Online-Webtrees verbinden (Tailscale)
+
+Port `11434` **niemals offen ins Internet** freigeben — stattdessen beide Rechner über das private VPN **Tailscale** verbinden:
+
+### 1. Windows-PC (GPU / Ollama)
+Tailscale installieren & anmelden, eigene Tailscale-IP prüfen (`tailscale ip -4`), dann in PowerShell:
+
+```powershell
+# Modell einmalig herunterladen
+ollama pull qwen2.5vl:7b
+
+# Ollama für das Tailscale-VPN erreichbar starten
+$env:OLLAMA_HOST="0.0.0.0:11434"
+ollama serve
+
+# Optional dauerhaft als Benutzer-Umgebungsvariable speichern:
+[Environment]::SetEnvironmentVariable("OLLAMA_HOST", "0.0.0.0:11434", "User")
+```
+
+### 2. Online-Webtrees-Server (Linux-SSH)
+```bash
+curl -fsSL https://tailscale.com/install.sh | sh && sudo tailscale up
+tailscale ip -4
+```
+
+### 3. Windows-Firewall / Avast freigeben
+- Eingehende TCP-Regel für Port **`11434`** **nur** für das Tailscale-Netz (`100.64.0.0/10`) oder die genaue Tailscale-IP des Online-Servers erlauben.
+- **Bei Avast Firewall:** *Firewall → Anwendungsregeln → `ollama.exe` → Internet Ein* → Adresse auf die Server-Tailscale-IP (oder `100.64.0.0/10`) setzen, Lokaler Port `11434`.
+
+### 4. Test & Einrichtung in Webtrees
+```bash
+# Auf dem Online-Server testen (erwartet JSON mit {"models":[...]})
+curl --max-time 8 http://<PC-TAILSCALE-IP>:11434/api/tags
+```
+- **Connection refused:** Ollama läuft nicht oder nicht mit `OLLAMA_HOST=0.0.0.0:11434`.
+- **Connection timed out:** Firewall (Windows/Avast) blockiert die Server-IP.
+- In Webtrees unter **Provider & API**:
+  - **Ollama URL:** `http://<PC-TAILSCALE-IP>:11434`
+  - **Ollama Vision-Modell:** `qwen2.5vl:7b`
+  - **Ollama API-Key:** leer lassen
+  - **Verbindung testen & Modelle laden** → **Einstellungen speichern**.
+
+### 5. Hinweis bei `413 Request Entity Too Large` (Scan-Upload auf Nginx)
+```bash
+echo "client_max_body_size 50M;" | sudo tee /etc/nginx/conf.d/upload_size.conf
+sudo nginx -t && sudo systemctl reload nginx
+```

@@ -211,19 +211,39 @@ $e = static fn($v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8')
       <div id="htr-ollama-test-status" class="htr-toast" style="display:none"></div>
       <div id="htr-ollama-models" style="display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 14px 0"></div>
 
-      <h4 style="margin:14px 0 6px 0">1. Lokaler Start (Windows PowerShell)</h4>
-      <pre style="background:#0f172a;color:#e2e8f0;padding:10px 12px;border-radius:6px;font-size:12px;overflow:auto">ollama serve
-ollama pull qwen2.5vl:7b</pre>
+      <h4 style="margin:14px 0 6px 0">1. Lokaler Start auf dem Windows-PC (PowerShell)</h4>
+      <pre style="background:#0f172a;color:#e2e8f0;padding:10px 12px;border-radius:6px;font-size:12px;overflow:auto"># Modell einmalig laden
+ollama pull qwen2.5vl:7b
 
-      <h4 style="margin:14px 0 6px 0">2. Lokale GPU von einem Online-Server aus nutzen</h4>
+# Für Zugriff aus dem Tailscale-VPN (eigene GPU vom Online-Server nutzen):
+$env:OLLAMA_HOST="0.0.0.0:11434"
+ollama serve
+
+# Optional dauerhaft setzen (danach neues Terminal / Ollama neu starten):
+[Environment]::SetEnvironmentVariable("OLLAMA_HOST", "0.0.0.0:11434", "User")</pre>
+
+      <h4 style="margin:14px 0 6px 0">2. Lokale GPU von einem Online-Server aus nutzen (Tailscale-Anleitung)</h4>
       <p style="font-size:13px;color:#475569;margin-top:0">
-        Port <code>11434</code> <strong>niemals offen ins Internet</strong> stellen! Nutze einen verschlüsselten Tunnel:
+        Port <code>11434</code> <strong>niemals offen ins Internet</strong> stellen! Mit Tailscale sind PC und Online-Server verschlüsselt verbunden:
       </p>
-      <ul style="font-size:13px;color:#334155;margin-top:0;padding-left:20px">
-        <li><strong>Tailscale / WireGuard (einfachste Lösung):</strong> Beide Geräte ins gleiche private VPN → auf dem PC <code>OLLAMA_HOST=0.0.0.0:11434</code> setzen → im Online-Webtrees die private VPN-IP (z. B. <code>http://100.x.y.z:11434</code>) eintragen.</li>
-        <li><strong>Cloudflare Tunnel:</strong> <code>cloudflared tunnel --url http://localhost:11434</code> (oder benannter Tunnel mit Access-Auth) → die HTTPS-URL im Online-Webtrees unter <em>Ollama URL</em> eintragen.</li>
-        <li><strong>Wichtig:</strong> Der PC muss beim Erkennen eingeschaltet sein; ist er aus, greift automatisch die Provider-Kette (Cloud/Rust).</li>
-      </ul>
+      <ol style="font-size:13px;color:#334155;margin-top:0;padding-left:20px;line-height:1.55">
+        <li><strong>Windows-PC:</strong> Tailscale installieren &amp; anmelden → eigene Tailscale-IP merken (z. B. <code>100.x.y.z</code>, sichtbar per <code>tailscale ip -4</code>).</li>
+        <li><strong>Online-Webtrees-Server (Linux-SSH):</strong> Tailscale installieren &amp; mit demselben Konto anmelden:
+          <pre style="background:#0f172a;color:#e2e8f0;padding:8px 10px;border-radius:6px;font-size:11px;overflow:auto;margin:6px 0">curl -fsSL https://tailscale.com/install.sh | sh &amp;&amp; sudo tailscale up
+tailscale ip -4</pre>
+        </li>
+        <li><strong>Firewall auf dem Windows-PC:</strong> Port <code>11434</code> (TCP) eingehend <strong>nur für das Tailscale-Netz</strong> (<code>100.64.0.0/10</code>) oder die Server-Tailscale-IP erlauben. Bei Drittanbieter-Firewalls (z. B. <strong>Avast</strong>): unter <em>Firewall → Anwendungsregeln → <code>ollama.exe</code> → Internet Ein</em> dieselbe IP / <code>100.64.0.0/10</code> freigeben.</li>
+        <li><strong>Verbindung vom Online-Server testen:</strong>
+          <pre style="background:#0f172a;color:#e2e8f0;padding:8px 10px;border-radius:6px;font-size:11px;overflow:auto;margin:6px 0">curl --max-time 8 http://&lt;PC-TAILSCALE-IP&gt;:11434/api/tags</pre>
+          Erwartet: JSON mit <code>{"models":[...]}</code>. Bei <em>Connection refused</em> läuft Ollama noch nicht mit <code>OLLAMA_HOST=0.0.0.0:11434</code>; bei <em>Timeout</em> blockiert die Firewall.
+        </li>
+        <li><strong>In Webtrees eintragen:</strong> Oben <em>Ollama URL</em> = <code>http://&lt;PC-TAILSCALE-IP&gt;:11434</code>, <em>Ollama Vision-Modell</em> = <code>qwen2.5vl:7b</code>, <em>Ollama API-Key</em> leer lassen → <strong>Verbindung testen</strong> → <strong>Einstellungen speichern</strong>.</li>
+      </ol>
+      <p style="font-size:12px;color:#647084;margin-top:6px">
+        <strong>Tipp bei <code>413 Request Entity Too Large</code> (Scan-Upload auf Nginx-Servern):</strong>
+        <code>echo "client_max_body_size 50M;" | sudo tee /etc/nginx/conf.d/upload_size.conf &amp;&amp; sudo nginx -t &amp;&amp; sudo systemctl reload nginx</code><br>
+        <strong>Alternativ:</strong> Cloudflare Tunnel (<code>cloudflared tunnel --url http://localhost:11434</code>) · Ist der PC ausgeschaltet, greift automatisch die Provider-Kette.
+      </p>
     </div>
 
     <div class="htr-card">
