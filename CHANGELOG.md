@@ -62,6 +62,9 @@
 - **Übernahmen aus `webtrees-datencheck-plugin` (`src/Helpers/PhoneticHelper.php`, `DuplicateChecker.php`, `module.php`, `editor.js`):**
   - **Theme-sicheres Menü-Icon:** Inline-Base64-`<img>` (`class="wt-icon-menu"`, `46×46 px`) direkt im `Menu`-Label statt `::before`-Pseudo-Element — funktioniert zuverlässig in allen Webtrees-Themes ohne URL-Rewrite-Probleme.
   - **Kölner Phonetik (`PhoneticHelper`):** Erweitert `DuplicateChecker` um phonetisches Ranking historischer Namensvarianten (z. B. `Schmidt`/`Schmitt`/`Schmid`, `Meyer`/`Meier`/`Maier`) inkl. Nachnamen-Fallback und `Phonetisch`-Badge im Editor.
+- **Einmalige Datenbank-Einrichtung (`ModuleConfigInterface`, `src/Database/Migrations.php`, `resources/views/install.phtml`, `module.php`):**
+  - Schraubenschlüssel-Einstellungen direkt in Webtrees (*Verwaltung → Module → Alle Module → ChurchBook HTR*) mit Statusübersicht aller 7 `htr_*`-Tabellen und Button **`Datenbank-Tabellen jetzt einmalig anlegen`**.
+  - Behebt `SQLSTATE[42S02] Table 'wt_htr_projects' doesn't exist` bei Erstinstallation auf Live-Servern (`Migrations::runForced()` startet die Webtrees-PDO-Transaktion nach MySQLs implizitem DDL-Commit sauber neu); `getProjectsAction()` leitet bei fehlenden Tabellen automatisch zur Einrichtungsseite weiter.
 
 ## [2.0.0-alpha.7] - 2026-12-24
 

@@ -13,6 +13,88 @@ use Illuminate\Database\Schema\Blueprint;
  */
 final class Migrations
 {
+    public const TABLES = [
+        'htr_projects',
+        'htr_pages',
+        'htr_blocks',
+        'htr_lines',
+        'htr_entities',
+        'htr_imports',
+        'htr_settings',
+    ];
+
+    /**
+     * Returns existence status for every required htr_* table.
+     *
+     * @return array{tables:array<string,bool>, all_ready:bool, missing:array<int,string>}
+     */
+    public static function status(): array
+    {
+        $schema = DB::schema();
+        $tables = [];
+        $missing = [];
+        foreach (self::TABLES as $tbl) {
+            $exists = $schema->hasTable($tbl);
+            $tables[$tbl] = $exists;
+            if (!$exists) {
+                $missing[] = $tbl;
+            }
+        }
+        return [
+            'tables'    => $tables,
+            'all_ready' => $missing === [],
+            'missing'   => $missing,
+        ];
+    }
+
+    public static function allTablesExist(): bool
+    {
+        return self::status()['all_ready'];
+    }
+
+    /**
+     * Explicit one-click installer called from the module configuration page.
+     * On MySQL/MariaDB, DDL causes an implicit commit which drops Webtrees'
+     * active PDO transaction; we safely restart the PDO transaction afterwards
+     * so UseTransaction middleware completes cleanly without errors.
+     *
+     * @return array{success:bool, created:array<int,string>, error?:string}
+     */
+    public static function runForced(): array
+    {
+        $conn = DB::connection();
+        $pdo = $conn->getPdo();
+        $hadTx = $conn->transactionLevel() > 0;
+        $before = self::status();
+
+        try {
+            self::createTables();
+            // Ensure Webtrees' UseTransaction middleware still has an active PDO transaction
+            if ($hadTx && !$pdo->inTransaction()) {
+                $pdo->beginTransaction();
+            }
+            $after = self::status();
+            $created = array_values(array_diff($before['missing'], $after['missing']));
+            return [
+                'success' => $after['all_ready'],
+                'created' => $created,
+            ];
+        } catch (\Throwable $e) {
+            if ($hadTx && !$pdo->inTransaction()) {
+                try {
+                    $pdo->beginTransaction();
+                } catch (\Throwable) {
+                    // ignore
+                }
+            }
+            return [
+                'success' => false,
+                'created' => [],
+                'error'   => $e->getMessage(),
+            ];
+        }
+    }
+
     public static function run(): void
     {
         // MySQL/MariaDB implicitly commits on DDL (CREATE/ALTER TABLE), which breaks
@@ -22,6 +104,11 @@ final class Migrations
             return;
         }
 
+        self::createTables();
+    }
+
+    private static function createTables(): void
+    {
         $schema = DB::schema();
 
         if (!$schema->hasTable('htr_projects')) {

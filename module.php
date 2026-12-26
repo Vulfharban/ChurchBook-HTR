@@ -21,6 +21,8 @@ use Fisharebest\Webtrees\Http\RequestHandlers\TreePage;
 use Fisharebest\Webtrees\I18N;
 use Fisharebest\Webtrees\Menu;
 use Fisharebest\Webtrees\Module\AbstractModule;
+use Fisharebest\Webtrees\Module\ModuleConfigInterface;
+use Fisharebest\Webtrees\Module\ModuleConfigTrait;
 use Fisharebest\Webtrees\Module\ModuleCustomInterface;
 use Fisharebest\Webtrees\Module\ModuleCustomTrait;
 use Fisharebest\Webtrees\Module\ModuleGlobalInterface;
@@ -57,11 +59,12 @@ use function response;
 /**
  * ChurchBook HTR v2 — Project-based, layout-aware church book transcription for Webtrees.
  */
-class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterface, ModuleMenuInterface, ModuleGlobalInterface
+class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterface, ModuleMenuInterface, ModuleGlobalInterface, ModuleConfigInterface
 {
     use ModuleCustomTrait;
     use ModuleMenuTrait;
     use ModuleGlobalTrait;
+    use ModuleConfigTrait;
 
     private bool $migrated = false;
     /** @var array<string, \GdImage|null> */
@@ -356,11 +359,55 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
     // Projects
     // -------------------------------------------------------------------------
 
+    public function getConfigLink(): string
+    {
+        return $this->moduleUrl('AdminConfig');
+    }
+
+    public function getAdminConfigAction(ServerRequestInterface $request): ResponseInterface
+    {
+        $this->requireManagerOrAdmin($request);
+        $tree = Validator::queryParams($request)->string('tree', '');
+        $dbStatus = Migrations::status();
+
+        $html = $this->renderView('install', [
+            'title'    => 'ChurchBook HTR – Einrichtung',
+            'tree'     => $tree,
+            'dbStatus' => $dbStatus,
+            'error'    => Validator::queryParams($request)->string('error', ''),
+            'savedMsg' => Validator::queryParams($request)->string('saved_msg', ''),
+        ]);
+        return $this->pageResponse($html, 'ChurchBook HTR – Einrichtung', $tree, $request);
+    }
+
+    public function postInstallTablesAction(ServerRequestInterface $request): ResponseInterface
+    {
+        $this->requireManagerOrAdmin($request);
+        $body = (array) ($request->getParsedBody() ?? []);
+        $tree = (string) ($body['tree'] ?? Validator::queryParams($request)->string('tree', ''));
+        $res = Migrations::runForced();
+
+        if (!empty($res['success'])) {
+            $cnt = count($res['created']);
+            $msg = $cnt > 0
+                ? "Erfolgreich {$cnt} Tabelle(n) angelegt: " . implode(', ', $res['created']) . '.'
+                : 'Alle benötigten HTR-Tabellen sind bereits vorhanden.';
+            HtrLogger::info(__DIR__, 'Migrations', $msg);
+            return redirect($this->moduleUrl('AdminConfig', ['tree' => $tree, 'saved_msg' => $msg]));
+        }
+        $err = 'Fehler beim Anlegen der Tabellen: ' . ($res['error'] ?? 'Unbekannter Fehler');
+        HtrLogger::error(__DIR__, 'Migrations', $err);
+        return redirect($this->moduleUrl('AdminConfig', ['tree' => $tree, 'error' => $err]));
+    }
+
     public function getProjectsAction(ServerRequestInterface $request): ResponseInterface
     {
         $this->requireAdmin($request);
-        $repo = $this->repo();
         $tree = Validator::queryParams($request)->string('tree', '');
+        if (!Migrations::allTablesExist()) {
+            return redirect($this->moduleUrl('AdminConfig', ['tree' => $tree]));
+        }
+        $repo = $this->repo();
         $projects = $repo->listProjects();
         foreach ($projects as $p) {
             $p->page_count = $repo->countPagesForProject((int) $p->id);
