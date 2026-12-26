@@ -1007,8 +1007,17 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         }
 
         $chunkDir = $this->storageDir() . '/.chunks';
-        if (!is_dir($chunkDir)) {
-            @mkdir($chunkDir, 0775, true);
+        if (!is_dir($chunkDir) && !@mkdir($chunkDir, 0775, true) && !is_dir($chunkDir)) {
+            return response(json_encode([
+                'success' => false,
+                'error'   => 'Upload-Ordner nicht beschreibbar: ' . $chunkDir . ' — auf dem Server bitte Schreibrechte für www-data setzen.',
+            ], JSON_UNESCAPED_UNICODE), 500, ['Content-Type' => 'application/json']);
+        }
+        if (!is_writable($chunkDir)) {
+            return response(json_encode([
+                'success' => false,
+                'error'   => 'Upload-Ordner nicht beschreibbar: ' . $chunkDir . ' — auf dem Server bitte Schreibrechte für www-data setzen.',
+            ], JSON_UNESCAPED_UNICODE), 500, ['Content-Type' => 'application/json']);
         }
         $prefix = 'p' . $projectId . '_' . $uploadId . '.part.';
         // Opportunistic cleanup of abandoned chunk files older than 1 hour
@@ -1020,7 +1029,12 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
                 }
             }
         }
-        $chunk->moveTo($chunkDir . '/' . $prefix . $chunkIndex);
+        try {
+            $chunk->moveTo($chunkDir . '/' . $prefix . $chunkIndex);
+        } catch (\Throwable $e) {
+            HtrLogger::error(__DIR__, 'UploadChunk', $e->getMessage(), ['project_id' => $projectId, 'chunk' => $chunkIndex]);
+            return response(json_encode(['success' => false, 'error' => 'Chunk konnte nicht gespeichert werden: ' . $e->getMessage()], JSON_UNESCAPED_UNICODE), 500, ['Content-Type' => 'application/json']);
+        }
 
         if ($chunkIndex < $totalChunks - 1) {
             return response(json_encode([
