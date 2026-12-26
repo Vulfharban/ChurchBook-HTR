@@ -801,6 +801,7 @@
           tree: cfg.tree,
           entry_type: typeEl.value || 'taufe',
           year: (document.getElementById('htr-entry-year')?.value || '').trim(),
+          family_xref: familyEl ? familyEl.value.trim() : '',
           fields: map,
         }),
       });
@@ -826,6 +827,15 @@
           html += `<div style="display:flex;align-items:center;gap:8px"><span><code>@${escHtml(f.xref)}@</code> ${escHtml(f.husband)} &amp; ${escHtml(f.wife)} (${Number(f.children) || 0} Kinder)</span><button type="button" class="htr-marker-btn htr-pick-fam" data-xref="${escHtml(f.xref)}">Übernehmen</button></div>`;
         });
         html += '</div></div>';
+      }
+      if (Array.isArray(data.plausibility) && data.plausibility.length > 0) {
+        html += '<div style="margin-top:6px"><strong>Datencheck-Vorprüfung:</strong><ul style="margin:4px 0 0 18px;padding:0">';
+        data.plausibility.forEach((w) => {
+          const col = w.severity === 'error' ? '#991b1b' : '#9a3412';
+          const bg = w.severity === 'error' ? '#fee2e2' : '#ffedd5';
+          html += `<li style="margin-bottom:2px"><span class="htr-badge" style="background:${bg};color:${col}">${escHtml(w.severity === 'error' ? 'Fehler' : 'Hinweis')}</span> ${escHtml(w.message)}</li>`;
+        });
+        html += '</ul></div>';
       }
       dupBox.innerHTML = html;
       dupBox.querySelectorAll('.htr-pick-fam').forEach((btn) => {

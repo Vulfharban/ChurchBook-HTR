@@ -93,9 +93,17 @@ final class GeminiVisionProvider implements HtrProviderInterface
             . '3) ACHTUNG: Es kann lateinische Schrift (Antiqua, oft bei Monatsnamen, Formeln oder Eigennamen) direkt mit deutscher Kurrentschrift vermischt sein! '
             . '4) Erstelle erst IM ANSCHLUSS im Feld "summary" eine kurze kontextbasierte Zusammenfassung des Eintrags (Wer, Wann, Eltern, Ort, Paten — getrennt von der strengen Transkription!). ';
 
+        $entryHint = match ($entryType) {
+            'heirat'       => 'Fokus Heirat: Heiratsdatum (copulirt/getraut), Bräutigam & Braut (inkl. Väter/Herkunft), Beruf, Trauzeugen/Testes.',
+            'beerdigung'   => 'Fokus Beerdigung: Sterbe- & Begräbnisdatum (gestorben/begraben/sepult.), Verstorbene/r, Alter, Stand/Beruf, Ort.',
+            'konfirmation' => 'Fokus Konfirmation: Konfirmationsdatum (konfirmiert/confirmirt), Konfirmand/in, Vater, Ort.',
+            'allegata'     => 'Fokus Allegata (Ehe-Beilagen): Dokumentdatum, Bräutigam & Braut, Herkunft, Zeugen, amtliche Vermerke (oft Kurrent + Latein gemischt).',
+            default        => 'Fokus Taufe: Geburts- & Taufdatum (gebohren/getaufft/dito), Täufling, Eltern, Beruf, Ort, Gefattern/Paten.',
+        };
+
         $prompt = sprintf(
             'Transkribiere dieses historische Kirchenbuch-Bild (Sprache/Schrift: %s, Eintragsart: %s, Layout: %s, Trennlinie bei x=%.2f). '
-            . '%s'
+            . '%s %s '
             . 'Teile die Seite in einzelne Eintrags-Blöcke (je 1 Eintrag = 1 Block) und Zeilen mit normalisierten Koordinaten (0.0..1.0). '
             . 'Erkenne für jeden Block neben dem Volltext und der Zusammenfassung auch Entitäten (%s) sowie das Wort für die Eintragsart (entity_type="entry_type"). %s'
             . 'Antworte AUSSCHLIESSLICH als JSON: '
@@ -107,6 +115,7 @@ final class GeminiVisionProvider implements HtrProviderInterface
             LayoutTypes::label($layoutType),
             $splitRatio,
             $glyphRules,
+            $entryHint,
             implode(', ', $fieldHints),
             $exampleSection,
             $entryType

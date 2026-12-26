@@ -47,6 +47,7 @@ use Genea\ChurchBookHtr\Services\GitUpdater;
 use Genea\ChurchBookHtr\Services\HttpClient;
 use Genea\ChurchBookHtr\Services\HtrLogger;
 use Genea\ChurchBookHtr\Services\LocalModelRegistry;
+use Genea\ChurchBookHtr\Services\PlausibilityChecker;
 use Genea\ChurchBookHtr\Services\Repository;
 use Genea\ChurchBookHtr\Services\TextMerge;
 use Genea\ChurchBookHtr\Services\TrainingDatasetExporter;
@@ -1846,6 +1847,18 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         }
 
         $res = (new DuplicateChecker())->check($tree, $fields, $entryType, $yearHint);
+
+        // Pre-import biological & temporal plausibility check (rules adapted from webtrees-datencheck-plugin)
+        $familyXref = strtoupper(trim((string) ($payload['family_xref'] ?? ''), " @\t\n\r"));
+        if ($familyXref === '' && !empty($res['families'][0]['xref'])) {
+            $familyXref = (string) $res['families'][0]['xref'];
+        }
+        $linkedFamily = $familyXref !== '' ? Registry::familyFactory()->make($familyXref, $tree) : null;
+        $candidatePerson = (!empty($res['persons'][0]['xref']) && !empty($res['persons'][0]['year_match']))
+            ? Registry::individualFactory()->make((string) $res['persons'][0]['xref'], $tree)
+            : null;
+        $res['plausibility'] = (new PlausibilityChecker())->check($entryType, $fields, $yearHint, $linkedFamily, $candidatePerson, $tree);
+
         return response(json_encode(array_merge(['success' => true], $res), JSON_UNESCAPED_UNICODE), 200, ['Content-Type' => 'application/json']);
     }
 

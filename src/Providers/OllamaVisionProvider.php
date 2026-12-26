@@ -102,18 +102,27 @@ final class OllamaVisionProvider implements HtrProviderInterface
             . '3) ACHTUNG: Es kann lateinische Schrift (Antiqua, oft bei Monatsnamen, Formeln oder Eigennamen) direkt mit deutscher Kurrentschrift vermischt sein! '
             . '4) Erstelle erst IM ANSCHLUSS im Feld "summary" eine kurze kontextbasierte Zusammenfassung des Eintrags (Wer, Wann, Eltern, Ort, Paten — getrennt von der strengen Transkription!). ';
 
+        $entryHint = match ($entryType) {
+            'heirat'       => 'Fokus Heirat: Heiratsdatum (copulirt/getraut), Bräutigam & Braut (inkl. Väter/Herkunft), Beruf, Trauzeugen/Testes.',
+            'beerdigung'   => 'Fokus Beerdigung: Sterbe- & Begräbnisdatum (gestorben/begraben/sepult.), Verstorbene/r, Alter, Stand/Beruf, Ort.',
+            'konfirmation' => 'Fokus Konfirmation: Konfirmationsdatum (konfirmiert/confirmirt), Konfirmand/in, Vater, Ort.',
+            'allegata'     => 'Fokus Allegata (Ehe-Beilagen): Dokumentdatum, Bräutigam & Braut, Herkunft, Zeugen, amtliche Vermerke (oft Kurrent + Latein gemischt).',
+            default        => 'Fokus Taufe: Geburts- & Taufdatum (gebohren/getaufft/dito), Täufling, Eltern, Beruf, Ort, Gefattern/Paten.',
+        };
+
         // Fast, compact mode for cropped single blocks (avoids JSON truncation on 7B local models).
         // Line splits and structured entities are extracted cleanly from the returned text.
         if ($layoutType === 'single') {
             $prompt = sprintf(
                 'Transkribiere die Handschrift in diesem Kirchenbuch-Ausschnitt (Sprache/Schrift: %s, Eintragsart: %s). '
-                . '%s'
+                . '%s %s '
                 . 'Behalte historische Schreibweisen bei (z. B. Xbr, dito, Gefattern, gebohren). '
                 . '%s'
                 . 'Antworte AUSSCHLIESSLICH als JSON: {"text":"Zeile 1\\nZeile 2","summary":"Kurze kontextbasierte Zusammenfassung"}',
                 Languages::label($language),
                 EntryTypes::label($entryType),
                 $glyphRules,
+                $entryHint,
                 $exampleSection
             );
             $decoded = $this->callJson($imagePath, $prompt);
@@ -166,7 +175,7 @@ final class OllamaVisionProvider implements HtrProviderInterface
 
         $prompt = sprintf(
             'Transkribiere dieses historische Kirchenbuch-Bild (Sprache/Schrift: %s, Eintragsart: %s, Layout: %s, split=%.2f). '
-            . '%s'
+            . '%s %s '
             . 'WICHTIG: Jeder Eintrag, der mit einem neuen Datum beginnt (z. B. "d. 7. Xbr", "d. 8. dito", "d. 4. Febr.", "Anno 1677"), ist ein EIGENER Block/Eintrag. '
             . '%s'
             . 'Antworte AUSSCHLIESSLICH als kompaktes JSON ohne Markdown: '
@@ -176,6 +185,7 @@ final class OllamaVisionProvider implements HtrProviderInterface
             LayoutTypes::label($layoutType),
             $splitRatio,
             $glyphRules,
+            $entryHint,
             $exampleSection
         );
         $decoded = $this->callJson($imagePath, $prompt);
