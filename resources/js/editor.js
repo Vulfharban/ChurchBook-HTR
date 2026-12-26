@@ -19,6 +19,7 @@
   const lineListEl = document.getElementById('htr-line-list');
   const statusEl = document.getElementById('htr-editor-status');
   const familyEl = document.getElementById('htr-family-xref');
+  const personEl = document.getElementById('htr-person-xref');
   const drawToggleBtn = document.getElementById('htr-draw-toggle');
   const deleteBtn = document.getElementById('htr-delete-block');
   const scanImg = document.getElementById('htr-scan-img');
@@ -812,14 +813,14 @@
       }
       let html = `<strong>Vorschlag:</strong> ${escHtml(data.summary || '')}`;
       if (Array.isArray(data.persons) && data.persons.length > 0) {
-        html += '<div style="margin-top:6px"><strong>Ähnliche Personen:</strong><ul style="margin:4px 0 0 18px;padding:0">';
+        html += '<div style="margin-top:6px"><strong>Ähnliche Personen:</strong><div style="display:flex;flex-direction:column;gap:4px;margin-top:4px">';
         data.persons.forEach((p) => {
           const badge = p.year_match
             ? '<span class="htr-badge" style="background:#ffedd5;color:#9a3412">Jahr passt</span>'
             : (p.phonetic ? '<span class="htr-badge" style="background:#dbeafe;color:#1e40af">Phonetisch</span>' : '');
-          html += `<li><code>@${escHtml(p.xref)}@</code> ${escHtml(p.name)} ${p.lifespan ? `(${escHtml(p.lifespan)})` : ''} ${badge}</li>`;
+          html += `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span><code>@${escHtml(p.xref)}@</code> ${escHtml(p.name)} ${p.lifespan ? `(${escHtml(p.lifespan)})` : ''} ${badge}</span><button type="button" class="htr-marker-btn htr-pick-person" data-xref="${escHtml(p.xref)}">Übernehmen</button></div>`;
         });
-        html += '</ul></div>';
+        html += '</div></div>';
       }
       if (Array.isArray(data.families) && data.families.length > 0) {
         html += '<div style="margin-top:6px"><strong>Mögliche Eltern / Familien:</strong><div style="display:flex;flex-direction:column;gap:4px;margin-top:4px">';
@@ -838,6 +839,12 @@
         html += '</ul></div>';
       }
       dupBox.innerHTML = html;
+      dupBox.querySelectorAll('.htr-pick-person').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (personEl) personEl.value = btn.dataset.xref || '';
+          setStatus(`Person @${btn.dataset.xref}@ ausgewählt — vorhandene Einträge werden niemals überschrieben, nur Quelle ergänzt.`, true);
+        });
+      });
       dupBox.querySelectorAll('.htr-pick-fam').forEach((btn) => {
         btn.addEventListener('click', () => {
           if (familyEl) familyEl.value = btn.dataset.xref || '';
@@ -875,6 +882,7 @@
           _csrf: cfg.csrfToken || '',
           block_id: b.id,
           tree: cfg.tree,
+          person_xref: personEl ? personEl.value.trim() : '',
           family_xref: familyEl ? familyEl.value.trim() : '',
           source_xref: (document.getElementById('htr-source-xref')?.value || '').trim(),
           book_page: (document.getElementById('htr-book-page')?.value || '').trim(),

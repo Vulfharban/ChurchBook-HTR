@@ -94,8 +94,8 @@ final class GeminiVisionProvider implements HtrProviderInterface
             . '4) Erstelle erst IM ANSCHLUSS im Feld "summary" eine kurze kontextbasierte Zusammenfassung des Eintrags (Wer, Wann, Eltern, Ort, Paten — getrennt von der strengen Transkription!). ';
 
         $entryHint = match ($entryType) {
-            'heirat'       => 'Fokus Heirat: Heiratsdatum (copulirt/getraut), Bräutigam & Braut (inkl. Väter/Herkunft), Beruf, Trauzeugen/Testes.',
-            'beerdigung'   => 'Fokus Beerdigung: Sterbe- & Begräbnisdatum (gestorben/begraben/sepult.), Verstorbene/r, Alter, Stand/Beruf, Ort.',
+            'heirat'       => 'Fokus Heirat (nicht alle Angaben sind immer vorhanden): Heiratsdatum (copulirt/getraut), Heiratsort, Bräutigam & Braut (inkl. ggf. Geburtsdatum/-ort), Beruf/Stand, Eltern der Brautleute (inkl. Herkunft, Alter, Datum), Trauzeugen/Testes (inkl. Alter, Beruf, Herkunft).',
+            'beerdigung'   => 'Fokus Beerdigung (je nach Alter sehr unterschiedlich): Sterbe- & Begräbnisdatum (gestorben/begraben/sepult.), Verstorbene/r, angegebenes Alter, Beruf/Stand, Herkunft/Geburtsort, Eltern mit Herkunft, Ehepartner/Witwe(r), Zeugen (mit Alter, Beruf, Herkunft).',
             'konfirmation' => 'Fokus Konfirmation: Konfirmationsdatum (konfirmiert/confirmirt), Konfirmand/in, Vater, Ort.',
             'allegata'     => 'Fokus Allegata (Ehe-Beilagen): Dokumentdatum, Bräutigam & Braut, Herkunft, Zeugen, amtliche Vermerke (oft Kurrent + Latein gemischt).',
             default        => 'Fokus Taufe: Geburts- & Taufdatum (gebohren/getaufft/dito), Täufling, Eltern, Beruf, Ort, Gefattern/Paten.',

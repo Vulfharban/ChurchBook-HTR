@@ -56,6 +56,41 @@ final class BaptismImporter
         $baptParsed  = EntityExtractor::normalizeDate($baptDateRaw, $year !== '' ? $year : $birthParsed['year'], $birthParsed['month']);
         $baptDate    = $baptParsed['gedcom'];
 
+        // Non-overwrite rule: when linking to an existing person (person_xref),
+        // NEVER overwrite existing BIRT/CHR/NAME data — only append a new SOUR citation.
+        $personXref = strtoupper(trim((string) ($meta['person_xref'] ?? ''), " @\t\n\r"));
+        if ($personXref !== '') {
+            $existing = Registry::individualFactory()->make($personXref, $tree);
+            if ($existing === null) {
+                return ['success' => false, 'error' => 'Person @' . $personXref . '@ wurde im Stammbaum nicht gefunden.'];
+            }
+            $append = ['1 SOUR ' . $sourValue];
+            if ($pageCitation !== '') {
+                $append[] = '2 PAGE ' . $pageCitation;
+            }
+            $append[] = '2 DATA';
+            $tlCopy = $textLines;
+            $append[] = '3 TEXT ' . (array_shift($tlCopy) ?? '');
+            foreach ($tlCopy as $tl) {
+                $append[] = $tl === '' ? '4 CONT' : ('4 CONT ' . $tl);
+            }
+            if ($ctx['todo_line'] !== null) {
+                $append[] = $ctx['todo_line'];
+            }
+            try {
+                $existing->updateRecord(trim($existing->gedcom()) . "\n" . implode("\n", $append), false);
+                return [
+                    'success'     => true,
+                    'xref'        => $personXref,
+                    'target_type' => 'individual',
+                    'action'      => 'appended',
+                    'message'     => "Bestehende Person {$personXref} nicht überschrieben — Tauf-Quelle & Transkription angehängt.",
+                ];
+            } catch (\Throwable $e) {
+                return ['success' => false, 'error' => 'Quelle konnte nicht an ' . $personXref . ' angehängt werden: ' . $e->getMessage()];
+            }
+        }
+
         $nameParts = $this->splitGedcomName($childName);
         $lines = [
             '0 @@ INDI',

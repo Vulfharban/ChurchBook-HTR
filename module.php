@@ -1903,6 +1903,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
 
         $meta = [
             'source_xref' => (string) ($payload['source_xref'] ?? ($project->source_xref ?? '')),
+            'person_xref' => (string) ($payload['person_xref'] ?? ''),
             'image_name'  => (string) ($page->filename ?? ''),
             'side'        => (string) ($block->side ?? ''),
             'book_page'   => (string) ($payload['book_page'] ?? ''),

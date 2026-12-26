@@ -71,6 +71,27 @@ final class EntryImporter
         $place = trim((string) ($fields['place'] ?? ''));
         $occupation = trim((string) ($fields['occupation'] ?? ''));
         $witnesses = trim((string) ($fields['witnesses'] ?? ''));
+        $groomBirth = trim((string) ($fields['groom_birth'] ?? ''));
+        $brideBirth = trim((string) ($fields['bride_birth'] ?? ''));
+        $groomParents = trim((string) ($fields['groom_parents'] ?? ''));
+        $brideParents = trim((string) ($fields['bride_parents'] ?? ''));
+
+        $extraParts = [];
+        if ($groomBirth !== '') {
+            $extraParts[] = 'Geburt/Ort Bräutigam: ' . $groomBirth;
+        }
+        if ($groomParents !== '') {
+            $extraParts[] = 'Eltern Bräutigam: ' . $groomParents;
+        }
+        if ($brideBirth !== '') {
+            $extraParts[] = 'Geburt/Ort Braut: ' . $brideBirth;
+        }
+        if ($brideParents !== '') {
+            $extraParts[] = 'Eltern Braut: ' . $brideParents;
+        }
+        if ($witnesses !== '') {
+            $extraParts[] = 'Trauzeugen: ' . $witnesses;
+        }
 
         $eventLines = ['1 MARR'];
         if ($marrDate !== '') {
@@ -79,8 +100,8 @@ final class EntryImporter
         if ($place !== '') {
             $eventLines[] = '2 PLAC ' . $place;
         }
-        if ($witnesses !== '') {
-            $eventLines[] = '2 NOTE Trauzeugen: ' . $witnesses;
+        foreach ($extraParts as $ep) {
+            $eventLines[] = '2 NOTE ' . $ep;
         }
         $this->appendSourceCitation($eventLines, $sourValue, $pageCitation, $textLines);
 
@@ -90,7 +111,30 @@ final class EntryImporter
                 if ($family === null) {
                     return ['success' => false, 'error' => 'Familie @' . $familyXref . '@ wurde im Stammbaum nicht gefunden.'];
                 }
-                $family->updateRecord(trim($family->gedcom()) . "\n" . implode("\n", $eventLines), false);
+                $existingGedcom = trim($family->gedcom());
+                if ($this->hasGedcomTag($existingGedcom, 'MARR')) {
+                    // Non-overwrite rule: existing MARR is preserved verbatim; only append a new SOUR citation + optional notes
+                    $appendLines = [];
+                    $this->appendTopLevelSource($appendLines, $sourValue, $pageCitation, $textLines);
+                    foreach ($extraParts as $ep) {
+                        $appendLines[] = '1 NOTE ' . $ep;
+                    }
+                    if ($todoLine !== null) {
+                        $appendLines[] = $todoLine;
+                    }
+                    $family->updateRecord($existingGedcom . "\n" . implode("\n", $appendLines), false);
+                    return [
+                        'success'     => true,
+                        'xref'        => $familyXref,
+                        'target_type' => 'family',
+                        'action'      => 'appended',
+                        'message'     => "Bestehender Heiratseintrag von {$familyXref} nicht überschrieben — weitere Quelle angehängt.",
+                    ];
+                }
+                if ($todoLine !== null) {
+                    $eventLines[] = $todoLine;
+                }
+                $family->updateRecord($existingGedcom . "\n" . implode("\n", $eventLines), false);
                 return [
                     'success'     => true,
                     'xref'        => $familyXref,
@@ -161,10 +205,118 @@ final class EntryImporter
         $burParsed = EntityExtractor::normalizeDate($burDateRaw, $year !== '' ? $year : $deathParsed['year'], $deathParsed['month']);
         $place = trim((string) ($fields['place'] ?? ''));
         $occupation = trim((string) ($fields['occupation'] ?? ''));
+        $ageRaw = trim((string) ($fields['age'] ?? ''));
+        $origin = trim((string) ($fields['origin'] ?? ''));
+        $parents = trim((string) ($fields['parents'] ?? ''));
+        $spouse = trim((string) ($fields['spouse'] ?? ''));
+        $witnesses = trim((string) ($fields['witnesses'] ?? ''));
+
+        $extraParts = [];
+        if ($ageRaw !== '') {
+            $extraParts[] = 'Angegebenes Sterbealter: ' . $ageRaw;
+        }
+        if ($origin !== '') {
+            $extraParts[] = 'Herkunft/Geburtsort: ' . $origin;
+        }
+        if ($parents !== '') {
+            $extraParts[] = 'Eltern: ' . $parents;
+        }
+        if ($spouse !== '') {
+            $extraParts[] = 'Ehepartner/Witwe(r): ' . $spouse;
+        }
+        if ($witnesses !== '') {
+            $extraParts[] = 'Zeugen: ' . $witnesses;
+        }
+
+        // Calculate estimated birth year (CAL <YYYY>) from stated age at death
+        $refDeathYear = 0;
+        if (preg_match('/\b(1[4-9]\d{2}|20\d{2})\b/', $deathParsed['gedcom'] . ' ' . $burParsed['gedcom'] . ' ' . $year, $ym)) {
+            $refDeathYear = (int) $ym[1];
+        }
+        $ageYears = $this->parseAgeYears($ageRaw);
+        $calBirthYear = ($refDeathYear > 0 && $ageYears > 0 && $ageYears <= 125) ? ($refDeathYear - $ageYears) : 0;
+
+        // Non-overwrite rule: when linking to an existing person (person_xref),
+        // NEVER overwrite existing BIRT/CHR/DEAT/BURI/NAME — only append source & truly missing facts.
+        $personXref = strtoupper(trim((string) ($meta['person_xref'] ?? ''), " @\t\n\r"));
+        if ($personXref !== '') {
+            $existing = Registry::individualFactory()->make($personXref, $tree);
+            if ($existing === null) {
+                return ['success' => false, 'error' => 'Person @' . $personXref . '@ wurde im Stammbaum nicht gefunden.'];
+            }
+            $existingGedcom = trim($existing->gedcom());
+            $append = [];
+            $hasBirthOrChrDate = $this->hasGedcomFactDate($existingGedcom, ['BIRT', 'CHR']) || (int) $existing->getBirthYear() > 0;
+            $hasDeat = $this->hasGedcomTag($existingGedcom, 'DEAT');
+
+            if (!$hasDeat) {
+                $append[] = '1 DEAT';
+                if ($deathParsed['gedcom'] !== '') {
+                    $append[] = '2 DATE ' . $deathParsed['gedcom'];
+                }
+                if ($place !== '') {
+                    $append[] = '2 PLAC ' . $place;
+                }
+                $this->appendSourceCitation($append, $sourValue, $pageCitation, $textLines);
+            } else {
+                // DEAT already exists -> do NOT overwrite it; attach new source citation directly
+                $this->appendTopLevelSource($append, $sourValue, $pageCitation, $textLines);
+            }
+
+            if ($calBirthYear > 0 && !$hasBirthOrChrDate) {
+                // Only add CAL birth year when NO better birth/baptism date exists
+                $append[] = '1 BIRT';
+                $append[] = '2 DATE CAL ' . $calBirthYear;
+                if ($origin !== '') {
+                    $append[] = '2 PLAC ' . $origin;
+                }
+                $append[] = '2 NOTE Errechnet aus Sterbealter (' . $ageRaw . ') — Schätzwert.';
+                $append[] = '2 SOUR ' . $sourValue;
+                if ($pageCitation !== '') {
+                    $append[] = '3 PAGE ' . $pageCitation;
+                }
+            }
+
+            foreach ($extraParts as $ep) {
+                $append[] = '1 NOTE ' . $ep;
+            }
+            if ($todoLine !== null) {
+                $append[] = $todoLine;
+            }
+
+            try {
+                $existing->updateRecord($existingGedcom . "\n" . implode("\n", $append), false);
+                $calInfo = ($calBirthYear > 0 && !$hasBirthOrChrDate)
+                    ? " (inkl. CAL {$calBirthYear})"
+                    : ($hasBirthOrChrDate && $calBirthYear > 0 ? ' (besseres Geburts-/Taufdatum erhalten, kein CAL gesetzt)' : '');
+                return [
+                    'success'     => true,
+                    'xref'        => $personXref,
+                    'target_type' => 'individual',
+                    'action'      => 'appended',
+                    'message'     => "Bestehende Person {$personXref} nicht überschrieben — Sterbequelle ergänzt{$calInfo}.",
+                ];
+            } catch (\Throwable $e) {
+                return ['success' => false, 'error' => 'Quelle konnte nicht an ' . $personXref . ' angehängt werden: ' . $e->getMessage()];
+            }
+        }
 
         $lines = $this->buildPersonHeader($deceased);
         if ($occupation !== '') {
             $lines[] = '1 OCCU ' . $occupation;
+        }
+
+        if ($calBirthYear > 0) {
+            $lines[] = '1 BIRT';
+            $lines[] = '2 DATE CAL ' . $calBirthYear;
+            if ($origin !== '') {
+                $lines[] = '2 PLAC ' . $origin;
+            }
+            $lines[] = '2 NOTE Errechnet aus Sterbealter (' . $ageRaw . ') — Schätzwert.';
+            $lines[] = '2 SOUR ' . $sourValue;
+            if ($pageCitation !== '') {
+                $lines[] = '3 PAGE ' . $pageCitation;
+            }
         }
 
         $lines[] = '1 DEAT';
@@ -188,6 +340,9 @@ final class EntryImporter
             }
         }
 
+        foreach ($extraParts as $ep) {
+            $lines[] = '1 NOTE ' . $ep;
+        }
         if ($todoLine !== null) {
             $lines[] = $todoLine;
         }
@@ -224,6 +379,45 @@ final class EntryImporter
         [$sourValue, $pageCitation, $year, $textLines, $todoLine] = $this->buildSourceContext('konfirmation', $rawText, $sourceLabel, $sourceXref, $meta, $confDateRaw);
         $confDate = EntityExtractor::normalizeDate($confDateRaw, $year, '')['gedcom'];
         $place = trim((string) ($fields['place'] ?? ''));
+
+        // Non-overwrite rule: when linking to an existing person (person_xref),
+        // NEVER overwrite existing data — only append a new SOUR citation (+ CONF only if missing).
+        $personXref = strtoupper(trim((string) ($meta['person_xref'] ?? ''), " @\t\n\r"));
+        if ($personXref !== '') {
+            $existing = Registry::individualFactory()->make($personXref, $tree);
+            if ($existing === null) {
+                return ['success' => false, 'error' => 'Person @' . $personXref . '@ wurde im Stammbaum nicht gefunden.'];
+            }
+            $existingGedcom = trim($existing->gedcom());
+            $append = [];
+            if (!$this->hasGedcomTag($existingGedcom, 'CONF')) {
+                $append[] = '1 CONF';
+                if ($confDate !== '') {
+                    $append[] = '2 DATE ' . $confDate;
+                }
+                if ($place !== '') {
+                    $append[] = '2 PLAC ' . $place;
+                }
+                $this->appendSourceCitation($append, $sourValue, $pageCitation, $textLines);
+            } else {
+                $this->appendTopLevelSource($append, $sourValue, $pageCitation, $textLines);
+            }
+            if ($todoLine !== null) {
+                $append[] = $todoLine;
+            }
+            try {
+                $existing->updateRecord($existingGedcom . "\n" . implode("\n", $append), false);
+                return [
+                    'success'     => true,
+                    'xref'        => $personXref,
+                    'target_type' => 'individual',
+                    'action'      => 'appended',
+                    'message'     => "Bestehende Person {$personXref} nicht überschrieben — Konfirmations-Quelle angehängt.",
+                ];
+            } catch (\Throwable $e) {
+                return ['success' => false, 'error' => 'Quelle konnte nicht an ' . $personXref . ' angehängt werden: ' . $e->getMessage()];
+            }
+        }
 
         $lines = $this->buildPersonHeader($confirmand);
         $lines[] = '1 CONF';
@@ -429,6 +623,55 @@ final class EntryImporter
                 $lines[] = $tl === '' ? '5 CONT' : ('5 CONT ' . $tl);
             }
         }
+    }
+
+    /**
+     * @param array<int, string> $lines
+     * @param array<int, string> $textLines
+     */
+    private function appendTopLevelSource(array &$lines, string $sourValue, string $pageCitation, array $textLines): void
+    {
+        $lines[] = '1 SOUR ' . $sourValue;
+        if ($pageCitation !== '') {
+            $lines[] = '2 PAGE ' . $pageCitation;
+        }
+        if ($textLines !== []) {
+            $lines[] = '2 DATA';
+            $lines[] = '3 TEXT ' . array_shift($textLines);
+            foreach ($textLines as $tl) {
+                $lines[] = $tl === '' ? '4 CONT' : ('4 CONT ' . $tl);
+            }
+        }
+    }
+
+    private function hasGedcomTag(string $gedcom, string $tag): bool
+    {
+        return (bool) preg_match('/^1 ' . preg_quote($tag, '/') . '(?:\s|$)/m', $gedcom);
+    }
+
+    /**
+     * @param array<int, string> $tags
+     */
+    private function hasGedcomFactDate(string $gedcom, array $tags): bool
+    {
+        $tagAlt = implode('|', array_map(static fn(string $t): string => preg_quote($t, '/'), $tags));
+        return (bool) preg_match('/^1 (?:' . $tagAlt . ')\b(?:\r?\n[2-9].*)*?\r?\n2 DATE\s+\S/m', $gedcom);
+    }
+
+    private function parseAgeYears(string $raw): int
+    {
+        $raw = trim($raw);
+        if ($raw === '') {
+            return 0;
+        }
+        // Ignore pure infant ages in months/weeks/days (do not compute CAL year offset)
+        if (preg_match('/^\d+\s*(?:monat|woche|tag|m\.|w\.|t\.)/iu', $raw)) {
+            return 0;
+        }
+        if (preg_match('/(\d{1,3})\s*(?:jahr|jahre|j\.|a\b|ann)?/iu', $raw, $m)) {
+            return (int) $m[1];
+        }
+        return 0;
     }
 
     /**
