@@ -227,3 +227,24 @@ body.htr-v2,
 .htr-toast { padding: 8px 12px; border-radius: 6px; margin: 10px 0; font-size: 13px; }
 .htr-toast.ok { background: #dcfce7; color: #166534; }
 .htr-toast.err { background: #fee2e2; color: #991b1b; }
+
+.htr-info-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  margin-left: 4px;
+  border-radius: 50%;
+  background: #e2e8f0;
+  color: #334155;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: help;
+  vertical-align: middle;
+}
+.htr-info-dot:hover {
+  background: #2563eb;
+  color: #fff;
+}
