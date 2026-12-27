@@ -1474,13 +1474,16 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             $payload = (array) ($request->getParsedBody() ?? []);
         }
         $blockId = (int) ($payload['block_id'] ?? 0);
-        if ($blockId <= 0 || !$repo->getBlock($blockId)) {
+        $existingBlock = $blockId > 0 ? $repo->getBlock($blockId) : null;
+        if (!$existingBlock) {
             return response(json_encode(['success' => false, 'error' => 'Block nicht gefunden.']), 404, ['Content-Type' => 'application/json']);
         }
 
+        // Preserve 'imported' status so saving edits/lines never removes the imported checkmark
+        $newStatus = ((string) ($existingBlock->status ?? '') === 'imported') ? 'imported' : 'edited';
         $update = [
             'corrected_text' => (string) ($payload['corrected_text'] ?? ''),
-            'status'         => 'edited',
+            'status'         => $newStatus,
         ];
         foreach (['x', 'y', 'w', 'h'] as $coord) {
             if (isset($payload[$coord]) && is_numeric($payload[$coord])) {
@@ -1512,6 +1515,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
 
         return response(json_encode([
             'success'  => true,
+            'status'   => $newStatus,
             'entities' => $repo->listEntities($blockId),
         ], JSON_UNESCAPED_UNICODE), 200, ['Content-Type' => 'application/json']);
     }

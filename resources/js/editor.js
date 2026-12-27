@@ -333,7 +333,10 @@
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'htr-btn ' + (idx === activeIndex ? '' : 'htr-btn-secondary');
-      btn.textContent = `#${idx + 1}` + (b.status === 'imported' ? ' ✓' : '');
+      btn.textContent = `#${idx + 1}` + (b.status === 'imported' ? ' ✓' : (b.status === 'edited' ? ' •' : ''));
+      btn.title = b.status === 'imported'
+        ? 'In Webtrees importiert'
+        : (b.status === 'edited' ? 'Gespeichert / bearbeitet (noch nicht importiert)' : 'Offen / noch nicht gespeichert');
       btn.addEventListener('click', () => { activeIndex = idx; renderAll(); });
       blockListEl.appendChild(btn);
     });
@@ -858,6 +861,10 @@
     });
     const data = await res.json().catch(() => ({}));
     const ok = !!data.success;
+    if (ok && data.status) {
+      b.status = data.status;
+      renderBlockTabs();
+    }
     if (ok && Array.isArray(data.entities) && data.entities.length > 0) {
       b.entities = data.entities;
       renderFields(b);
