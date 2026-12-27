@@ -360,20 +360,63 @@
   const qualityEl = document.getElementById('htr-quality');
   const sourceXrefEl = document.getElementById('htr-source-xref');
 
-  try {
-    if (bookPageEl && bookPageEl.value.trim() === '') {
-      const savedPage = (localStorage.getItem(bookPageStorageKey) || '').trim();
-      if (savedPage !== '') bookPageEl.value = savedPage;
+  const defaultSourceXref = sourceXrefEl ? sourceXrefEl.value.trim() : '';
+  let lastRenderedBlockId = null;
+
+  function blockMetaKey(blockId) {
+    return 'htr_block_meta_' + String(blockId);
+  }
+
+  function saveCurrentBlockMeta() {
+    const b = blocks[activeIndex];
+    if (!b || !b.id) return;
+    try {
+      localStorage.setItem(blockMetaKey(b.id), JSON.stringify({
+        book_page: bookPageEl ? bookPageEl.value.trim() : '',
+        year: yearEl ? yearEl.value.trim() : '',
+        entry_no: entryNoEl ? entryNoEl.value.trim() : '',
+        quality: qualityEl ? qualityEl.value.trim() : 'mäßig lesbar',
+        source_xref: sourceXrefEl ? sourceXrefEl.value.trim() : '',
+        person_xref: personEl ? personEl.value.trim() : '',
+        family_xref: familyEl ? familyEl.value.trim() : '',
+      }));
+    } catch (_) {}
+  }
+
+  function restoreBlockMeta(b) {
+    if (!b || !b.id) return;
+    let saved = null;
+    try {
+      const raw = localStorage.getItem(blockMetaKey(b.id));
+      if (raw) saved = JSON.parse(raw);
+    } catch (_) { saved = null; }
+
+    if (saved && typeof saved === 'object') {
+      if (bookPageEl) bookPageEl.value = String(saved.book_page ?? '');
+      if (yearEl) yearEl.value = String(saved.year ?? '');
+      if (entryNoEl) entryNoEl.value = String(saved.entry_no ?? '');
+      if (qualityEl && saved.quality) qualityEl.value = String(saved.quality);
+      if (sourceXrefEl) sourceXrefEl.value = String(saved.source_xref ?? defaultSourceXref);
+      if (personEl) personEl.value = String(saved.person_xref ?? '');
+      if (familyEl) familyEl.value = String(saved.family_xref ?? '');
+    } else {
+      // Fresh/unsaved block: use sticky defaults for page/year/next entry_no, keep optional links clean
+      try {
+        if (bookPageEl) bookPageEl.value = (localStorage.getItem(bookPageStorageKey) || '').trim();
+        if (yearEl) yearEl.value = (localStorage.getItem(yearStorageKey) || '').trim();
+        if (entryNoEl) entryNoEl.value = (localStorage.getItem(entryNoStorageKey) || '').trim();
+      } catch (_) {}
+      if (qualityEl) qualityEl.value = 'mäßig lesbar';
+      if (sourceXrefEl) sourceXrefEl.value = defaultSourceXref;
+      if (personEl) personEl.value = '';
+      if (familyEl) familyEl.value = '';
     }
-    if (yearEl && yearEl.value.trim() === '') {
-      const savedYear = (localStorage.getItem(yearStorageKey) || '').trim();
-      if (savedYear !== '') yearEl.value = savedYear;
-    }
-    if (entryNoEl && entryNoEl.value.trim() === '') {
-      const savedNo = (localStorage.getItem(entryNoStorageKey) || '').trim();
-      if (savedNo !== '') entryNoEl.value = savedNo;
-    }
-  } catch (_) {}
+  }
+
+  [bookPageEl, yearEl, entryNoEl, qualityEl, sourceXrefEl, personEl, familyEl].forEach((el) => {
+    el?.addEventListener('change', saveCurrentBlockMeta);
+    el?.addEventListener('input', saveCurrentBlockMeta);
+  });
 
   bookPageEl?.addEventListener('change', () => {
     try {
@@ -746,6 +789,10 @@
     }
     renderLines(b);
     renderFields(b);
+    if (Number(b.id) !== Number(lastRenderedBlockId)) {
+      restoreBlockMeta(b);
+      lastRenderedBlockId = b.id;
+    }
   }
 
   // Draw new block directly on scan image
@@ -998,12 +1045,14 @@
       dupBox.querySelectorAll('.htr-pick-person').forEach((btn) => {
         btn.addEventListener('click', () => {
           if (personEl) personEl.value = btn.dataset.xref || '';
+          saveCurrentBlockMeta();
           setStatus(`Person @${btn.dataset.xref}@ ausgewählt — vorhandene Einträge werden niemals überschrieben, nur Quelle ergänzt.`, true);
         });
       });
       dupBox.querySelectorAll('.htr-pick-fam').forEach((btn) => {
         btn.addEventListener('click', () => {
           if (familyEl) familyEl.value = btn.dataset.xref || '';
+          saveCurrentBlockMeta();
           setStatus(`Familie @${btn.dataset.xref}@ als Eltern-Verknüpfung übernommen.`, true);
         });
       });
@@ -1099,14 +1148,14 @@
       try { data = JSON.parse(rawText); } catch (_) { data = {}; }
       if (res.ok && data.success) {
         b.status = 'imported';
-        // Remember book page, year & auto-increment numeric entry_no for the next entry
+        // Keep THIS block's exact metadata intact (so reopening #1 shows its real entry_no/links),
+        // and advance sticky defaults (page, year, entry_no + 1) for future untouched blocks.
+        saveCurrentBlockMeta();
         try {
           if (curBookPage !== '') localStorage.setItem(bookPageStorageKey, curBookPage);
           if (curYear !== '') localStorage.setItem(yearStorageKey, curYear);
-          if (/^\d+$/.test(curEntryNo) && entryNoEl) {
-            const nextNo = String(parseInt(curEntryNo, 10) + 1);
-            entryNoEl.value = nextNo;
-            localStorage.setItem(entryNoStorageKey, nextNo);
+          if (/^\d+$/.test(curEntryNo)) {
+            localStorage.setItem(entryNoStorageKey, String(parseInt(curEntryNo, 10) + 1));
           }
         } catch (_) {}
         renderBlockTabs();
