@@ -150,8 +150,8 @@ body.htr-v2,
 }
 .htr-baseline-pt:hover { fill: #facc15; stroke: #854d0e; }
 .htr-baseline-label {
-  font-size: 20px; font-weight: 700; fill: #15803d;
-  pointer-events: none; paint-order: stroke; stroke: #fff; stroke-width: 5px;
+  font-size: 13px; font-weight: 700; fill: #15803d;
+  pointer-events: none; paint-order: stroke; stroke: #fff; stroke-width: 4px;
 }
 .htr-line-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
 .htr-line-item { display: flex; gap: 6px; align-items: center; }

@@ -486,6 +486,14 @@
     const bx = Number(b.x), by = Number(b.y);
     const bw = Math.max(Number(b.w), 0.01), bh = Math.max(Number(b.h), 0.01);
 
+    // Use real rendered pixel dimensions for viewBox so circular handles are NEVER squished
+    // into 1px slivers on wide, short baptism entry blocks!
+    const rect = zoomStage.getBoundingClientRect();
+    const vw = Math.max(100, Math.round(rect.width || zoomCanvas?.width || 1000));
+    const vh = Math.max(60, Math.round(rect.height || zoomCanvas?.height || 240));
+    zoomSvg.setAttribute('viewBox', `0 0 ${vw} ${vh}`);
+    zoomSvg.setAttribute('preserveAspectRatio', 'none');
+
     function relZoomPoint(ev) {
       const r = zoomStage.getBoundingClientRect();
       const lx = clamp((ev.clientX - r.left) / Math.max(r.width, 1), 0, 1);
@@ -496,8 +504,8 @@
     b.lines.forEach((ln, lineIdx) => {
       const pts = ensureLineBaseline(ln);
       const toLocal = (p) => [
-        ((Number(p[0]) - bx) / bw) * 1000,
-        ((Number(p[1]) - by) / bh) * 1000,
+        ((Number(p[0]) - bx) / bw) * vw,
+        ((Number(p[1]) - by) / bh) * vh,
       ];
       const pathStr = pts.map((p) => {
         const [lx, ly] = toLocal(p);
@@ -551,7 +559,7 @@
         c.setAttribute('class', isEnd ? 'htr-baseline-pt-end' : 'htr-baseline-pt-mid');
         c.setAttribute('cx', lx.toFixed(1));
         c.setAttribute('cy', ly.toFixed(1));
-        c.setAttribute('r', isEnd ? '14' : '12');
+        c.setAttribute('r', isEnd ? '9' : '8');
         c.setAttribute('title', isEnd
           ? `Z${lineIdx + 1} ${pi === 0 ? 'Anfang' : 'Ende'}: Ziehen zum Kürzen/Ausrichten`
           : `Z${lineIdx + 1} Ankerpunkt: Ziehen zum Biegen | Rechtsklick = Punkt löschen`);
