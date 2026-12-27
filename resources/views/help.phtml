@@ -1,0 +1,171 @@
+<?php
+/** @var string $title */
+/** @var string $tree */
+/** @var callable $moduleUrl */
+/** @var string $csrf */
+$e = static fn($v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
+$tr = $tr ?? static fn(string $k, array $p = []): string => \Genea\ChurchBookHtr\Helpers\LocaleHelper::tr($k, $p);
+?>
+<!doctype html>
+<html lang="<?= $e($langCode ?? 'de') ?>">
+<head>
+  <meta charset="utf-8">
+  <title><?= $e($title) ?> – <?= $e($tr('module.title')) ?></title>
+  <style><?= $inlineCss ?? '' ?></style>
+</head>
+<body class="htr-v2">
+  <div class="htr-topbar">
+    <div>
+      <a class="htr-brand" href="<?= $e($moduleUrl('Projects', ['tree' => $tree])) ?>"><?= $e($tr('nav.brand')) ?></a>
+      <a href="<?= $e($moduleUrl('Projects', ['tree' => $tree])) ?>"><?= $e($tr('nav.projects')) ?></a>
+      <a href="<?= $e($moduleUrl('Settings', ['tree' => $tree])) ?>"><?= $e($tr('nav.settings')) ?></a>
+      <a href="<?= $e($moduleUrl('Help', ['tree' => $tree])) ?>" style="font-weight:700"><?= $e($tr('nav.help')) ?></a>
+    </div>
+    <div><?= $e($tr('help.topbar_sub')) ?></div>
+  </div>
+
+  <div class="htr-container">
+    <div class="htr-card">
+      <h2 style="margin-top:0"><?= $e($tr('help.page_title')) ?></h2>
+      <p style="color:#475569;font-size:14px;margin-top:0"><?= $e($tr('help.intro')) ?></p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;font-size:13px">
+        <a class="htr-btn htr-btn-secondary" href="#htr-help-models"><?= $e($tr('help.sec_models_title')) ?></a>
+        <a class="htr-btn htr-btn-secondary" href="#htr-help-local"><?= $e($tr('help.sec_local_title')) ?></a>
+        <a class="htr-btn htr-btn-secondary" href="#htr-help-tailscale"><?= $e($tr('help.sec_tailscale_title')) ?></a>
+        <a class="htr-btn htr-btn-secondary" href="#htr-help-server"><?= $e($tr('help.sec_server_title')) ?></a>
+        <a class="htr-btn htr-btn-secondary" href="#htr-help-workflow"><?= $e($tr('help.sec_workflow_title')) ?></a>
+      </div>
+    </div>
+
+    <div class="htr-card" id="htr-help-models">
+      <h3 style="margin-top:0"><?= $e($tr('help.sec_models_title')) ?></h3>
+      <p style="color:#475569;font-size:13px;margin-top:0"><?= $e($tr('help.sec_models_intro')) ?></p>
+      <div style="overflow-x:auto">
+        <table class="htr-table" style="margin-bottom:12px">
+          <thead>
+            <tr>
+              <th><?= $e($tr('help.col_model')) ?></th>
+              <th><?= $e($tr('help.col_vram')) ?></th>
+              <th><?= $e($tr('help.col_strength')) ?></th>
+              <th><?= $e($tr('help.col_note')) ?></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong><code>gemma4</code></strong> (<code>gemma4:e4b</code>)</td>
+              <td>~6,6 GB</td>
+              <td><?= $e($tr('help.m_gemma4_strength')) ?></td>
+              <td><?= $e($tr('help.m_gemma4_note')) ?></td>
+            </tr>
+            <tr>
+              <td><strong><code>qwen3.5:4b</code></strong></td>
+              <td>~3,3 GB</td>
+              <td><?= $e($tr('help.m_qwen35_4b_strength')) ?></td>
+              <td><?= $e($tr('help.m_qwen35_4b_note')) ?></td>
+            </tr>
+            <tr>
+              <td><strong><code>qwen3.5:9b</code></strong></td>
+              <td>~6,6 GB</td>
+              <td><?= $e($tr('help.m_qwen35_9b_strength')) ?></td>
+              <td><?= $e($tr('help.m_qwen35_9b_note')) ?></td>
+            </tr>
+            <tr>
+              <td><strong><code>qwen2.5vl:7b</code></strong></td>
+              <td>~6,0 GB</td>
+              <td><?= $e($tr('help.m_qwen25vl_strength')) ?></td>
+              <td><?= $e($tr('help.m_qwen25vl_note')) ?></td>
+            </tr>
+            <tr>
+              <td><strong><code>frob/unlimited-ocr</code></strong></td>
+              <td>~3,5 GB</td>
+              <td><?= $e($tr('help.m_unlimited_strength')) ?></td>
+              <td><?= $e($tr('help.m_unlimited_note')) ?></td>
+            </tr>
+            <tr>
+              <td><strong><code>inclusionAI/ArmorOCR-GGUF</code></strong></td>
+              <td>~4–6 GB</td>
+              <td><?= $e($tr('help.m_armor_strength')) ?></td>
+              <td><?= $e($tr('help.m_armor_note')) ?></td>
+            </tr>
+            <tr>
+              <td><strong><code>gemma4:31b</code></strong></td>
+              <td>Cloud</td>
+              <td><?= $e($tr('help.m_cloud_strength')) ?></td>
+              <td><?= $e($tr('help.m_cloud_note')) ?></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p style="font-size:12px;color:#647084;margin:0 0 8px 0"><?= $e($tr('help.m_muse_note')) ?></p>
+      <p style="font-size:12px;color:#475569;margin:0 0 4px 0"><strong><?= $e($tr('help.m_check_tip')) ?></strong></p>
+      <pre style="background:#0f172a;color:#e2e8f0;padding:8px 10px;border-radius:6px;font-size:12px;overflow:auto;margin:0">ollama pull gemma4
+ollama pull qwen3.5:4b
+ollama ps</pre>
+    </div>
+
+    <div class="htr-card" id="htr-help-local">
+      <h3 style="margin-top:0"><?= $e($tr('help.sec_local_title')) ?></h3>
+      <pre style="background:#0f172a;color:#e2e8f0;padding:10px 12px;border-radius:6px;font-size:12px;overflow:auto;margin:0"># Modell einmalig laden (Alternative z. B. qwen3.5:4b, qwen2.5vl:7b, frob/unlimited-ocr)
+ollama pull gemma4
+
+# Für Zugriff aus dem Tailscale-VPN (eigene GPU vom Online-Server nutzen):
+$env:OLLAMA_HOST="0.0.0.0:11434"
+ollama serve
+
+# Optional dauerhaft setzen (danach neues Terminal / Ollama neu starten):
+[Environment]::SetEnvironmentVariable("OLLAMA_HOST", "0.0.0.0:11434", "User")</pre>
+    </div>
+
+    <div class="htr-card" id="htr-help-tailscale">
+      <h3 style="margin-top:0"><?= $e($tr('help.sec_tailscale_title')) ?></h3>
+      <p style="font-size:13px;color:#475569;margin-top:0"><strong><?= $e($tr('help.sec_tailscale_warn')) ?></strong></p>
+      <ol style="font-size:13px;color:#334155;margin-top:0;padding-left:20px;line-height:1.6">
+        <li><?= $e($tr('help.ts_step1')) ?></li>
+        <li><?= $e($tr('help.ts_step2')) ?>
+          <pre style="background:#0f172a;color:#e2e8f0;padding:8px 10px;border-radius:6px;font-size:11px;overflow:auto;margin:6px 0">curl -fsSL https://tailscale.com/install.sh | sh &amp;&amp; sudo tailscale up
+tailscale ip -4</pre>
+        </li>
+        <li><?= $e($tr('help.ts_step3')) ?></li>
+        <li><?= $e($tr('help.ts_step4')) ?>
+          <pre style="background:#0f172a;color:#e2e8f0;padding:8px 10px;border-radius:6px;font-size:11px;overflow:auto;margin:6px 0">curl --max-time 8 http://&lt;PC-TAILSCALE-IP&gt;:11434/api/tags</pre>
+          <span style="font-size:12px;color:#647084"><?= $e($tr('help.ts_step4_hint')) ?></span>
+        </li>
+        <li><?= $e($tr('help.ts_step5')) ?></li>
+      </ol>
+      <p style="font-size:12px;color:#647084;margin:8px 0 0 0"><?= $e($tr('help.ts_alt')) ?></p>
+    </div>
+
+    <div class="htr-card" id="htr-help-server">
+      <h3 style="margin-top:0"><?= $e($tr('help.sec_server_title')) ?></h3>
+
+      <h4 style="margin:8px 0 4px 0;font-size:14px"><?= $e($tr('help.srv_413_title')) ?></h4>
+      <p style="font-size:13px;color:#475569;margin:0 0 6px 0"><?= $e($tr('help.srv_413_desc')) ?></p>
+      <pre style="background:#0f172a;color:#e2e8f0;padding:8px 10px;border-radius:6px;font-size:12px;overflow:auto;margin:0 0 12px 0">echo "client_max_body_size 50M;" | sudo tee /etc/nginx/conf.d/upload_size.conf &amp;&amp; sudo nginx -t &amp;&amp; sudo systemctl reload nginx</pre>
+
+      <h4 style="margin:8px 0 4px 0;font-size:14px"><?= $e($tr('help.srv_perm_title')) ?></h4>
+      <pre style="background:#0f172a;color:#e2e8f0;padding:8px 10px;border-radius:6px;font-size:12px;overflow:auto;margin:0 0 12px 0">sudo mkdir -p /var/www/webtrees/modules_v4/webtrees_htr_plugin/storage/scans/.chunks /var/www/webtrees/modules_v4/webtrees_htr_plugin/storage/logs
+sudo chown -R www-data:www-data /var/www/webtrees/modules_v4/webtrees_htr_plugin/storage
+sudo chmod -R 775 /var/www/webtrees/modules_v4/webtrees_htr_plugin/storage</pre>
+
+      <h4 style="margin:8px 0 4px 0;font-size:14px"><?= $e($tr('help.srv_sftp_title')) ?></h4>
+      <pre style="background:#0f172a;color:#e2e8f0;padding:8px 10px;border-radius:6px;font-size:12px;overflow:auto;margin:0">sudo find /var/www/webtrees/modules_v4/webtrees_htr_plugin -type d -exec chmod 755 {} +
+sudo find /var/www/webtrees/modules_v4/webtrees_htr_plugin -type f -exec chmod 644 {} +
+sudo chmod -R 775 /var/www/webtrees/modules_v4/webtrees_htr_plugin/storage</pre>
+    </div>
+
+    <div class="htr-card" id="htr-help-workflow">
+      <h3 style="margin-top:0"><?= $e($tr('help.sec_workflow_title')) ?></h3>
+      <ol style="font-size:13px;color:#334155;margin:0;padding-left:20px;line-height:1.65">
+        <li><?= $e($tr('help.wf_1')) ?></li>
+        <li><?= $e($tr('help.wf_2')) ?></li>
+        <li><?= $e($tr('help.wf_3')) ?></li>
+        <li><?= $e($tr('help.wf_4')) ?></li>
+        <li><?= $e($tr('help.wf_5')) ?></li>
+      </ol>
+      <div style="margin-top:14px">
+        <a class="htr-btn" href="<?= $e($moduleUrl('Settings', ['tree' => $tree])) ?>">← <?= $e($tr('nav.settings')) ?></a>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

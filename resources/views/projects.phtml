@@ -25,6 +25,7 @@ $tr = $tr ?? static fn(string $k, array $p = []): string => \Genea\ChurchBookHtr
       <a class="htr-brand" href="<?= $e($moduleUrl('Projects', ['tree' => $tree])) ?>"><?= $e($tr('nav.brand')) ?></a>
       <a href="<?= $e($moduleUrl('Projects', ['tree' => $tree])) ?>"><?= $e($tr('nav.projects')) ?></a>
       <a href="<?= $e($moduleUrl('Settings', ['tree' => $tree])) ?>"><?= $e($tr('nav.settings')) ?></a>
+      <a href="<?= $e($moduleUrl('Help', ['tree' => $tree])) ?>"><?= $e($tr('nav.help')) ?></a>
     </div>
     <div><?= $tree !== '' ? $e($tr('nav.tree')) . ': <strong>' . $e($tree) . '</strong>' : '' ?></div>
   </div>

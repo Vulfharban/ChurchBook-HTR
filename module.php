@@ -2472,6 +2472,18 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         return $this->pageResponse($html, 'HTR Provider-Einstellungen', $tree, $request);
     }
 
+    public function getHelpAction(ServerRequestInterface $request): ResponseInterface
+    {
+        $this->requireAdmin($request);
+        $tree = $this->resolveTreeName($request);
+        $title = LocaleHelper::tr('help.page_title');
+        $html = $this->renderView('help', [
+            'title' => $title,
+            'tree'  => $tree,
+        ]);
+        return $this->pageResponse($html, $title, $tree, $request);
+    }
+
     public function postCheckUpdateAction(ServerRequestInterface $request): ResponseInterface
     {
         $this->requireManagerOrAdmin($request);
