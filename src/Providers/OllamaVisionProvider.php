@@ -103,11 +103,11 @@ final class OllamaVisionProvider implements HtrProviderInterface
             . '4) Erstelle erst IM ANSCHLUSS im Feld "summary" eine kurze kontextbasierte Zusammenfassung des Eintrags (Wer, Wann, Eltern, Ort, Paten — getrennt von der strengen Transkription!). ';
 
         $entryHint = match ($entryType) {
-            'heirat'       => 'Fokus Heirat (nicht alle Angaben sind immer vorhanden): Heiratsdatum (copulirt/getraut), Heiratsort, Bräutigam & Braut (inkl. ggf. Geburtsdatum/-ort), Beruf/Stand, Eltern der Brautleute (inkl. Herkunft, Alter, Datum), Trauzeugen/Testes (inkl. Alter, Beruf, Herkunft).',
-            'beerdigung'   => 'Fokus Beerdigung (je nach Alter sehr unterschiedlich): Sterbe- & Begräbnisdatum (gestorben/begraben/sepult.), Verstorbene/r, angegebenes Alter, Beruf/Stand, Herkunft/Geburtsort, Eltern mit Herkunft, Ehepartner/Witwe(r), Zeugen (mit Alter, Beruf, Herkunft).',
+            'heirat'       => 'Fokus Heirat (nicht alle Angaben sind immer vorhanden): Heiratsdatum (copulirt/getraut), Heiratsort, Bräutigam & Braut (inkl. ggf. Geburtsdatum/-ort), Beruf/Stand, Eltern der Brautleute (inkl. Herkunft, Alter, Datum), Trauzeugen/Testes (inkl. Alter, Beruf, Herkunft). WICHTIG: "Zeugen"/"Testes"/"Trauzeugen" sind Rollen-Schlüsselwörter (KEINE Personennamen).',
+            'beerdigung'   => 'Fokus Beerdigung (je nach Alter sehr unterschiedlich): Sterbe- & Begräbnisdatum (gestorben/begraben/sepult.), Verstorbene/r, angegebenes Alter, Beruf/Stand, Herkunft/Geburtsort, Eltern mit Herkunft, Ehepartner/Witwe(r), Zeugen (mit Alter, Beruf, Herkunft). WICHTIG: "Zeugen"/"Testes" sind Rollen-Schlüsselwörter (KEINE Personennamen).',
             'konfirmation' => 'Fokus Konfirmation: Konfirmationsdatum (konfirmiert/confirmirt), Konfirmand/in, Vater, Ort.',
             'allegata'     => 'Fokus Allegata (Ehe-Beilagen): Dokumentdatum, Bräutigam & Braut, Herkunft, Zeugen, amtliche Vermerke (oft Kurrent + Latein gemischt).',
-            default        => 'Fokus Taufe: Geburts- & Taufdatum (gebohren/getaufft/dito), Täufling, Eltern, Beruf, Ort, Gefattern/Paten.',
+            default        => 'Fokus Taufe: Geburts- & Taufdatum (gebohren/getaufft/dito), Täufling, Eltern, Beruf, Ort, Taufpaten und ggf. Zeugen. WICHTIG: "Paten", "Pathen", "Gefattern", "Gevattern", "Zeugen", "Testes" sind Rollen-Schlüsselwörter (KEINE Personennamen!) — die tatsächlichen Namen folgen erst danach.',
         };
 
         // Fast, compact mode for cropped single blocks (avoids JSON truncation on 7B local models).

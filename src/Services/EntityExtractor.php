@@ -227,9 +227,11 @@ final class EntityExtractor
         }
 
         // 4) Entry-type-specific person extraction
+        // 4) Entry-type-specific person extraction (never treat role marker words as person names)
+        $markerStop = '(?:\bgetaufft\b|\bgetauft\b|\bGefattern?\b|\bGevattern?\b|\bTaufpat(?:h)?en?\b|\bPat(?:h)?en?\b|\bTaufzeugen?\b|\bTrauzeugen?\b|\bZeugen?\b|\bTestes\b|\bCompatres\b|\bEltern\b)';
         if ($entryType === 'taufe') {
-            if (preg_match('/\b(?:ist\s+)?(?:gebohren|geboren)\s+(?:ein\s+(?:Söhnlein|Töchterlein|Kind)\s*,?\s*)?([A-ZÄÖÜ][A-Za-zÄÖÜäöüß\-\.\[\]\?\s]{2,80}?)(?=\s*(?:,|;|\bgetaufft\b|\bgetauft\b|\bGefattern\b|\bGevattern\b|\bPaten\b|\bTestes\b|$))/iu', $flat, $cm)) {
-                $child = trim($cm[1], " ,.;:");
+            if (preg_match('/\b(?:ist\s+)?(?:gebohren|geboren)\s+(?:ein\s+(?:Söhnlein|Töchterlein|Kind)\s*,?\s*)?([A-ZÄÖÜ][A-Za-zÄÖÜäöüß\-\.\[\]\?\s]{2,80}?)(?=\s*(?:,|;|' . $markerStop . '|$))/iu', $flat, $cm)) {
+                $child = self::cleanPersonName($cm[1]);
                 if ($child !== '') {
                     $entities[] = [
                         'entity_type' => 'person',
@@ -239,9 +241,9 @@ final class EntityExtractor
                 }
             }
         } elseif ($entryType === 'heirat' || $entryType === 'allegata') {
-            if (preg_match('/([A-ZÄÖÜ][A-Za-zÄÖÜäöüß\-\.\s]{2,55}?)\s+(?:mit|und|cum)\s+([A-ZÄÖÜ][A-Za-zÄÖÜäöüß\-\.\s]{2,55}?)(?=\s*(?:,|;|\bcopul|\bgetraut|\bZeugen|\bTestes|$))/iu', $flat, $hm)) {
-                $groom = trim($hm[1], " ,.;:");
-                $bride = trim($hm[2], " ,.;:");
+            if (preg_match('/([A-ZÄÖÜ][A-Za-zÄÖÜäöüß\-\.\s]{2,55}?)\s+(?:mit|und|cum)\s+([A-ZÄÖÜ][A-Za-zÄÖÜäöüß\-\.\s]{2,55}?)(?=\s*(?:,|;|\bcopul|\bgetraut|' . $markerStop . '|$))/iu', $flat, $hm)) {
+                $groom = self::cleanPersonName($hm[1]);
+                $bride = self::cleanPersonName($hm[2]);
                 if ($groom !== '') {
                     $entities[] = ['entity_type' => 'person', 'role' => 'groom', 'value' => $groom];
                 }
@@ -250,15 +252,15 @@ final class EntityExtractor
                 }
             }
         } elseif ($entryType === 'beerdigung') {
-            if (preg_match('/\b(?:gestorben|begraben|beerdigt|verstorben)\s+(?:ist\s+)?([A-ZÄÖÜ][A-Za-zÄÖÜäöüß\-\.\s]{2,60}?)(?=\s*(?:,|;|\bzu\b|\bin\b|\bex\b|\balt\b|\bbegraben\b|\bbeerdigt\b|$))/iu', $flat, $dm2)) {
-                $dec = trim($dm2[1], " ,.;:");
+            if (preg_match('/\b(?:gestorben|begraben|beerdigt|verstorben)\s+(?:ist\s+)?([A-ZÄÖÜ][A-Za-zÄÖÜäöüß\-\.\s]{2,60}?)(?=\s*(?:,|;|\bzu\b|\bin\b|\bex\b|\balt\b|\bbegraben\b|\bbeerdigt\b|' . $markerStop . '|$))/iu', $flat, $dm2)) {
+                $dec = self::cleanPersonName($dm2[1]);
                 if ($dec !== '') {
                     $entities[] = ['entity_type' => 'person', 'role' => 'deceased', 'value' => $dec];
                 }
             }
         } elseif ($entryType === 'konfirmation') {
-            if (preg_match('/\b(?:konfirmiert|confirmirt)\s+(?:ist\s+)?([A-ZÄÖÜ][A-Za-zÄÖÜäöüß\-\.\s]{2,60}?)(?=\s*(?:,|;|\bSohn\b|\bTochter\b|\bzu\b|\bin\b|$))/iu', $flat, $km)) {
-                $conf = trim($km[1], " ,.;:");
+            if (preg_match('/\b(?:konfirmiert|confirmirt)\s+(?:ist\s+)?([A-ZÄÖÜ][A-Za-zÄÖÜäöüß\-\.\s]{2,60}?)(?=\s*(?:,|;|\bSohn\b|\bTochter\b|\bzu\b|\bin\b|' . $markerStop . '|$))/iu', $flat, $km)) {
+                $conf = self::cleanPersonName($km[1]);
                 if ($conf !== '') {
                     $entities[] = ['entity_type' => 'person', 'role' => 'confirmand', 'value' => $conf];
                 }
@@ -278,27 +280,88 @@ final class EntityExtractor
             }
         }
 
-        // 6) Occupation
+        // 6) Occupation (role depends on entry type)
         if (preg_match('/\b(Pastor|Prediger|Küster|Schulmeister|Schneider|Schuster|Schmied|Müller|Müllers|Bauer|Hausmann|Büdner|Einlieger|Tagelöhner|Schäfer|Krüger|Weber|Zimmermann|Tischler|Knecht|Magdt|Magd|Soldat|Reiter)\b/iu', $flat, $om)) {
+            $occRole = match ($entryType) {
+                'beerdigung'         => 'deceased',
+                'heirat', 'allegata' => 'groom',
+                default              => 'father',
+            };
             $entities[] = [
                 'entity_type' => 'occupation',
-                'role'        => 'father',
+                'role'        => $occRole,
                 'value'       => trim($om[1]),
             ];
         }
 
-        // 7) Godparents / Witnesses
-        if (preg_match('/\b(?:Gefattern|Gevattern|Gevatter|Paten?|Testes|Zeugen?)\b\s*(?:sind|waren|seynd)?\s*:?\s*(.+)$/iu', $flat, $gm)) {
-            $rawList = trim($gm[1], " .,;");
-            if ($rawList !== '') {
-                $entities[] = [
-                    'entity_type' => 'godparent',
-                    'role'        => 'godparent',
-                    'value'       => $rawList,
-                ];
+        // 7) Godparents (Taufpaten) & Witnesses (Zeugen) — keywords are markers, NEVER person names!
+        $gpMarker  = '(?:Taufpat(?:h)?en?|Gefattern?|Gevattern?|Pat(?:h)?en?|Compatres)';
+        $witMarker = '(?:Trauzeugen?|Taufzeugen?|Zeugen?|Testes)';
+
+        if ($entryType === 'taufe') {
+            if (preg_match('/\b' . $gpMarker . '\b\s*(?:sind|waren|seynd|seyn)?\s*:?\s*(.+?)(?=\s*(?:\b' . $witMarker . '\b|$))/iu', $flat, $gm)) {
+                $rawList = self::cleanRoleList($gm[1]);
+                if ($rawList !== '') {
+                    $entities[] = [
+                        'entity_type' => 'godparent',
+                        'role'        => 'godparent',
+                        'value'       => $rawList,
+                    ];
+                }
+            }
+            if (preg_match('/\b' . $witMarker . '\b\s*(?:sind|waren|seynd|seyn)?\s*:?\s*(.+)$/iu', $flat, $wm)) {
+                $rawList = self::cleanRoleList($wm[1]);
+                if ($rawList !== '') {
+                    $entities[] = [
+                        'entity_type' => 'witness',
+                        'role'        => 'witness',
+                        'value'       => $rawList,
+                    ];
+                }
+            }
+        } else {
+            // Heirat, Allegata, Beerdigung, Konfirmation: witnesses (Zeugen / Trauzeugen / Testes)
+            if (preg_match('/\b(?:' . $witMarker . '|' . $gpMarker . ')\b\s*(?:sind|waren|seynd|seyn)?\s*:?\s*(.+)$/iu', $flat, $wm)) {
+                $rawList = self::cleanRoleList($wm[1]);
+                if ($rawList !== '') {
+                    $entities[] = [
+                        'entity_type' => 'witness',
+                        'role'        => 'witness',
+                        'value'       => $rawList,
+                    ];
+                }
             }
         }
 
         return $entities;
+    }
+
+    /**
+     * Trims a person name candidate and rejects pure role marker keywords
+     * ("Paten", "Pathen", "Gefattern", "Gevattern", "Zeugen", "Testes", ...).
+     */
+    private static function cleanPersonName(string $raw): string
+    {
+        $clean = trim($raw, " ,.;:");
+        if ($clean === '') {
+            return '';
+        }
+        $lower = mb_strtolower($clean, 'UTF-8');
+        $markers = [
+            'pate', 'paten', 'pathe', 'pathen', 'taufpate', 'taufpaten', 'taufpathe', 'taufpathen',
+            'gefatter', 'gefattern', 'gevatter', 'gevattern', 'compatres',
+            'zeuge', 'zeugen', 'taufzeuge', 'taufzeugen', 'trauzeuge', 'trauzeugen', 'testes', 'testis',
+        ];
+        return in_array($lower, $markers, true) ? '' : $clean;
+    }
+
+    /**
+     * Strips leading/trailing punctuation and lone marker tokens from a godparent/witness list.
+     */
+    private static function cleanRoleList(string $raw): string
+    {
+        $clean = trim($raw, " .,;:");
+        $clean = (string) preg_replace('/^(?:(?:Taufpat(?:h)?en?|Pat(?:h)?en?|Gefattern?|Gevattern?|Taufzeugen?|Trauzeugen?|Zeugen?|Testes|Compatres|sind|waren|seynd|seyn)\b[\s,:;]*)+/iu', '', $clean);
+        return trim($clean, " .,;:");
     }
 }
