@@ -37,6 +37,7 @@ use Genea\ChurchBookHtr\Database\Migrations;
 use Genea\ChurchBookHtr\Domain\EntryTypes;
 use Genea\ChurchBookHtr\Domain\Languages;
 use Genea\ChurchBookHtr\Domain\LayoutTypes;
+use Genea\ChurchBookHtr\Helpers\LocaleHelper;
 use Genea\ChurchBookHtr\Providers\ProviderChain;
 use Genea\ChurchBookHtr\Services\BaptismImporter;
 use Genea\ChurchBookHtr\Services\BlockSegmenter;
@@ -73,12 +74,15 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
 
     public function title(): string
     {
-        return I18N::translate('ChurchBook HTR');
+        return LocaleHelper::t('ChurchBook HTR', 'ChurchBook HTR');
     }
 
     public function description(): string
     {
-        return I18N::translate('Projektorientierte Handschriftenerkennung für Kirchenbücher (v2).');
+        return LocaleHelper::t(
+            'Projektorientierte Handschriftenerkennung für Kirchenbücher (v2).',
+            'Project-based handwritten text recognition for church books (v2).'
+        );
     }
 
     public function customModuleAuthorName(): string

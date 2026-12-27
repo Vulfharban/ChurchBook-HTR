@@ -31,6 +31,7 @@
 - **Doppelte Leerzeichen beim Speichern bereinigen (`module.php`, `resources/js/editor.js`):** Fasst mehrfache Leerzeichen/Tabs pro Zeile beim Speichern von Block-Text und `Z1`/`Z2`-Zeilen automatisch zu einem einzelnen Leerzeichen zusammen (Zeilenumbrüche bleiben erhalten).
 - **Zoom-Fenster frei skalierbar, Mausrad-Zoom & gemerkte Größe (`htr-v2.css`, `resources/js/editor.js`):** Zoom-Ansicht per **Mausrad** zoombar (`50 % – 400 %`), an den Kanten frei **nach unten und rechts** (auch über die komplette Seitenbreite) ziehbar (`resize: both`), Größe & Zoomstufe bleiben via `localStorage` für nachfolgende Einträge erhalten.
 - **Fix GEDCOM-Namen ohne Nachnamen (`BaptismImporter.php`, `EntryImporter.php`):** Personen ohne Nachnamen werden jetzt GEDCOM-konform mit **` //`** gespeichert (z. B. `Peter //` statt nur `Peter`).
+- **Sprach-Helper mit Englisch-Fallback (`src/Helpers/LocaleHelper.php`, `module.php`):** DACH-Sprachen (`de`, `de-DE`, `de-AT`, `de-CH`, `de-LU`, `de-LI`) bleiben Deutsch; alle anderen Webtrees-Sprachen fallen sauber auf Englisch zurück (`LocaleHelper::t($de, $en)`), direkt in `title()` / `description()` eingebunden.
 - **Fix Datumspräfix ohne Punkt (`EntityExtractor.php`):** `(?:d\.?|den)` erkennt jetzt auch `d 2. Martij.` / `d 27. Febr.` ohne Punkt nach `d`.
 
 ## [2.0.0-alpha.8] - 2026-12-25
