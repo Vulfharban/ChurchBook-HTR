@@ -996,57 +996,92 @@
     });
   });
 
-  // Recognize single block or all blocks (cropped on server)
+  // Recognize single block or all blocks sequentially (prevents Nginx 504 gateway timeouts)
   async function recognizeBlocks(onlyBlockId) {
     if (!cfg.recognizeUrl) return;
     const provider = document.getElementById('htr-provider-select')?.value || '';
     const keepManual = !!document.getElementById('htr-keep-manual')?.checked;
+    const btnOne = document.getElementById('htr-recognize-one');
+    const btnAll = document.getElementById('htr-recognize-all');
+    const targets = onlyBlockId
+      ? blocks.filter((b) => Number(b.id) === Number(onlyBlockId))
+      : blocks.slice();
 
-    // User text is NEVER wiped completely anymore; backend only merges uncertain tokens (?, [?], ...)
-    setStatus(onlyBlockId ? 'Block wird geprüft (nur fragliche Stellen werden ergänzt)…' : 'Alle Blöcke werden geprüft (Benutzertext bleibt geschützt)…', true);
+    if (targets.length === 0) {
+      setStatus('Keine Blöcke zum Erkennen vorhanden.', false);
+      return;
+    }
+
+    if (btnOne) btnOne.disabled = true;
+    if (btnAll) btnAll.disabled = true;
+
+    let doneCount = 0;
+    let lastProvider = '';
+    const allRepl = [];
+    const errors = [];
+
     try {
-      const res = await fetch(cfg.recognizeUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': cfg.csrfToken || '' },
-        body: JSON.stringify({
-          _csrf: cfg.csrfToken || '',
-          page_id: cfg.pageId,
-          block_id: onlyBlockId || 0,
-          provider,
-          keep_manual: keepManual,
-        }),
-      });
-      const rawText = await res.text();
-      let data = {};
-      try { data = JSON.parse(rawText); } catch (_) { data = {}; }
-      if (!res.ok || !data.success) {
-        const msg = data.error || (`HTTP ${res.status}: ${rawText.slice(0, 260) || 'Texterkennung fehlgeschlagen.'}`);
-        setStatus(msg, false);
-        return;
-      }
-      if (providerLabel && data.provider) providerLabel.textContent = data.provider;
-      const allRepl = [];
-      (data.blocks || []).forEach((ub) => {
-        const local = blocks.find((b) => Number(b.id) === Number(ub.id));
-        if (local) {
-          local.raw_text = ub.raw_text;
-          local.corrected_text = ub.corrected_text;
-          local.status = ub.status;
-          local.confidence = ub.confidence;
-          local.lines = ub.lines || [];
-          local.entities = ub.entities || [];
-          if (ub.summary) local.summary = ub.summary;
+      for (let i = 0; i < targets.length; i++) {
+        const tb = targets[i];
+        const label = targets.length > 1
+          ? `Erkenne Block ${i + 1} / ${targets.length} (Benutzertext bleibt geschützt)…`
+          : 'Block wird geprüft (nur fragliche Stellen werden ergänzt)…';
+        setStatus(label, true);
+
+        try {
+          const res = await fetch(cfg.recognizeUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': cfg.csrfToken || '' },
+            body: JSON.stringify({
+              _csrf: cfg.csrfToken || '',
+              page_id: cfg.pageId,
+              block_id: tb.id,
+              provider,
+              keep_manual: keepManual,
+            }),
+          });
+          const rawText = await res.text();
+          let data = {};
+          try { data = JSON.parse(rawText); } catch (_) { data = {}; }
+          if (!res.ok || !data.success) {
+            const msg = data.error || (`HTTP ${res.status}: ${rawText.slice(0, 140) || 'Texterkennung fehlgeschlagen.'}`);
+            errors.push(`#${i + 1}: ${msg}`);
+            continue;
+          }
+          if (data.provider) {
+            lastProvider = data.provider;
+            if (providerLabel) providerLabel.textContent = data.provider;
+          }
+          (data.blocks || []).forEach((ub) => {
+            const local = blocks.find((b) => Number(b.id) === Number(ub.id));
+            if (local) {
+              local.raw_text = ub.raw_text;
+              local.corrected_text = ub.corrected_text;
+              local.status = ub.status;
+              local.confidence = ub.confidence;
+              local.lines = ub.lines || [];
+              local.entities = ub.entities || [];
+              if (ub.summary) local.summary = ub.summary;
+            }
+            (ub.replacements || []).forEach((r) => allRepl.push(`${r.from} → ${r.to}`));
+          });
+          (data.warnings || []).forEach((w) => errors.push(`#${i + 1}: ${w}`));
+          doneCount++;
+          renderAll();
+        } catch (err) {
+          errors.push(`#${i + 1}: ${err && err.message ? err.message : String(err)}`);
         }
-        (ub.replacements || []).forEach((r) => allRepl.push(`${r.from} → ${r.to}`));
-      });
-      renderAll();
+      }
+
       const replInfo = allRepl.length > 0
         ? ` Ergänzte fragliche Stellen: ${allRepl.join(', ')} (restlicher Benutzertext unverändert).`
         : '';
-      const warn = data.warnings && data.warnings.length ? ` (Hinweis: ${data.warnings.join(' | ')})` : '';
-      setStatus(`${(data.blocks || []).length} Block/Blöcke über „${data.provider}“ geprüft.${replInfo}${warn}`, true);
-    } catch (err) {
-      setStatus('Netzwerk-/JS-Fehler: ' + (err && err.message ? err.message : String(err)), false);
+      const warn = errors.length > 0 ? ` (Hinweis: ${errors.join(' | ')})` : '';
+      const provText = lastProvider ? ` über „${lastProvider}“` : '';
+      setStatus(`${doneCount} / ${targets.length} Block/Blöcke${provText} geprüft.${replInfo}${warn}`, doneCount > 0 || errors.length === 0);
+    } finally {
+      if (btnOne) btnOne.disabled = false;
+      if (btnAll) btnAll.disabled = false;
     }
   }
 
