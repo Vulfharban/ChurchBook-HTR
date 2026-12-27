@@ -182,4 +182,16 @@ return [
     'install.title'            => 'ChurchBook HTR – Datenbank-Einrichtung',
     'install.btn'              => 'Fehlende Tabellen jetzt anlegen',
     'install.ready'            => 'Alle benötigten HTR-Tabellen sind vorhanden.',
+
+    // Training status evaluation (settings.phtml)
+    'training.status_title'    => 'Auswertung: Trainingsstatus eigenes Modell',
+    'training.ready_badge'     => 'Bereit zum Training',
+    'training.collect_badge'   => 'Noch Daten sammeln',
+    'training.lines_total'     => 'Exportierte Zeilen (TrOCR)',
+    'training.blocks_total'    => 'Exportierte Blöcke (VLM-JSONL)',
+    'training.drafts_total'    => 'Offene Entwürfe (separat)',
+    'training.avg_cer'         => 'Ø CER (KI-Fehlerquote)',
+    'training.goal_hint'       => 'Fortschritt bis zum empfohlenen Mindest-Startwert (100 saubere Zeilen): :lines / 100 (:pct %)',
+    'training.next_step_ready' => 'Genug Trainingsdaten vorhanden! Export in den Projekten aktualisieren und Training starten:',
+    'training.next_step_wait'  => 'Noch :missing saubere Zeile(n) bis zum ersten sinnvollen Basis-Training von webtrees-htr-base-v1.',
 ];

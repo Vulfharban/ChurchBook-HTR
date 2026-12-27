@@ -155,10 +155,69 @@ $e = static fn($v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8')
     </div>
 
     <div class="htr-card">
-      <h2 style="margin-top:0;font-size:17px">Trainierte eigene Modelle &amp; Statistiken (<code>models/</code>)</h2>
+      <?php
+        $tr = $tr ?? static fn(string $k, array $p = []): string => \Genea\ChurchBookHtr\Helpers\LocaleHelper::tr($k, $p);
+        $totalLines = 0;
+        $totalBlocks = 0;
+        $totalDrafts = 0;
+        $cerVals = [];
+        foreach (($datasetStats ?? []) as $stRow) {
+            $totalLines  += (int) ($stRow['lines'] ?? 0);
+            $totalBlocks += (int) ($stRow['blocks'] ?? 0);
+            $totalDrafts += (int) ($stRow['drafts'] ?? 0);
+            if (($stRow['avg_cer'] ?? null) !== null) {
+                $cerVals[] = (float) $stRow['avg_cer'];
+            }
+        }
+        $avgCerAll = $cerVals !== [] ? (array_sum($cerVals) / count($cerVals)) : null;
+        $goalLines = 100;
+        $readyToTrain = $totalLines >= $goalLines;
+        $trainPct = (int) min(100, round(($totalLines / $goalLines) * 100));
+        $missingLines = max(0, $goalLines - $totalLines);
+      ?>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+        <h2 style="margin:0;font-size:17px"><?= $e($tr('training.status_title')) ?></h2>
+        <span class="htr-badge" style="background:<?= $readyToTrain ? '#dcfce7;color:#166534' : '#ffedd5;color:#9a3412' ?>">
+          <?= $e($tr($readyToTrain ? 'training.ready_badge' : 'training.collect_badge')) ?>
+        </span>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:12px">
+        <div style="padding:10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px">
+          <div style="font-size:12px;color:#647084"><?= $e($tr('training.lines_total')) ?></div>
+          <div style="font-size:20px;font-weight:700;color:#0f172a"><?= $totalLines ?></div>
+        </div>
+        <div style="padding:10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px">
+          <div style="font-size:12px;color:#647084"><?= $e($tr('training.blocks_total')) ?></div>
+          <div style="font-size:20px;font-weight:700;color:#0f172a"><?= $totalBlocks ?></div>
+        </div>
+        <div style="padding:10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px">
+          <div style="font-size:12px;color:#647084"><?= $e($tr('training.drafts_total')) ?></div>
+          <div style="font-size:20px;font-weight:700;color:#0f172a"><?= $totalDrafts ?></div>
+        </div>
+        <div style="padding:10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px">
+          <div style="font-size:12px;color:#647084"><?= $e($tr('training.avg_cer')) ?></div>
+          <div style="font-size:20px;font-weight:700;color:#0f172a"><?= $avgCerAll !== null ? ($e(number_format($avgCerAll, 1, ',', '.')) . '%') : '-' ?></div>
+        </div>
+      </div>
+      <div style="font-size:12px;color:#475569;margin-bottom:4px">
+        <?= $e($tr('training.goal_hint', ['lines' => $totalLines, 'pct' => $trainPct])) ?>
+      </div>
+      <div style="height:10px;background:#e2e8f0;border-radius:999px;overflow:hidden;margin-bottom:10px">
+        <div style="height:100%;width:<?= $trainPct ?>%;background:<?= $readyToTrain ? '#16a34a' : '#2563eb' ?>"></div>
+      </div>
+      <p style="font-size:13px;color:#475569;margin:0 0 <?= $readyToTrain ? '8px' : '0' ?> 0">
+        <?= $e($readyToTrain ? $tr('training.next_step_ready') : $tr('training.next_step_wait', ['missing' => $missingLines])) ?>
+      </p>
+      <?php if ($readyToTrain): ?>
+        <pre style="background:#0f172a;color:#e2e8f0;padding:8px 10px;border-radius:6px;font-size:12px;overflow:auto;margin:0">python training/train_script_model.py --epochs 5</pre>
+      <?php endif; ?>
+    </div>
+
+    <div class="htr-card">
+      <h2 style="margin-top:0;font-size:17px"><?= $e($tr('settings.trained_title')) ?></h2>
       <?php if (empty($localModels)): ?>
         <p style="font-size:13px;color:#647084;margin-top:0">
-          Noch kein eigenes Modell unter <code>models/</code> trainiert. Sobald du ca. 100–200 saubere Zeilen exportiert hast, starte:
+          <?= $e($tr('training.next_step_wait', ['missing' => $missingLines])) ?>
         </p>
         <pre style="background:#0f172a;color:#e2e8f0;padding:10px 12px;border-radius:6px;font-size:12px;overflow:auto;margin:0">python training/train_script_model.py --epochs 5</pre>
       <?php else: ?>
@@ -181,7 +240,7 @@ $e = static fn($v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8')
             <?php foreach ($localModels as $lm): ?>
               <tr>
                 <td><strong><code><?= $e($lm['name']) ?></code></strong></td>
-                <td><?= !empty($lm['has_config']) ? '<span class="htr-badge" style="background:#dcfce7;color:#166534">bereit</span>' : '<span class="htr-badge">nur Meta</span>' ?></td>
+                <td><?= !empty($lm['has_config']) ? '<span class="htr-badge" style="background:#dcfce7;color:#166534">' . $e($tr('status.ready')) . '</span>' : '<span class="htr-badge">' . $e($tr('status.meta_only')) . '</span>' ?></td>
                 <td><?= $lm['samples_total'] !== null ? ($lm['samples_total'] . ' (' . ($lm['train_samples'] ?? 0) . ' / ' . ($lm['eval_samples'] ?? 0) . ')') : '-' ?></td>
                 <td><?= $lm['hard_examples'] !== null ? (int) $lm['hard_examples'] : '-' ?></td>
                 <td><?= $lm['eval_cer'] !== null ? ($e(number_format((float) $lm['eval_cer'], 2, ',', '.')) . '%') : '-' ?></td>

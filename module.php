@@ -1957,6 +1957,9 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         }
 
         $white = imagecolorallocate($im, 255, 255, 255);
+        if ($white === false) {
+            $white = imagecolorclosest($im, 255, 255, 255);
+        }
         // Keep ~1.6 line-heights above baseline (ascenders/capitals) and ~0.55 below (descenders)
         $ribbonAbove = max(14, (int) round(min($h * 0.48, 0.016 / max($ch, 0.001) * $h)));
         $ribbonBelow = max(6, (int) round(min($h * 0.24, 0.007 / max($ch, 0.001) * $h)));
