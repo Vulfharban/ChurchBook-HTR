@@ -32,84 +32,94 @@ $e = static fn($v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8')
     <?php if (!empty($saved)): ?>
       <div class="htr-toast ok">Einstellungen wurden gespeichert.</div>
     <?php endif; ?>
+    <?php
+      $tr = $tr ?? static fn(string $k, array $p = []): string => \Genea\ChurchBookHtr\Helpers\LocaleHelper::tr($k, $p);
+    ?>
     <div class="htr-card">
-      <h2 style="margin-top:0">HTR- & Layout-Provider konfigurieren</h2>
-      <p style="color:#647084;font-size:14px">
-        Die Provider werden als Kette genutzt: zuerst der bevorzugte Provider (z. B. kostenloses Gemini Free Tier oder lokales Ollama Vision), danach Fallback auf die lokale Rust/Python-Engine.
+      <h2 style="margin-top:0"><?= $e($tr('settings.title')) ?></h2>
+      <p style="color:#647084;font-size:14px;margin-top:0">
+        <?= $e($tr('settings.intro')) ?>
       </p>
       <form method="post" action="<?= $e($moduleUrl('SaveSettings', ['tree' => $tree])) ?>">
         <?= $csrf ?>
         <input type="hidden" name="tree" value="<?= $e($tree) ?>">
 
-        <div class="htr-row" style="margin-bottom:14px">
-          <div class="htr-field" style="max-width:360px">
-            <label>Bevorzugter Provider<span class="htr-info-dot" title="Bestimmt, welcher KI-Dienst zuerst genutzt wird.&#10;• Gemini: kostenloses Free Tier, benötigt Internet &amp; API-Key.&#10;• Ollama: lokal/privat (z. B. eigene GPU über Tailscale) oder Cloud.&#10;• Lokal (Rust/Python): Offline-Fallback ohne externe API.">?</span></label>
-            <select name="preferred_provider">
-              <option value="gemini" <?= $preferredProvider === 'gemini' ? 'selected' : '' ?>>Gemini Vision API (Free Tier)</option>
-              <option value="ollama" <?= $preferredProvider === 'ollama' ? 'selected' : '' ?>>Ollama Vision (lokal & kostenlos)</option>
-              <option value="local_rust" <?= $preferredProvider === 'local_rust' ? 'selected' : '' ?>>Lokal (Rust / Python Fallback)</option>
-            </select>
-          </div>
-          <div class="htr-field" style="max-width:360px">
-            <label>Sichtbarkeit im Webtrees-Menü (Mindest-Rolle)</label>
-            <select name="menu_min_role">
-              <option value="admin" <?= ($menuMinRole ?? 'manager') === 'admin' ? 'selected' : '' ?>>Nur Administratoren</option>
-              <option value="manager" <?= ($menuMinRole ?? 'manager') === 'manager' ? 'selected' : '' ?>>Verwalter / Manager (Standard)</option>
-              <option value="moderator" <?= ($menuMinRole ?? 'manager') === 'moderator' ? 'selected' : '' ?>>Moderatoren &amp; höher</option>
-              <option value="editor" <?= ($menuMinRole ?? 'manager') === 'editor' ? 'selected' : '' ?>>Bearbeiter (Editor) &amp; höher</option>
-              <option value="member" <?= ($menuMinRole ?? 'manager') === 'member' ? 'selected' : '' ?>>Angemeldete Mitglieder &amp; höher</option>
-            </select>
-            <span style="font-size:11px;color:#647084">Einstellungen/API-Keys &amp; Webtrees-Import bleiben auf Manager/Admin beschränkt.</span>
+        <div style="padding:14px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;margin-bottom:14px">
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;align-items:start">
+            <div class="htr-field" style="margin:0">
+              <label><?= $e($tr('settings.pref_provider')) ?><span class="htr-info-dot" title="Bestimmt, welcher KI-Dienst zuerst genutzt wird.&#10;• Gemini: kostenloses Free Tier, benötigt Internet &amp; API-Key.&#10;• Ollama: lokal/privat (z. B. eigene GPU über Tailscale) oder Cloud.&#10;• Lokal (Rust/Python): Offline-Fallback ohne externe API.">?</span></label>
+              <select name="preferred_provider" style="width:100%">
+                <option value="gemini" <?= $preferredProvider === 'gemini' ? 'selected' : '' ?>>Gemini Vision API (Free Tier)</option>
+                <option value="ollama" <?= $preferredProvider === 'ollama' ? 'selected' : '' ?>>Ollama Vision (lokal & kostenlos)</option>
+                <option value="local_rust" <?= $preferredProvider === 'local_rust' ? 'selected' : '' ?>>Lokal (Rust / Python Fallback)</option>
+              </select>
+            </div>
+            <div class="htr-field" style="margin:0">
+              <label><?= $e($tr('settings.menu_min_role')) ?></label>
+              <select name="menu_min_role" style="width:100%">
+                <option value="admin" <?= ($menuMinRole ?? 'manager') === 'admin' ? 'selected' : '' ?>><?= $e($tr('settings.role_admin')) ?></option>
+                <option value="manager" <?= ($menuMinRole ?? 'manager') === 'manager' ? 'selected' : '' ?>><?= $e($tr('settings.role_manager')) ?></option>
+                <option value="moderator" <?= ($menuMinRole ?? 'manager') === 'moderator' ? 'selected' : '' ?>><?= $e($tr('settings.role_moderator')) ?></option>
+                <option value="editor" <?= ($menuMinRole ?? 'manager') === 'editor' ? 'selected' : '' ?>><?= $e($tr('settings.role_editor')) ?></option>
+                <option value="member" <?= ($menuMinRole ?? 'manager') === 'member' ? 'selected' : '' ?>><?= $e($tr('settings.role_member')) ?></option>
+              </select>
+              <span style="font-size:11px;color:#647084;display:block;margin-top:4px"><?= $e($tr('settings.role_hint')) ?></span>
+            </div>
           </div>
         </div>
 
-        <div class="htr-row" style="margin-bottom:14px">
-          <div class="htr-field">
-            <label>Gemini API-Key (Google AI Studio Free Tier — in DB gespeichert)<span class="htr-info-dot" title="Kostenlosen API-Key unter aistudio.google.com erstellen.&#10;Leer lassen, um einen bereits gespeicherten Key unverändert zu behalten.">?</span></label>
-            <input type="password" name="gemini_api_key" value="" placeholder="<?= !empty($geminiKeySet) ? '●●●●●●●● (in Datenbank gespeichert)' : 'AIza...' ?>">
-            <?php if (!empty($geminiKeySet)): ?>
-              <label style="font-weight:400;font-size:12px;margin-top:2px"><input type="checkbox" name="gemini_api_key_clear" value="1"> Gespeicherten Gemini-Key löschen</label>
+        <div style="padding:14px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;margin-bottom:14px">
+          <div style="font-size:13px;font-weight:700;color:#334155;margin-bottom:10px">Gemini Vision API</div>
+          <div style="display:grid;grid-template-columns:minmax(260px,2fr) minmax(180px,1fr);gap:16px;align-items:start">
+            <div class="htr-field" style="margin:0">
+              <label><?= $e($tr('settings.gemini_key')) ?><span class="htr-info-dot" title="Kostenlosen API-Key unter aistudio.google.com erstellen.&#10;Leer lassen, um einen bereits gespeicherten Key unverändert zu behalten.">?</span></label>
+              <input type="password" name="gemini_api_key" value="" style="width:100%" placeholder="<?= !empty($geminiKeySet) ? '●●●●●●●● (in Datenbank gespeichert)' : 'AIza...' ?>">
+              <?php if (!empty($geminiKeySet)): ?>
+                <label style="font-weight:400;font-size:12px;margin-top:4px;display:inline-flex;gap:5px;align-items:center"><input type="checkbox" name="gemini_api_key_clear" value="1"> <?= $e($tr('settings.gemini_key_clr')) ?></label>
+              <?php endif; ?>
+            </div>
+            <div class="htr-field" style="margin:0">
+              <label><?= $e($tr('settings.gemini_model')) ?><span class="htr-info-dot" title="Empfohlen für Free Tier &amp; Handschrifterkennung: gemini-2.0-flash (oder gemini-1.5-flash).">?</span></label>
+              <input type="text" name="gemini_model" value="<?= $e($geminiModel) ?>" style="width:100%">
+            </div>
+          </div>
+        </div>
+
+        <div style="padding:14px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;margin-bottom:14px">
+          <div style="font-size:13px;font-weight:700;color:#334155;margin-bottom:10px">Ollama Vision</div>
+          <div style="display:grid;grid-template-columns:minmax(260px,2fr) minmax(180px,1fr);gap:16px;align-items:start;margin-bottom:12px">
+            <div class="htr-field" style="margin:0">
+              <label><?= $e($tr('settings.ollama_url')) ?> (<code>http://localhost:11434</code> · <code>https://ollama.com</code>)<span class="htr-info-dot" title="Adresse des Ollama-Servers:&#10;• Lokal auf demselben PC: http://localhost:11434&#10;• Eigene GPU über Tailscale/VPN: http://100.x.y.z:11434&#10;• Ollama Cloud: https://ollama.com">?</span></label>
+              <input type="text" name="ollama_url" value="<?= $e($ollamaUrl) ?>" style="width:100%">
+            </div>
+            <div class="htr-field" style="margin:0">
+              <label><?= $e($tr('settings.ollama_model')) ?><span class="htr-info-dot" title="Bildfähiges Vision-Modell, das auf dem Server installiert ist:&#10;• Lokal (z. B. 8 GB VRAM): qwen2.5vl:7b&#10;• Cloud (ollama.com): gemma4:31b">?</span></label>
+              <input type="text" name="ollama_model" value="<?= $e($ollamaModel) ?>" placeholder="qwen2.5vl:7b" style="width:100%">
+            </div>
+          </div>
+          <div class="htr-field" style="margin:0">
+            <label><?= $e($tr('settings.ollama_key')) ?><span class="htr-info-dot" title="Wird NUR für https://ollama.com benötigt.&#10;Für lokales Ollama oder Tailscale/VPN bitte leer lassen.">?</span></label>
+            <input type="password" name="ollama_api_key" value="" style="width:100%" placeholder="<?= !empty($ollamaKeySet) ? '●●●●●●●● (in Datenbank gespeichert)' : 'Nur für Ollama Cloud nötig' ?>">
+            <?php if (!empty($ollamaKeySet)): ?>
+              <label style="font-weight:400;font-size:12px;margin-top:4px;display:inline-flex;gap:5px;align-items:center"><input type="checkbox" name="ollama_api_key_clear" value="1"> <?= $e($tr('settings.ollama_key_clr')) ?></label>
             <?php endif; ?>
           </div>
-          <div class="htr-field" style="max-width:260px">
-            <label>Gemini-Modell<span class="htr-info-dot" title="Empfohlen für Free Tier &amp; Handschrifterkennung: gemini-2.0-flash (oder gemini-1.5-flash).">?</span></label>
-            <input type="text" name="gemini_model" value="<?= $e($geminiModel) ?>">
-          </div>
         </div>
 
-        <div class="htr-row" style="margin-bottom:14px">
-          <div class="htr-field">
-            <label>Ollama URL (lokal: <code>http://localhost:11434</code> · Cloud: <code>https://ollama.com</code>)<span class="htr-info-dot" title="Adresse des Ollama-Servers:&#10;• Lokal auf demselben PC: http://localhost:11434&#10;• Eigene GPU über Tailscale/VPN: http://100.x.y.z:11434&#10;• Ollama Cloud: https://ollama.com">?</span></label>
-            <input type="text" name="ollama_url" value="<?= $e($ollamaUrl) ?>">
-          </div>
-          <div class="htr-field" style="max-width:260px">
-            <label>Ollama Vision-Modell<span class="htr-info-dot" title="Bildfähiges Vision-Modell, das auf dem Server installiert ist:&#10;• Lokal (z. B. 8 GB VRAM): qwen2.5vl:7b&#10;• Cloud (ollama.com): gemma4:31b">?</span></label>
-            <input type="text" name="ollama_model" value="<?= $e($ollamaModel) ?>" placeholder="qwen2.5vl:7b">
-          </div>
-        </div>
-
-        <div class="htr-field" style="margin-bottom:14px">
-          <label>Ollama API-Key (nur für Ollama Cloud — in DB gespeichert)<span class="htr-info-dot" title="Wird NUR für https://ollama.com benötigt.&#10;Für lokales Ollama oder Tailscale/VPN bitte leer lassen.">?</span></label>
-          <input type="password" name="ollama_api_key" value="" placeholder="<?= !empty($ollamaKeySet) ? '●●●●●●●● (in Datenbank gespeichert)' : 'Nur für Ollama Cloud nötig' ?>">
-          <?php if (!empty($ollamaKeySet)): ?>
-            <label style="font-weight:400;font-size:12px;margin-top:2px"><input type="checkbox" name="ollama_api_key_clear" value="1"> Gespeicherten Ollama-Key löschen</label>
-          <?php endif; ?>
-        </div>
-
-        <p style="font-size:13px;color:#647084">
-          Lokale Rust-Engine Status:
-          <strong><?= $rustAvailable ? '✅ Verfügbar (rust_engine/target/release/htr-engine)' : '⚠️ Nicht gebaut' ?></strong>
+        <p style="font-size:13px;color:#647084;margin:10px 0">
+          <?= $e($tr('settings.rust_status')) ?>:
+          <strong><?= $rustAvailable ? '✅ ' . $e($tr('status.available')) . ' (rust_engine/target/release/htr-engine)' : '⚠️ ' . $e($tr('status.not_built')) ?></strong>
         </p>
 
         <hr style="border:none;border-top:1px solid #e2e8f0;margin:16px 0">
-        <h3 style="margin:0 0 6px 0;font-size:15px">Eigene lokale Modelle (<code>models/</code>) &amp; Zuordnung pro Sprache</h3>
+        <h3 style="margin:0 0 6px 0;font-size:15px"><?= $e($tr('settings.local_models')) ?></h3>
         <p style="color:#647084;font-size:13px;margin-top:0">
           Standardmäßig nutzen alle lateinischen Schriften das gemeinsame Modell <strong><code>webtrees-htr-base-v1</code></strong>.
           Optional kannst du für einzelne Sprachen/Schriften ein eigenes spezialisiertes Modell eintragen (z. B. <code>webtrees-htr-kb-plate-v1</code>).
         </p>
 
         <div class="htr-field" style="max-width:360px;margin-bottom:12px">
-          <label>Standard-Modell (lokal)<span class="htr-info-dot" title="Eigenes trainiertes Modell unter models/, das für alle lateinischen Schriften gemeinsam genutzt wird (Standard: webtrees-htr-base-v1).&#10;In der Tabelle darunter kannst du optional pro Sprache ein spezialisiertes Modell eintragen.">?</span></label>
+          <label><?= $e($tr('settings.default_model')) ?><span class="htr-info-dot" title="Eigenes trainiertes Modell unter models/, das für alle lateinischen Schriften gemeinsam genutzt wird (Standard: webtrees-htr-base-v1).&#10;In der Tabelle darunter kannst du optional pro Sprache ein spezialisiertes Modell eintragen.">?</span></label>
           <input type="text" name="local_model_default" value="<?= $e($localModelDefault ?? 'webtrees-htr-base-v1') ?>" list="htr-local-model-list" placeholder="webtrees-htr-base-v1">
         </div>
         <datalist id="htr-local-model-list">
@@ -150,13 +160,14 @@ $e = static fn($v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8')
           </table>
         <?php endif; ?>
 
-        <button class="htr-btn" type="submit">Einstellungen speichern</button>
+        <div style="position:sticky;bottom:0;z-index:20;display:flex;justify-content:flex-end;align-items:center;gap:12px;margin:16px -20px -20px -20px;padding:12px 20px;background:rgba(248,250,252,0.96);border-top:1px solid #cbd5e1;border-radius:0 0 8px 8px;backdrop-filter:blur(4px)">
+          <button class="htr-btn htr-btn-success" type="submit" style="padding:10px 22px;font-size:14px;font-weight:700;box-shadow:0 2px 6px rgba(22,101,52,0.25)">💾 <?= $e($tr('settings.save_btn')) ?></button>
+        </div>
       </form>
     </div>
 
     <div class="htr-card">
       <?php
-        $tr = $tr ?? static fn(string $k, array $p = []): string => \Genea\ChurchBookHtr\Helpers\LocaleHelper::tr($k, $p);
         $totalLines = 0;
         $totalBlocks = 0;
         $totalDrafts = 0;
