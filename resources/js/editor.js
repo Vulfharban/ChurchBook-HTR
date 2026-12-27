@@ -351,6 +351,40 @@
   }
 
   const baptPlaceStorageKey = 'htr_last_bapt_place_' + (cfg.tree || 'default');
+  const yearStorageKey = 'htr_last_year_' + (cfg.tree || 'default');
+  const entryNoStorageKey = 'htr_last_entry_no_' + (cfg.tree || 'default');
+  const yearEl = document.getElementById('htr-entry-year');
+  const entryNoEl = document.getElementById('htr-entry-no');
+  const bookPageEl = document.getElementById('htr-book-page');
+  const qualityEl = document.getElementById('htr-quality');
+  const sourceXrefEl = document.getElementById('htr-source-xref');
+
+  try {
+    if (yearEl && yearEl.value.trim() === '') {
+      const savedYear = (localStorage.getItem(yearStorageKey) || '').trim();
+      if (savedYear !== '') yearEl.value = savedYear;
+    }
+    if (entryNoEl && entryNoEl.value.trim() === '') {
+      const savedNo = (localStorage.getItem(entryNoStorageKey) || '').trim();
+      if (savedNo !== '') entryNoEl.value = savedNo;
+    }
+  } catch (_) {}
+
+  yearEl?.addEventListener('change', () => {
+    try {
+      const v = yearEl.value.trim();
+      if (v !== '') localStorage.setItem(yearStorageKey, v);
+      else localStorage.removeItem(yearStorageKey);
+    } catch (_) {}
+  });
+  entryNoEl?.addEventListener('change', () => {
+    try {
+      const v = entryNoEl.value.trim();
+      if (v !== '') localStorage.setItem(entryNoStorageKey, v);
+      else localStorage.removeItem(entryNoStorageKey);
+    } catch (_) {}
+  });
+
   function getSavedBaptPlace() {
     try { return (localStorage.getItem(baptPlaceStorageKey) || '').trim(); } catch (_) { return ''; }
   }
@@ -1005,6 +1039,27 @@
     } else if ((map.bapt_place || '').trim()) {
       saveBaptPlace(map.bapt_place);
     }
+    const curBookPage = (bookPageEl?.value || '').trim();
+    const curYear = (yearEl?.value || '').trim();
+    const curEntryNo = (entryNoEl?.value || '').trim();
+    const curQuality = (qualityEl?.value || 'mäßig lesbar').trim();
+    const curSourceXref = (sourceXrefEl?.value || '').trim();
+
+    const checkLines = [
+      'Bitte Quellenangaben kurz prüfen:',
+      `• Buchseite: ${curBookPage || '(leer)'}`,
+      `• Jahr: ${curYear || '(leer)'}`,
+      `• Eintrag Nr.: ${curEntryNo || '(leer)'}`,
+      `• Qualität: ${curQuality}`,
+      `• Quelle XREF: ${curSourceXref || '(Text-Quelle)'}`,
+      '',
+      'Jetzt in Webtrees speichern?',
+    ];
+    if (!confirm(checkLines.join('\n'))) {
+      showImportStatus('Import abgebrochen — Angaben können angepasst werden.', false);
+      return;
+    }
+
     b.entities = entities;
     showImportStatus('Wird in Webtrees gespeichert…', true);
     try {
@@ -1017,11 +1072,11 @@
           tree: cfg.tree,
           person_xref: personEl ? personEl.value.trim() : '',
           family_xref: familyEl ? familyEl.value.trim() : '',
-          source_xref: (document.getElementById('htr-source-xref')?.value || '').trim(),
-          book_page: (document.getElementById('htr-book-page')?.value || '').trim(),
-          year: (document.getElementById('htr-entry-year')?.value || '').trim(),
-          entry_no: (document.getElementById('htr-entry-no')?.value || '').trim(),
-          quality: (document.getElementById('htr-quality')?.value || 'mäßig lesbar').trim(),
+          source_xref: curSourceXref,
+          book_page: curBookPage,
+          year: curYear,
+          entry_no: curEntryNo,
+          quality: curQuality,
           fields: map,
           corrected_text: textEl.value,
           source: cfg.sourceLabel,
@@ -1032,6 +1087,15 @@
       try { data = JSON.parse(rawText); } catch (_) { data = {}; }
       if (res.ok && data.success) {
         b.status = 'imported';
+        // Remember year & auto-increment numeric entry_no for the next entry
+        try {
+          if (curYear !== '') localStorage.setItem(yearStorageKey, curYear);
+          if (/^\d+$/.test(curEntryNo) && entryNoEl) {
+            const nextNo = String(parseInt(curEntryNo, 10) + 1);
+            entryNoEl.value = nextNo;
+            localStorage.setItem(entryNoStorageKey, nextNo);
+          }
+        } catch (_) {}
         renderBlockTabs();
         showImportStatus(data.message || 'In Webtrees eingefügt.', true, data.xref || '', data.url || '');
       } else {
