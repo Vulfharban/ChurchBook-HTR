@@ -1479,10 +1479,14 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             return response(json_encode(['success' => false, 'error' => 'Block nicht gefunden.']), 404, ['Content-Type' => 'application/json']);
         }
 
+        // Collapse multiple consecutive spaces/tabs per line (keep newlines intact)
+        $cleanText = (string) preg_replace('/[ \t]{2,}/u', ' ', (string) ($payload['corrected_text'] ?? ''));
+        $cleanText = implode("\n", array_map(static fn(string $l): string => trim($l), preg_split('/\r\n|\r|\n/', $cleanText) ?: []));
+
         // Preserve 'imported' status so saving edits/lines never removes the imported checkmark
         $newStatus = ((string) ($existingBlock->status ?? '') === 'imported') ? 'imported' : 'edited';
         $update = [
-            'corrected_text' => (string) ($payload['corrected_text'] ?? ''),
+            'corrected_text' => $cleanText,
             'status'         => $newStatus,
         ];
         foreach (['x', 'y', 'w', 'h'] as $coord) {
@@ -1510,7 +1514,14 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             $repo->replaceBlockEntities($blockId, $payload['entities']);
         }
         if (isset($payload['lines']) && is_array($payload['lines'])) {
-            $repo->replaceBlockLines($blockId, $payload['lines']);
+            $cleanedLines = [];
+            foreach ($payload['lines'] as $ln) {
+                if (is_array($ln)) {
+                    $ln['text'] = trim((string) preg_replace('/[ \t]{2,}/u', ' ', (string) ($ln['text'] ?? '')));
+                    $cleanedLines[] = $ln;
+                }
+            }
+            $repo->replaceBlockLines($blockId, $cleanedLines);
         }
 
         return response(json_encode([

@@ -935,9 +935,18 @@
   async function saveActiveBlock() {
     const b = blocks[activeIndex];
     if (!b) return false;
+    const collapseSpaces = (s) => String(s || '')
+      .split(/\r\n|\r|\n/)
+      .map((line) => line.replace(/[ \t]{2,}/g, ' ').trim())
+      .join('\n');
+    textEl.value = collapseSpaces(textEl.value);
+    (b.lines || []).forEach((ln) => {
+      ln.text = collapseSpaces(ln.text);
+    });
     const { entities } = collectFieldsFromUI(b);
     b.entities = entities;
     b.corrected_text = textEl.value;
+    renderLines(b);
     const res = await fetch(cfg.saveUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': cfg.csrfToken || '' },
