@@ -1815,6 +1815,84 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         ], JSON_UNESCAPED_UNICODE), 200, ['Content-Type' => 'application/json']);
     }
 
+    /**
+     * Recognizes the handwritten text of ONE user-positioned line WITHOUT altering
+     * or deleting any line geometry / baselines in the block.
+     */
+    public function postRecognizeLineAction(ServerRequestInterface $request): ResponseInterface
+    {
+        @set_time_limit(180);
+        try {
+            $this->requireAdmin($request);
+            $repo = $this->repo();
+            $payload = json_decode((string) $request->getBody(), true) ?: (array) ($request->getParsedBody() ?? []);
+            $blockId = (int) ($payload['block_id'] ?? 0);
+            $providerId = trim((string) ($payload['provider'] ?? ''));
+
+            $blk = $blockId > 0 ? $repo->getBlock($blockId) : null;
+            if (!$blk) {
+                return response(json_encode(['success' => false, 'error' => 'Block nicht gefunden.'], JSON_UNESCAPED_UNICODE), 404, ['Content-Type' => 'application/json']);
+            }
+            $page = $repo->getPage((int) $blk->page_id);
+            if (!$page || !is_file((string) $page->storage_path)) {
+                return response(json_encode(['success' => false, 'error' => 'Scan-Datei nicht gefunden.'], JSON_UNESCAPED_UNICODE), 404, ['Content-Type' => 'application/json']);
+            }
+
+            $lx = max(0.0, min(0.99, (float) ($payload['x'] ?? $blk->x)));
+            $ly = max(0.0, min(0.99, (float) ($payload['y'] ?? $blk->y)));
+            $lw = max(0.01, min(1.0 - $lx, (float) ($payload['w'] ?? $blk->w)));
+            $lh = max(0.008, min(1.0 - $ly, (float) ($payload['h'] ?? 0.03)));
+
+            // Add gentle padding around the line box so ascenders/descenders are preserved
+            $padY = max(0.004, $lh * 0.25);
+            $padX = max(0.004, $lw * 0.02);
+            $cx = max(0.0, $lx - $padX);
+            $cy = max(0.0, $ly - $padY);
+            $cw = min(1.0 - $cx, $lw + 2 * $padX);
+            $ch = min(1.0 - $cy, $lh + 2 * $padY);
+
+            $cropPath = $this->cropBlockToTemp((string) $page->storage_path, $cx, $cy, $cw, $ch);
+            if (!$cropPath) {
+                return response(json_encode(['success' => false, 'error' => 'Zeilen-Ausschnitt konnte nicht erzeugt werden.'], JSON_UNESCAPED_UNICODE), 500, ['Content-Type' => 'application/json']);
+            }
+
+            $chain = ProviderChain::fromSettings($repo, __DIR__, $providerId);
+            $res = $chain->recognizePage(
+                $cropPath,
+                (string) $page->language,
+                (string) $blk->entry_type,
+                'single',
+                0.5,
+                []
+            );
+            @unlink($cropPath);
+
+            $texts = [];
+            foreach (($res['blocks'] ?? []) as $rb) {
+                $t = trim((string) ($rb['text'] ?? ''));
+                if ($t !== '') {
+                    $texts[] = (string) preg_replace('/\s+/', ' ', $t);
+                }
+            }
+            $lineText = trim(implode(' ', $texts));
+            if ($lineText === '') {
+                $err = !empty($res['errors']) ? implode(' | ', $res['errors']) : 'Kein Text in diesem Zeilenausschnitt erkannt.';
+                return response(json_encode(['success' => false, 'error' => $err], JSON_UNESCAPED_UNICODE), 200, ['Content-Type' => 'application/json']);
+            }
+
+            return response(json_encode([
+                'success'  => true,
+                'text'     => $lineText,
+                'provider' => (string) ($res['provider'] ?? 'unknown'),
+            ], JSON_UNESCAPED_UNICODE), 200, ['Content-Type' => 'application/json']);
+        } catch (\Throwable $e) {
+            return response(json_encode([
+                'success' => false,
+                'error'   => 'Zeilen-Texterkennung fehlgeschlagen: ' . $e->getMessage(),
+            ], JSON_UNESCAPED_UNICODE), 500, ['Content-Type' => 'application/json']);
+        }
+    }
+
     public function postRecognizeBlockAction(ServerRequestInterface $request): ResponseInterface
     {
         @set_time_limit(300);

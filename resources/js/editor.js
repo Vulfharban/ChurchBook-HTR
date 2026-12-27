@@ -460,7 +460,7 @@
     lines.forEach((ln, idx) => {
       const row = document.createElement('div');
       row.className = 'htr-line-item';
-      row.innerHTML = `<span>Z${idx + 1}</span><input type="text" value="${escHtml(ln.text || '')}" placeholder="Zeilentext"><button type="button" class="htr-btn htr-btn-secondary" title="Zeile löschen">×</button>`;
+      row.innerHTML = `<span>Z${idx + 1}</span><input type="text" value="${escHtml(ln.text || '')}" placeholder="Zeilentext"><button type="button" class="htr-btn htr-btn-secondary htr-ocr-line" title="Nur den Text DIESER Zeile lesen (Linie/Ankerpunkte bleiben erhalten)">↻</button><button type="button" class="htr-btn htr-btn-secondary htr-del-line" title="Zeile löschen">×</button>`;
       const lineInp = row.querySelector('input');
       lineInp.addEventListener('focus', () => {
         lastFocusedTextTarget = lineInp;
@@ -468,7 +468,41 @@
       lineInp.addEventListener('input', (ev) => {
         ln.text = ev.target.value;
       });
-      row.querySelector('button').addEventListener('click', () => {
+      row.querySelector('.htr-ocr-line').addEventListener('click', async () => {
+        if (!cfg.recognizeLineUrl) return;
+        const btn = row.querySelector('.htr-ocr-line');
+        const provider = document.getElementById('htr-provider-select')?.value || '';
+        btn.disabled = true;
+        setStatus(`Lese Text von Zeile Z${idx + 1} (Linie bleibt unverändert)…`, true);
+        try {
+          const res = await fetch(cfg.recognizeLineUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': cfg.csrfToken || '' },
+            body: JSON.stringify({
+              _csrf: cfg.csrfToken || '',
+              block_id: block.id,
+              provider,
+              x: Number(ln.x || block.x),
+              y: Number(ln.y || block.y),
+              w: Number(ln.w || block.w),
+              h: Number(ln.h || 0.03),
+            }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.success) {
+            setStatus(data.error || `Zeile Z${idx + 1} konnte nicht gelesen werden.`, false);
+          } else {
+            ln.text = data.text;
+            lineInp.value = data.text;
+            setStatus(`Zeile Z${idx + 1} über „${data.provider}“ erkannt (Linie unverändert).`, true);
+          }
+        } catch (err) {
+          setStatus('Netzwerkfehler: ' + (err && err.message ? err.message : String(err)), false);
+        } finally {
+          btn.disabled = false;
+        }
+      });
+      row.querySelector('.htr-del-line').addEventListener('click', () => {
         if (lastFocusedTextTarget === lineInp) lastFocusedTextTarget = textEl;
         block.lines.splice(idx, 1);
         renderAll();
@@ -1027,7 +1061,7 @@
     const b = blocks[activeIndex];
     if (!b || !cfg.detectLinesUrl) return;
     if (Array.isArray(b.lines) && b.lines.length > 0) {
-      if (!confirm('Vorhandene Zeilenlinien dieses Blocks neu berechnen? (Deine bisherigen Zeilentexte bleiben nach Möglichkeit erhalten.)')) {
+      if (!confirm('Achtung: „Zeilen erkennen“ berechnet ALLE Zeilenlinien neu und ersetzt deine gesetzten Linien!\n\nUm nur den Text einer einzelnen gesetzten Zeile neu zu lesen, nutze den „↻“-Button rechts an der Zeile.\n\nTrotzdem alle Linien neu berechnen?')) {
         return;
       }
     }
