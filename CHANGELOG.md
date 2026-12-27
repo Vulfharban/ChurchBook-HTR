@@ -21,6 +21,7 @@
 - **Getrennter Geburts- & Taufort (`EntryTypes.php`, `BaptismImporter.php`, `resources/js/editor.js`):** Neues Feld **`Taufort (bleibt gemerkt)`** (`bapt_place`, `1 CHR\n2 PLAC`), getrennt vom **`Geburtsort`** (`place`, `1 BIRT\n2 PLAC`). Der zuletzt gewählte Taufort bleibt pro Stammbaum in `localStorage` vorgemerkt, bis ein anderer gewählt wird; bei leerem Taufort fragt der Import nach, ob der Geburtsort übernommen werden soll.
 - **Review-Fixes & Optimierungen (`EntityExtractor.php`, `module.php`, `BaptismImporter.php`, `resources/js/editor.js`):** Orts-Stoppwörter (`zu`/`in`/`ex`) in `taufe` und `heirat`/`allegata` verhindern `zu Plate` im Personennamen; `$gdBlocksCache` verhindert doppeltes Dekodieren von 48-MP-Scans beim Halbseiten-Fallback; Wortgrenzen-Regex beim Verlinken der importierten XREF; redundantes `$chrPlace` in `BaptismImporter` entfernt.
 - **Fix `CHR` → `BAPM` (`BaptismImporter.php`, `EntryTypes.php`, `EntryImporter.php`):** Webtrees übersetzt `1 CHR` im Deutschen als **„Kindstaufe“** und `1 BAPM` als **„Taufe“**. Neue Taufen werden jetzt korrekt als `1 BAPM` angelegt; beim `CAL`-Check werden `BIRT`, `BAPM` und `CHR` berücksichtigt.
+- **Platzhalter-Buttons folgen aktivem Cursor (`resources/js/editor.js`):** Die `OFB-Plate-Platzhalter` (`Wort?`, `[?]`, `[??]`, `...`, `...?`, `[Auflösung]`) fügen sich jetzt genau an der Cursor-/Markierungsposition im zuletzt fokussierten Textfeld ein — egal ob **Erkannter Text** oder eine einzelne Zeile **`Z1`, `Z2`, …** (ohne Fokus-Verlust beim Klick).
 
 ## [2.0.0-alpha.8] - 2026-12-25
 

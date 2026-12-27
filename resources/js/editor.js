@@ -34,6 +34,8 @@
   const helpModal = document.getElementById('htr-help-modal');
   let zoomOpen = false;
   let zoomScale = 1.0;
+  let lastFocusedTextTarget = textEl;
+  textEl?.addEventListener('focus', () => { lastFocusedTextTarget = textEl; });
 
   function escHtml(s) {
     return String(s ?? '').replace(/[&<>"']/g, (c) => ({
@@ -415,10 +417,15 @@
       const row = document.createElement('div');
       row.className = 'htr-line-item';
       row.innerHTML = `<span>Z${idx + 1}</span><input type="text" value="${escHtml(ln.text || '')}" placeholder="Zeilentext"><button type="button" class="htr-btn htr-btn-secondary" title="Zeile löschen">×</button>`;
-      row.querySelector('input').addEventListener('input', (ev) => {
+      const lineInp = row.querySelector('input');
+      lineInp.addEventListener('focus', () => {
+        lastFocusedTextTarget = lineInp;
+      });
+      lineInp.addEventListener('input', (ev) => {
         ln.text = ev.target.value;
       });
       row.querySelector('button').addEventListener('click', () => {
+        if (lastFocusedTextTarget === lineInp) lastFocusedTextTarget = textEl;
         block.lines.splice(idx, 1);
         renderAll();
       });
@@ -1015,27 +1022,37 @@
     if (ev.key === 'Escape') helpModal?.classList.remove('open');
   });
 
-  // Quick placeholder marker buttons
+  // Quick placeholder marker buttons (inserts into whichever text field or Z-line has focus)
   document.querySelectorAll('.htr-marker-btn').forEach((btn) => {
+    btn.addEventListener('mousedown', (ev) => {
+      // Keep focus & text selection inside the active input/textarea
+      ev.preventDefault();
+    });
     btn.addEventListener('click', () => {
+      const target = (lastFocusedTextTarget && document.contains(lastFocusedTextTarget)) ? lastFocusedTextTarget : textEl;
+      if (!target) return;
       const marker = btn.dataset.marker || '[?]';
-      const start = textEl.selectionStart ?? textEl.value.length;
-      const end = textEl.selectionEnd ?? textEl.value.length;
-      const selected = textEl.value.slice(start, end);
+      const start = target.selectionStart ?? target.value.length;
+      const end = target.selectionEnd ?? target.value.length;
+      const selected = target.value.slice(start, end);
       let insert = marker;
       if (marker === 'Wort?' && selected.trim() !== '') {
         insert = `${selected.trim()}?`;
       } else if (marker === '[Auflösung]' && selected.trim() !== '') {
         insert = `[${selected.trim()}]`;
       }
-      textEl.value = textEl.value.slice(0, start) + insert + textEl.value.slice(end);
+      target.value = target.value.slice(0, start) + insert + target.value.slice(end);
       const caret = start + insert.length;
-      textEl.focus();
-      textEl.setSelectionRange(caret, caret);
-      const b = blocks[activeIndex];
-      if (b) {
-        b.corrected_text = textEl.value;
-        highlightEl.innerHTML = renderHighlight(textEl.value, b.entities);
+      target.focus();
+      target.setSelectionRange(caret, caret);
+      if (target === textEl) {
+        const b = blocks[activeIndex];
+        if (b) {
+          b.corrected_text = textEl.value;
+          highlightEl.innerHTML = renderHighlight(textEl.value, b.entities);
+        }
+      } else {
+        target.dispatchEvent(new Event('input', { bubbles: true }));
       }
     });
   });
