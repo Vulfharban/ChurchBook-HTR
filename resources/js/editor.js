@@ -358,6 +358,43 @@
     } catch (_) {}
   }
 
+  const placesDatalist = document.getElementById('htr-places-datalist');
+  const placeCache = new Map();
+  let placeTimer = null;
+
+  function fetchPlaceSuggestions(query) {
+    if (!placesDatalist || !cfg.searchPlacesUrl) return;
+    const q = String(query || '').trim();
+    if (q.length < 2) {
+      return;
+    }
+    const apply = (list) => {
+      placesDatalist.innerHTML = '';
+      list.forEach((p) => {
+        const opt = document.createElement('option');
+        opt.value = p;
+        placesDatalist.appendChild(opt);
+      });
+    };
+    const key = q.toLowerCase();
+    if (placeCache.has(key)) {
+      apply(placeCache.get(key));
+      return;
+    }
+    clearTimeout(placeTimer);
+    placeTimer = setTimeout(async () => {
+      try {
+        const sep = cfg.searchPlacesUrl.includes('?') ? '&' : '?';
+        const res = await fetch(cfg.searchPlacesUrl + sep + 'q=' + encodeURIComponent(q));
+        const data = await res.json().catch(() => ({}));
+        if (data && Array.isArray(data.places)) {
+          placeCache.set(key, data.places);
+          apply(data.places);
+        }
+      } catch (_) {}
+    }, 180);
+  }
+
   function renderFields(block) {
     if (!fieldsEl) return;
     const schema = (cfg.entryTypes && cfg.entryTypes[block.entry_type] && cfg.entryTypes[block.entry_type].fields) || [];
@@ -371,9 +408,16 @@
       if (f.key === 'bapt_place' && val.trim() === '' && savedBaptPlace !== '') {
         val = savedBaptPlace;
       }
-      wrap.innerHTML = `<label>${escHtml(f.label)}</label><input type="text" data-key="${escHtml(f.key)}" data-etype="${escHtml(f.entity_type)}" data-role="${escHtml(f.role)}" value="${escHtml(val)}">`;
+      const listAttr = f.entity_type === 'place' ? ' list="htr-places-datalist"' : '';
+      wrap.innerHTML = `<label>${escHtml(f.label)}</label><input type="text" data-key="${escHtml(f.key)}" data-etype="${escHtml(f.entity_type)}" data-role="${escHtml(f.role)}" value="${escHtml(val)}"${listAttr}>`;
+      const inp = wrap.querySelector('input');
+      if (f.entity_type === 'place') {
+        inp.addEventListener('input', () => fetchPlaceSuggestions(inp.value));
+        inp.addEventListener('focus', () => {
+          if (inp.value.trim().length >= 2) fetchPlaceSuggestions(inp.value);
+        });
+      }
       if (f.key === 'bapt_place') {
-        const inp = wrap.querySelector('input');
         inp.placeholder = 'z. B. Plate (bleibt gemerkt)';
         inp.addEventListener('change', () => saveBaptPlace(inp.value));
       }

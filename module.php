@@ -2024,6 +2024,41 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
     // Webtrees Import (MVP: Taufe)
     // -------------------------------------------------------------------------
 
+    /**
+     * Webtrees-native place autocomplete endpoint for all place inputs in the editor
+     * (Geburtsort, Taufort, Heiratsort, Herkunft, Sterbe-/Beerdigungsort).
+     */
+    public function getSearchPlacesAction(ServerRequestInterface $request): ResponseInterface
+    {
+        $this->requireAdmin($request);
+        $treeName = $this->resolveTreeName($request);
+        $q = trim(Validator::queryParams($request)->string('q', ''));
+        if (mb_strlen($q, 'UTF-8') < 2) {
+            return response(json_encode(['success' => true, 'places' => []], JSON_UNESCAPED_UNICODE), 200, ['Content-Type' => 'application/json']);
+        }
+        $tree = $this->treeService()->all()->get($treeName);
+        if (!$tree instanceof Tree) {
+            return response(json_encode(['success' => true, 'places' => []], JSON_UNESCAPED_UNICODE), 200, ['Content-Type' => 'application/json']);
+        }
+        try {
+            /** @var \Fisharebest\Webtrees\Services\SearchService $search */
+            $search = Registry::container()->get(\Fisharebest\Webtrees\Services\SearchService::class);
+            $places = [];
+            $seen = [];
+            foreach ($search->searchPlaces($tree, $q, 0, 20) as $place) {
+                $name = $place->gedcomName();
+                if ($name !== '' && !isset($seen[$name])) {
+                    $seen[$name] = true;
+                    $places[] = $name;
+                }
+            }
+            return response(json_encode(['success' => true, 'places' => $places], JSON_UNESCAPED_UNICODE), 200, ['Content-Type' => 'application/json']);
+        } catch (\Throwable $e) {
+            HtrLogger::warn(__DIR__, 'SearchPlaces', $e->getMessage(), ['q' => $q]);
+            return response(json_encode(['success' => true, 'places' => []], JSON_UNESCAPED_UNICODE), 200, ['Content-Type' => 'application/json']);
+        }
+    }
+
     public function postCheckDuplicatesAction(ServerRequestInterface $request): ResponseInterface
     {
         $this->requireAdmin($request);
