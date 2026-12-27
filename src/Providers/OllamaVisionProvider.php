@@ -205,7 +205,13 @@ final class OllamaVisionProvider implements HtrProviderInterface
             ]],
             'stream'     => false,
             'keep_alive' => '30m',
-            'options'    => ['temperature' => 0.1, 'num_predict' => 2048, 'num_ctx' => 4096],
+            'options'    => [
+                'temperature'    => 0.1,
+                'num_predict'    => 768,
+                'num_ctx'        => 4096,
+                'repeat_penalty' => 1.18,
+                'repeat_last_n'  => 64,
+            ],
         ];
 
         // Cloud models currently do not support structured outputs (format: "json")
@@ -245,7 +251,19 @@ final class OllamaVisionProvider implements HtrProviderInterface
             }
         }
         if (!is_array($decoded)) {
+            // Recover from truncated single-text JSON caused by token repetition loops (e.g. "[??] [??] ...")
+            if (preg_match('/"text"\s*:\s*"((?:[^"\\\\]|\\\\.)*)/s', $content, $tm)) {
+                $recovered = stripcslashes($tm[1]);
+                $recovered = (string) preg_replace('/(?:\[\?{1,2}\]\s*){3,}/', '[??] ', $recovered);
+                $decoded = ['text' => trim($recovered), 'summary' => ''];
+            }
+        }
+        if (!is_array($decoded)) {
             throw new \RuntimeException('Ollama lieferte kein gültiges JSON zurück: ' . mb_substr($content, 0, 200));
+        }
+        // Collapse excessive [??] repetition even inside valid JSON responses
+        if (isset($decoded['text']) && is_string($decoded['text'])) {
+            $decoded['text'] = trim((string) preg_replace('/(?:\[\?{1,2}\]\s*){3,}/', '[??] ', $decoded['text']));
         }
         return $decoded;
     }
