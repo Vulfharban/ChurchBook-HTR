@@ -578,6 +578,7 @@
               y: Number(ln.y || block.y),
               w: Number(ln.w || block.w),
               h: Number(ln.h || 0.03),
+              baseline: Array.isArray(ln.baseline) ? ln.baseline : [],
             }),
           });
           const data = await res.json().catch(() => ({}));

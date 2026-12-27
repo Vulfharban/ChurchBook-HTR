@@ -350,6 +350,8 @@ final class EntityExtractor
             'pate', 'paten', 'pathe', 'pathen', 'taufpate', 'taufpaten', 'taufpathe', 'taufpathen',
             'gefatter', 'gefattern', 'gevatter', 'gevattern', 'compatres',
             'zeuge', 'zeugen', 'taufzeuge', 'taufzeugen', 'trauzeuge', 'trauzeugen', 'testes', 'testis',
+            // Repeat/reference words (never person names — refer to previous date, month or place)
+            'dito', 'dtto', 'ditto', 'eodem', 'eod', 'ejusdem', 'ej', 'hujus', 'huj', 'idem', 'ibidem', 'ibid',
         ];
         return in_array($lower, $markers, true) ? '' : $clean;
     }

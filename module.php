@@ -1874,6 +1874,13 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
                 return response(json_encode(['success' => false, 'error' => 'Zeilen-Ausschnitt konnte nicht erzeugt werden.'], JSON_UNESCAPED_UNICODE), 500, ['Content-Type' => 'application/json']);
             }
 
+            // If the user placed a slanted/curved baseline, mask out pixels outside the narrow ribbon
+            // around the polyline so neighboring lines above/below are NOT read by the VLM.
+            $baseline = isset($payload['baseline']) && is_array($payload['baseline']) ? $payload['baseline'] : [];
+            if (count($baseline) >= 2 && function_exists('imagecreatefromstring') && function_exists('imagecolorallocate') && function_exists('imagefilledrectangle')) {
+                $this->maskCropToBaseline($cropPath, $cx, $cy, $cw, $ch, $baseline);
+            }
+
             $chain = ProviderChain::fromSettings($repo, __DIR__, $providerId);
             $res = $chain->recognizePage(
                 $cropPath,
@@ -1909,6 +1916,88 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
                 'error'   => 'Zeilen-Texterkennung fehlgeschlagen: ' . $e->getMessage(),
             ], JSON_UNESCAPED_UNICODE), 500, ['Content-Type' => 'application/json']);
         }
+    }
+
+    /**
+     * Straightens/isolates a slanted or curved baseline inside a line crop by masking
+     * pixels outside a narrow ribbon above/below the polyline with white background.
+     *
+     * @param array<int, array<int, float|int>> $baseline
+     */
+    private function maskCropToBaseline(string $cropPath, float $cx, float $cy, float $cw, float $ch, array $baseline): void
+    {
+        $pts = [];
+        foreach ($baseline as $p) {
+            if (is_array($p) && isset($p[0], $p[1])) {
+                $pts[] = [(float) $p[0], (float) $p[1]];
+            }
+        }
+        if (count($pts) < 2) {
+            return;
+        }
+        usort($pts, static fn(array $a, array $b): int => $a[0] <=> $b[0]);
+        $ys = array_column($pts, 1);
+        $ySpread = max($ys) - min($ys);
+        // Skip masking when the line is already nearly flat
+        if ($ySpread < 0.004) {
+            return;
+        }
+
+        $raw = @file_get_contents($cropPath);
+        $im = ($raw !== false) ? @imagecreatefromstring($raw) : false;
+        unset($raw);
+        if (!$im instanceof \GdImage) {
+            return;
+        }
+        $w = imagesx($im);
+        $h = imagesy($im);
+        if ($w < 10 || $h < 10) {
+            unset($im);
+            return;
+        }
+
+        $white = imagecolorallocate($im, 255, 255, 255);
+        // Keep ~1.6 line-heights above baseline (ascenders/capitals) and ~0.55 below (descenders)
+        $ribbonAbove = max(14, (int) round(min($h * 0.48, 0.016 / max($ch, 0.001) * $h)));
+        $ribbonBelow = max(6, (int) round(min($h * 0.24, 0.007 / max($ch, 0.001) * $h)));
+
+        $strip = max(2, (int) floor($w / 140));
+        $lastIdx = count($pts) - 1;
+        for ($px = 0; $px < $w; $px += $strip) {
+            $normX = $cx + (($px + $strip * 0.5) / $w) * $cw;
+            // Piecewise linear interpolation along the user's baseline
+            $baseNormY = $pts[0][1];
+            if ($normX >= $pts[$lastIdx][0]) {
+                $baseNormY = $pts[$lastIdx][1];
+            } else {
+                for ($i = 0; $i < $lastIdx; $i++) {
+                    [$x0, $y0] = $pts[$i];
+                    [$x1, $y1] = $pts[$i + 1];
+                    if ($normX >= $x0 && $normX <= $x1) {
+                        $t = ($x1 - $x0) > 1e-6 ? (($normX - $x0) / ($x1 - $x0)) : 0.0;
+                        $baseNormY = $y0 + $t * ($y1 - $y0);
+                        break;
+                    }
+                }
+            }
+            $py = (int) round((($baseNormY - $cy) / max($ch, 0.0001)) * $h);
+            $keepTop = max(0, $py - $ribbonAbove);
+            $keepBot = min($h - 1, $py + $ribbonBelow);
+            $xEnd = min($w - 1, $px + $strip - 1);
+            if ($keepTop > 0) {
+                imagefilledrectangle($im, $px, 0, $xEnd, $keepTop - 1, $white);
+            }
+            if ($keepBot < $h - 1) {
+                imagefilledrectangle($im, $px, $keepBot + 1, $xEnd, $h - 1, $white);
+            }
+        }
+
+        if (str_ends_with(strtolower($cropPath), '.png')) {
+            @imagepng($im, $cropPath);
+        } else {
+            @imagejpeg($im, $cropPath, 92);
+        }
+        unset($im);
     }
 
     public function postRecognizeBlockAction(ServerRequestInterface $request): ResponseInterface
