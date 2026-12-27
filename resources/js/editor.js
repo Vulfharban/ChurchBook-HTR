@@ -1191,11 +1191,8 @@
       const rawSize = localStorage.getItem(zoomSizeKey);
       if (rawSize && zoomBox) {
         const sz = JSON.parse(rawSize);
-        if (sz && Number(sz.w) >= 320) {
-          zoomBox.style.width = Math.min(window.innerWidth - 24, Math.round(Number(sz.w))) + 'px';
-        }
-        if (sz && Number(sz.h) >= 160) {
-          zoomBox.style.height = Math.min(Math.round(window.innerHeight * 0.88), Math.round(Number(sz.h))) + 'px';
+        if (sz && Number(sz.h) >= 130) {
+          zoomBox.style.height = Math.min(Math.round(window.innerHeight * 0.6), Math.round(Number(sz.h))) + 'px';
         }
       }
     } catch (_) {}
@@ -1212,12 +1209,11 @@
     const ro = new ResizeObserver((entries) => {
       if (!zoomOpen) return;
       for (const entry of entries) {
-        const w = Math.round(entry.contentRect.width);
         const h = Math.round(entry.contentRect.height);
-        if (w >= 320 && h >= 160) {
+        if (h >= 130) {
           clearTimeout(resizeSaveTimer);
           resizeSaveTimer = setTimeout(() => {
-            try { localStorage.setItem(zoomSizeKey, JSON.stringify({ w, h })); } catch (_) {}
+            try { localStorage.setItem(zoomSizeKey, JSON.stringify({ h })); } catch (_) {}
             const b = blocks[activeIndex];
             if (b && zoomOpen) renderZoomBaselines(b);
           }, 120);

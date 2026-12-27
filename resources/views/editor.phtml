@@ -33,27 +33,28 @@ $tr = $tr ?? static fn(string $k, array $p = []): string => \Genea\ChurchBookHtr
     </div>
   </div>
 
+  <div class="htr-zoom-box" id="htr-zoom-box">
+    <div class="htr-zoom-head">
+      <span id="htr-zoom-label"><?= $e($tr('editor.zoom_title')) ?>: #1</span>
+      <div class="htr-zoom-controls">
+        <button type="button" class="htr-zoom-btn" id="htr-zoom-out">−</button>
+        <span id="htr-zoom-pct" style="min-width:38px;text-align:center">100%</span>
+        <button type="button" class="htr-zoom-btn" id="htr-zoom-in">+</button>
+        <button type="button" class="htr-zoom-btn" id="htr-zoom-detect-lines"><?= $e($tr('editor.detect_lines')) ?></button>
+        <button type="button" class="htr-zoom-btn" id="htr-zoom-save-lines" style="background:#15803d;border-color:#15803d"><?= $e($tr('editor.save_lines')) ?></button>
+        <button type="button" id="htr-zoom-close" style="background:none;border:none;color:#cbd5e1;cursor:pointer;font-size:16px;padding:0 4px">×</button>
+      </div>
+    </div>
+    <div class="htr-zoom-viewport" id="htr-zoom-viewport">
+      <div class="htr-zoom-stage" id="htr-zoom-stage">
+        <canvas id="htr-zoom-canvas"></canvas>
+        <svg id="htr-zoom-svg" class="htr-zoom-svg" viewBox="0 0 1000 1000" preserveAspectRatio="none"></svg>
+      </div>
+    </div>
+  </div>
+
   <div class="htr-split">
     <div class="htr-pane-left">
-      <div class="htr-zoom-box" id="htr-zoom-box">
-        <div class="htr-zoom-head">
-          <span id="htr-zoom-label"><?= $e($tr('editor.zoom_title')) ?>: #1</span>
-          <div class="htr-zoom-controls">
-            <button type="button" class="htr-zoom-btn" id="htr-zoom-out">−</button>
-            <span id="htr-zoom-pct" style="min-width:38px;text-align:center">100%</span>
-            <button type="button" class="htr-zoom-btn" id="htr-zoom-in">+</button>
-            <button type="button" class="htr-zoom-btn" id="htr-zoom-detect-lines"><?= $e($tr('editor.detect_lines')) ?></button>
-            <button type="button" class="htr-zoom-btn" id="htr-zoom-save-lines" style="background:#15803d;border-color:#15803d"><?= $e($tr('editor.save_lines')) ?></button>
-            <button type="button" id="htr-zoom-close" style="background:none;border:none;color:#cbd5e1;cursor:pointer;font-size:16px;padding:0 4px">×</button>
-          </div>
-        </div>
-        <div class="htr-zoom-viewport" id="htr-zoom-viewport">
-          <div class="htr-zoom-stage" id="htr-zoom-stage">
-            <canvas id="htr-zoom-canvas"></canvas>
-            <svg id="htr-zoom-svg" class="htr-zoom-svg" viewBox="0 0 1000 1000" preserveAspectRatio="none"></svg>
-          </div>
-        </div>
-      </div>
       <div class="htr-canvas-wrap">
         <img src="<?= $e($imageUrl) ?>" id="htr-scan-img" alt="Scan">
         <div id="htr-overlay"></div>
