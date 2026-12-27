@@ -353,6 +353,7 @@
   const baptPlaceStorageKey = 'htr_last_bapt_place_' + (cfg.tree || 'default');
   const yearStorageKey = 'htr_last_year_' + (cfg.tree || 'default');
   const entryNoStorageKey = 'htr_last_entry_no_' + (cfg.tree || 'default');
+  const bookPageStorageKey = 'htr_last_book_page_' + (cfg.tree || 'default');
   const yearEl = document.getElementById('htr-entry-year');
   const entryNoEl = document.getElementById('htr-entry-no');
   const bookPageEl = document.getElementById('htr-book-page');
@@ -360,6 +361,10 @@
   const sourceXrefEl = document.getElementById('htr-source-xref');
 
   try {
+    if (bookPageEl && bookPageEl.value.trim() === '') {
+      const savedPage = (localStorage.getItem(bookPageStorageKey) || '').trim();
+      if (savedPage !== '') bookPageEl.value = savedPage;
+    }
     if (yearEl && yearEl.value.trim() === '') {
       const savedYear = (localStorage.getItem(yearStorageKey) || '').trim();
       if (savedYear !== '') yearEl.value = savedYear;
@@ -370,6 +375,13 @@
     }
   } catch (_) {}
 
+  bookPageEl?.addEventListener('change', () => {
+    try {
+      const v = bookPageEl.value.trim();
+      if (v !== '') localStorage.setItem(bookPageStorageKey, v);
+      else localStorage.removeItem(bookPageStorageKey);
+    } catch (_) {}
+  });
   yearEl?.addEventListener('change', () => {
     try {
       const v = yearEl.value.trim();
@@ -1087,8 +1099,9 @@
       try { data = JSON.parse(rawText); } catch (_) { data = {}; }
       if (res.ok && data.success) {
         b.status = 'imported';
-        // Remember year & auto-increment numeric entry_no for the next entry
+        // Remember book page, year & auto-increment numeric entry_no for the next entry
         try {
+          if (curBookPage !== '') localStorage.setItem(bookPageStorageKey, curBookPage);
           if (curYear !== '') localStorage.setItem(yearStorageKey, curYear);
           if (/^\d+$/.test(curEntryNo) && entryNoEl) {
             const nextNo = String(parseInt(curEntryNo, 10) + 1);
