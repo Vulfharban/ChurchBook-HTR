@@ -590,6 +590,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
                 ['side' => 'left',  'x' => $marginLeft, 'w' => max(0.05, $splitRatio - $marginLeft)],
                 ['side' => 'right', 'x' => $splitRatio, 'w' => max(0.05, 1.0 - $splitRatio - $marginRight)],
             ];
+            $gdBlocksCache = null;
             foreach ($halves as $hf) {
                 $cropPath = $this->cropBlockToTemp((string) $page->storage_path, $hf['x'], 0.0, $hf['w'], 1.0);
                 $res = $chain->recognizePage($cropPath ?: (string) $page->storage_path, (string) $page->language, (string) $page->entry_type, 'blocks', 0.5);
@@ -613,8 +614,10 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
                 // Guard against VLMs (especially 7B local models) returning 1 giant block covering the whole half-page
                 $maxH = $halfBlocks !== [] ? max(array_column($halfBlocks, 'h')) : 0.0;
                 if ($halfBlocks === [] || (count($halfBlocks) <= 2 && $maxH >= 0.60)) {
-                    $gdAll = (new BlockSegmenter())->detectBlocks((string) $page->storage_path, $layoutType, $splitRatio, $marginLeft, $marginRight);
-                    $gdHalf = array_values(array_filter($gdAll, static fn(array $gb): bool => $gb['side'] === $hf['side']));
+                    if ($gdBlocksCache === null) {
+                        $gdBlocksCache = (new BlockSegmenter())->detectBlocks((string) $page->storage_path, $layoutType, $splitRatio, $marginLeft, $marginRight);
+                    }
+                    $gdHalf = array_values(array_filter($gdBlocksCache, static fn(array $gb): bool => $gb['side'] === $hf['side']));
                     if (count($gdHalf) > count($halfBlocks)) {
                         $halfBlocks = $gdHalf;
                         $warnings[] = "Seite {$hf['side']}: KI lieferte nur einen großen Seitenblock — automatisch per PHP-GD in " . count($gdHalf) . ' Einzel-Einträge zerlegt.';

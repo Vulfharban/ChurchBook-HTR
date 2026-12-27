@@ -889,8 +889,9 @@
           const safeXref = escHtml(xref);
           const safeUrl = escHtml(url);
           const link = `<a href="${safeUrl}" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline;font-weight:700">${safeXref}</a>`;
-          importStatusEl.innerHTML = safeMsg.includes(safeXref)
-            ? safeMsg.replace(safeXref, link)
+          const xrefRe = new RegExp('\\b' + safeXref.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b');
+          importStatusEl.innerHTML = xrefRe.test(safeMsg)
+            ? safeMsg.replace(xrefRe, link)
             : `${safeMsg} ${link}`;
         } else {
           importStatusEl.textContent = msg;

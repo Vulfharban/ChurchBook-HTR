@@ -230,7 +230,7 @@ final class EntityExtractor
         // 4) Entry-type-specific person extraction (never treat role marker words as person names)
         $markerStop = '(?:\bgetaufft\b|\bgetauft\b|\bGefattern?\b|\bGevattern?\b|\bTaufpat(?:h)?en?\b|\bPat(?:h)?en?\b|\bTaufzeugen?\b|\bTrauzeugen?\b|\bZeugen?\b|\bTestes\b|\bCompatres\b|\bEltern\b)';
         if ($entryType === 'taufe') {
-            if (preg_match('/\b(?:ist\s+)?(?:gebohren|geboren)\s+(?:ein\s+(?:Söhnlein|Töchterlein|Kind)\s*,?\s*)?([A-ZÄÖÜ][A-Za-zÄÖÜäöüß\-\.\[\]\?\s]{2,80}?)(?=\s*(?:,|;|' . $markerStop . '|$))/iu', $flat, $cm)) {
+            if (preg_match('/\b(?:ist\s+)?(?:gebohren|geboren)\s+(?:ein\s+(?:Söhnlein|Töchterlein|Kind)\s*,?\s*)?([A-ZÄÖÜ][A-Za-zÄÖÜäöüß\-\.\[\]\?\s]{2,80}?)(?=\s*(?:,|;|\bzu\b|\bin\b|\bex\b|' . $markerStop . '|$))/iu', $flat, $cm)) {
                 $child = self::cleanPersonName($cm[1]);
                 if ($child !== '') {
                     $entities[] = [
@@ -241,7 +241,7 @@ final class EntityExtractor
                 }
             }
         } elseif ($entryType === 'heirat' || $entryType === 'allegata') {
-            if (preg_match('/([A-ZÄÖÜ][A-Za-zÄÖÜäöüß\-\.\s]{2,55}?)\s+(?:mit|und|cum)\s+([A-ZÄÖÜ][A-Za-zÄÖÜäöüß\-\.\s]{2,55}?)(?=\s*(?:,|;|\bcopul|\bgetraut|' . $markerStop . '|$))/iu', $flat, $hm)) {
+            if (preg_match('/([A-ZÄÖÜ][A-Za-zÄÖÜäöüß\-\.\s]{2,55}?)\s+(?:mit|und|cum)\s+([A-ZÄÖÜ][A-Za-zÄÖÜäöüß\-\.\s]{2,55}?)(?=\s*(?:,|;|\bzu\b|\bin\b|\bex\b|\bcopul|\bgetraut|' . $markerStop . '|$))/iu', $flat, $hm)) {
                 $groom = self::cleanPersonName($hm[1]);
                 $bride = self::cleanPersonName($hm[2]);
                 if ($groom !== '') {

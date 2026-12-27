@@ -130,9 +130,8 @@ final class BaptismImporter
         if ($baptDate !== '') {
             $lines[] = '2 DATE ' . $baptDate;
         }
-        $chrPlace = $baptPlace !== '' ? $baptPlace : '';
-        if ($chrPlace !== '') {
-            $lines[] = '2 PLAC ' . $chrPlace;
+        if ($baptPlace !== '') {
+            $lines[] = '2 PLAC ' . $baptPlace;
         }
         if ($godparents !== '') {
             $lines[] = '2 NOTE Paten: ' . $godparents;
