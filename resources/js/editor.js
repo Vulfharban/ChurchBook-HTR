@@ -859,11 +859,21 @@
   document.getElementById('htr-import-block')?.addEventListener('click', async () => {
     const b = blocks[activeIndex];
     const importStatusEl = document.getElementById('htr-import-status');
-    function showImportStatus(msg, ok) {
+    function showImportStatus(msg, ok, xref, url) {
       setStatus(msg, ok);
       if (importStatusEl) {
         importStatusEl.className = 'htr-toast ' + (ok ? 'ok' : 'err');
-        importStatusEl.textContent = msg;
+        if (ok && xref && url) {
+          const safeMsg = escHtml(msg);
+          const safeXref = escHtml(xref);
+          const safeUrl = escHtml(url);
+          const link = `<a href="${safeUrl}" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline;font-weight:700">${safeXref}</a>`;
+          importStatusEl.innerHTML = safeMsg.includes(safeXref)
+            ? safeMsg.replace(safeXref, link)
+            : `${safeMsg} ${link}`;
+        } else {
+          importStatusEl.textContent = msg;
+        }
         importStatusEl.style.display = 'block';
       }
     }
@@ -900,7 +910,7 @@
       if (res.ok && data.success) {
         b.status = 'imported';
         renderBlockTabs();
-        showImportStatus(data.message || 'In Webtrees eingefügt.', true);
+        showImportStatus(data.message || 'In Webtrees eingefügt.', true, data.xref || '', data.url || '');
       } else {
         const msg = data.error || (`HTTP ${res.status}: ${rawText.slice(0, 220) || 'Import fehlgeschlagen.'}`);
         showImportStatus(msg, false);

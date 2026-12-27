@@ -2125,6 +2125,14 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             HtrLogger::warn(__DIR__, 'Import', (string) ($result['error'] ?? 'Import fehlgeschlagen'), ['block_id' => $blockId, 'entry_type' => $entryType]);
         }
 
+        if (!empty($result['success']) && !empty($result['xref'])) {
+            $xref = (string) $result['xref'];
+            $rec = Registry::individualFactory()->make($xref, $tree) ?? Registry::familyFactory()->make($xref, $tree);
+            if ($rec !== null) {
+                $result['url'] = $rec->url();
+            }
+        }
+
         return response(json_encode($result, JSON_UNESCAPED_UNICODE), $result['success'] ? 200 : 400, ['Content-Type' => 'application/json']);
     }
 

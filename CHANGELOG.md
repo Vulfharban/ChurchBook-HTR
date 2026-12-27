@@ -17,6 +17,7 @@
 - **Fix FK-Constraint-Fehler `1452` (`Repository.php`):** `updateBlockRecognition()`, `replaceBlockLines()` und `replaceBlockEntities()` prüfen jetzt vor dem Schreiben in `wt_htr_lines`/`wt_htr_entities`, ob der Block noch existiert — verhindert Abstürze, wenn ein Block während eines laufenden Erkennungslaufs gelöscht wurde.
 - **Fix `504 Gateway Time-out` bei „Alle Blöcke erkennen“ (`resources/js/editor.js`):** Erkennung läuft jetzt **sequenziell pro Block** (ein kurzer HTTP-Request statt einem langen Batch > 60 s Nginx-Timeout) mit Live-Fortschritt (`Erkenne Block X / Y…`), direkter UI-Aktualisierung je Block und deaktivierten Buttons während des Laufs.
 - **Taufpaten vs. Zeugen & Rollen-Schlüsselwörter (`EntityExtractor.php`, `OllamaVisionProvider.php`, `GeminiVisionProvider.php`):** `Paten`, `Pathen`, `Gefattern`, `Gevattern`, `Taufpaten`, `Zeugen`, `Trauzeugen`, `Testes` & `Compatres` werden strikt als Marker erkannt (nie als Personennamen). Bei `taufe` werden Taufpaten (`godparent`) und Zeugen (`witness`) getrennt extrahiert; bei `heirat`, `allegata`, `beerdigung` und `konfirmation` werden `witness` und passende Berufs-Rollen (`groom`/`deceased`) verwendet.
+- **Klickbarer Link nach Import (`module.php`, `resources/js/editor.js`):** Die neue/aktualisierte XREF (z. B. `X18349`) in der Import-Erfolgsmeldung ist jetzt direkt als Link verknüpft und öffnet die Person/Familie in einem neuen Tab (`target="_blank"`).
 
 ## [2.0.0-alpha.8] - 2026-12-25
 
