@@ -65,6 +65,7 @@ final class BaptismImporter
         $sourValue    = $ctx['sour_value'];
         $pageCitation = $ctx['page_citation'];
         $textLines    = $ctx['text_lines'];
+        $mediaXref    = strtoupper(trim((string) ($meta['media_xref'] ?? ''), " @\t\n\r"));
 
         $birthParsed = EntityExtractor::normalizeDate($birthDateRaw, $year, '');
         $birthDate   = $birthParsed['gedcom'];
@@ -87,6 +88,9 @@ final class BaptismImporter
             $append[] = '3 TEXT ' . (array_shift($tlCopy) ?? '');
             foreach ($tlCopy as $tl) {
                 $append[] = $tl === '' ? '4 CONT' : ('4 CONT ' . $tl);
+            }
+            if ($mediaXref !== '') {
+                $append[] = '2 OBJE @' . $mediaXref . '@';
             }
             if ($ctx['todo_line'] !== null) {
                 $append[] = $ctx['todo_line'];
@@ -137,6 +141,9 @@ final class BaptismImporter
         foreach ($textLines as $tl) {
             $lines[] = $tl === '' ? '5 CONT' : ('5 CONT ' . $tl);
         }
+        if ($mediaXref !== '') {
+            $lines[] = '3 OBJE @' . $mediaXref . '@';
+        }
 
         // 1 BAPM (Taufe in German Webtrees; CHR would display as "Kindstaufe")
         $lines[] = '1 BAPM';
@@ -152,6 +159,9 @@ final class BaptismImporter
         $lines[] = '2 SOUR ' . $sourValue;
         if ($pageCitation !== '') {
             $lines[] = '3 PAGE ' . $pageCitation;
+        }
+        if ($mediaXref !== '') {
+            $lines[] = '3 OBJE @' . $mediaXref . '@';
         }
 
         // Automatic _TODO task when transcription has unreadable/uncertain words

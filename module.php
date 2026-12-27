@@ -40,6 +40,7 @@ use Genea\ChurchBookHtr\Domain\LayoutTypes;
 use Genea\ChurchBookHtr\Helpers\LocaleHelper;
 use Genea\ChurchBookHtr\Providers\ProviderChain;
 use Genea\ChurchBookHtr\Services\BaptismImporter;
+use Genea\ChurchBookHtr\Services\BlockMediaAttachment;
 use Genea\ChurchBookHtr\Services\BlockSegmenter;
 use Genea\ChurchBookHtr\Services\DuplicateChecker;
 use Genea\ChurchBookHtr\Services\EntityExtractor;
@@ -2381,8 +2382,42 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         ];
 
         $entryType = (string) ($block->entry_type ?? ($page->entry_type ?? 'taufe'));
+
+        // Always attach a compact JPEG crop of the block (without overlay lines) inside the source citation
+        $attachedMedia = null;
+        if ($block && $page && is_file((string) $page->storage_path)) {
+            try {
+                $attachedMedia = BlockMediaAttachment::createFromBlock(
+                    $tree,
+                    (string) $page->storage_path,
+                    (float) $block->x,
+                    (float) $block->y,
+                    (float) $block->w,
+                    (float) $block->h,
+                    [
+                        'project_id' => (int) ($page->project_id ?? 0),
+                        'block_id'   => $blockId,
+                        'year'       => $meta['year'],
+                        'book_page'  => $meta['book_page'],
+                        'entry_no'   => $meta['entry_no'],
+                        'entry_type' => $entryType,
+                    ]
+                );
+                if ($attachedMedia !== null && !empty($attachedMedia['xref'])) {
+                    $meta['media_xref'] = (string) $attachedMedia['xref'];
+                }
+            } catch (\Throwable $e) {
+                HtrLogger::warn(__DIR__, 'MediaAttach', $e->getMessage(), ['block_id' => $blockId]);
+            }
+        }
+
         $importer = new EntryImporter();
         $result = $importer->import($entryType, $tree, $fields, $rawText, $source, $familyXref, $meta);
+        if (!empty($result['success']) && $attachedMedia !== null) {
+            $kb = max(1, (int) round(((int) ($attachedMedia['bytes'] ?? 0)) / 1024));
+            $result['media_xref'] = (string) $attachedMedia['xref'];
+            $result['message'] = trim((string) ($result['message'] ?? '')) . " (Bildanhang {$attachedMedia['xref']}, {$kb} KB)";
+        }
         if (!empty($result['success']) && $blockId > 0) {
             $repo->recordImport($blockId, (string) $result['target_type'], (string) $result['xref'], (string) $result['action']);
             HtrLogger::info(__DIR__, 'Import', "Eintrag ({$entryType}) übernommen", ['block_id' => $blockId, 'xref' => $result['xref'] ?? '']);

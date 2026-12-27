@@ -17,6 +17,8 @@ use Fisharebest\Webtrees\Tree;
  */
 final class EntryImporter
 {
+    private string $currentMediaXref = '';
+
     /**
      * @param array<string, string> $fields
      * @param array<string, mixed>  $meta
@@ -39,6 +41,8 @@ final class EntryImporter
         if ($sourceXref !== '' && Registry::sourceFactory()->make($sourceXref, $tree) === null) {
             return ['success' => false, 'error' => 'Quelle @' . $sourceXref . '@ wurde im Stammbaum nicht gefunden.'];
         }
+
+        $this->currentMediaXref = strtoupper(trim((string) ($meta['media_xref'] ?? ''), " @\t\n\r"));
 
         return match ($entryType) {
             'heirat'       => $this->importMarriage($tree, $fields, $rawText, $sourceLabel, $familyXref, $meta, $sourceXref),
@@ -636,6 +640,9 @@ final class EntryImporter
                 $lines[] = $tl === '' ? '5 CONT' : ('5 CONT ' . $tl);
             }
         }
+        if ($this->currentMediaXref !== '') {
+            $lines[] = '3 OBJE @' . $this->currentMediaXref . '@';
+        }
     }
 
     /**
@@ -654,6 +661,9 @@ final class EntryImporter
             foreach ($textLines as $tl) {
                 $lines[] = $tl === '' ? '4 CONT' : ('4 CONT ' . $tl);
             }
+        }
+        if ($this->currentMediaXref !== '') {
+            $lines[] = '2 OBJE @' . $this->currentMediaXref . '@';
         }
     }
 
