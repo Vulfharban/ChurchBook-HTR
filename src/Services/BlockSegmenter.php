@@ -242,8 +242,8 @@ final class BlockSegmenter
         }
         sort($gaps);
         $medGap = $gaps !== [] ? $gaps[(int) floor(count($gaps) / 2)] : (int) ($medH * 0.5);
-        $gapSplitThreshold = max((int) ($medGap * 1.45), (int) ($medH * 0.60));
-        $outdentThreshold = (int) ($rw * 0.045);
+        $gapSplitThreshold = max((int) ($medGap * 1.25), (int) ($medH * 0.45));
+        $outdentThreshold = max(8, (int) ($rw * 0.025));
 
         // 6) Group consecutive lines into entry blocks
         $groups = [];
@@ -261,7 +261,9 @@ final class BlockSegmenter
                 }
             }
             $isGapBreak = $gap >= $gapSplitThreshold;
-            $isOutdent = ($prev['xL'] - $curr['xL']) >= $outdentThreshold && $gap >= (int) ($medGap * 0.65);
+            // On dense church book pages, new entries often start with a slight left-margin outdent
+            // (e.g. "d. 9. April") even without a large blank vertical gap.
+            $isOutdent = ($prev['xL'] - $curr['xL']) >= $outdentThreshold && $gap >= (int) ($medGap * 0.25);
 
             if ($hasRuleBetween || $isGapBreak || $isOutdent) {
                 $groups[] = $current;

@@ -602,13 +602,25 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
                 if (!empty($res['errors'])) {
                     $warnings = array_merge($warnings, $res['errors']);
                 }
+                $halfBlocks = [];
                 foreach (($res['blocks'] ?? []) as $b) {
                     $bx = max(0.0, min(0.95, $hf['x'] + ((float) ($b['x'] ?? 0.03)) * $hf['w']));
                     $by = max(0.0, min(0.95, (float) ($b['y'] ?? 0.05)));
                     $bw = max(0.05, min(1.0 - $bx, ((float) ($b['w'] ?? 0.94)) * $hf['w']));
                     $bh = max(0.03, min(1.0 - $by, (float) ($b['h'] ?? 0.14)));
-                    $blocks[] = ['side' => $hf['side'], 'x' => $bx, 'y' => $by, 'w' => $bw, 'h' => $bh];
+                    $halfBlocks[] = ['side' => $hf['side'], 'x' => $bx, 'y' => $by, 'w' => $bw, 'h' => $bh];
                 }
+                // Guard against VLMs (especially 7B local models) returning 1 giant block covering the whole half-page
+                $maxH = $halfBlocks !== [] ? max(array_column($halfBlocks, 'h')) : 0.0;
+                if ($halfBlocks === [] || (count($halfBlocks) <= 2 && $maxH >= 0.60)) {
+                    $gdAll = (new BlockSegmenter())->detectBlocks((string) $page->storage_path, $layoutType, $splitRatio, $marginLeft, $marginRight);
+                    $gdHalf = array_values(array_filter($gdAll, static fn(array $gb): bool => $gb['side'] === $hf['side']));
+                    if (count($gdHalf) > count($halfBlocks)) {
+                        $halfBlocks = $gdHalf;
+                        $warnings[] = "Seite {$hf['side']}: KI lieferte nur einen großen Seitenblock — automatisch per PHP-GD in " . count($gdHalf) . ' Einzel-Einträge zerlegt.';
+                    }
+                }
+                $blocks = array_merge($blocks, $halfBlocks);
             }
         } else {
             $res = $chain->recognizePage(
