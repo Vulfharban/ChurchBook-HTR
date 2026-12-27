@@ -23,6 +23,8 @@
 - **Fix `CHR` → `BAPM` (`BaptismImporter.php`, `EntryTypes.php`, `EntryImporter.php`):** Webtrees übersetzt `1 CHR` im Deutschen als **„Kindstaufe“** und `1 BAPM` als **„Taufe“**. Neue Taufen werden jetzt korrekt als `1 BAPM` angelegt; beim `CAL`-Check werden `BIRT`, `BAPM` und `CHR` berücksichtigt.
 - **Platzhalter-Buttons folgen aktivem Cursor (`resources/js/editor.js`):** Die `OFB-Plate-Platzhalter` (`Wort?`, `[?]`, `[??]`, `...`, `...?`, `[Auflösung]`) fügen sich jetzt genau an der Cursor-/Markierungsposition im zuletzt fokussierten Textfeld ein — egal ob **Erkannter Text** oder eine einzelne Zeile **`Z1`, `Z2`, …** (ohne Fokus-Verlust beim Klick).
 - **Webtrees-Ortsvorschläge (Autocomplete) (`module.php`, `editor.phtml`, `resources/js/editor.js`):** Alle Ortsfelder (`Geburtsort`, `Taufort`, `Heiratsort`, `Herkunft`, `Sterbe-/Beerdigungsort`) schlagen ab 2 Zeichen direkt die vorhandenen Schreibweisen aus dem Webtrees-Stammbaum vor (`SearchService::searchPlaces()`, gedrosselt mit Cache via `<datalist>`).
+- **Gebogene Zeilen-Baselines, größerer Zoom & farbige Anfasser (`module.php`, `htr-v2.css`, `resources/js/editor.js`):** `postDetectLinesAction()` tastet jede erkannte Zeile jetzt in **5 horizontalen Abschnitten** (78.-Perzentil der Tinte) ab, um schiefe/gebogene Handschrift automatisch nachzuzeichnen. Zoom-Viewport auf `min-height: 220px; max-height: 68vh` vergrößert. **Endpunkte** vorne/hinten sind groß & **orange** (`#f97316`), per **Doppelklick** gesetzte mittlere Ankerpunkte sind **blau** (`#0ea5e9`).
+- **Fix Datumspräfix ohne Punkt (`EntityExtractor.php`):** `(?:d\.?|den)` erkennt jetzt auch `d 2. Martij.` / `d 27. Febr.` ohne Punkt nach `d`.
 
 ## [2.0.0-alpha.8] - 2026-12-25
 

@@ -1720,12 +1720,11 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             $bands[] = [$startY, $ch];
         }
 
-        unset($crop);
-
         // Preserve any existing line texts in order if the user already typed some
         $existingLines = $repo->listLines($blockId);
         $detected = [];
         $padX = max(4, (int) ($cw * 0.015));
+        $numSlices = 5;
         foreach ($bands as $i => [$y0, $y1]) {
             $minX = $cw;
             $maxX = 0;
@@ -1744,11 +1743,49 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
                 $minX = max(0, $minX - $padX);
                 $maxX = min($cw, $maxX + $padX);
             }
+
+            // Sample vertical ink baseline across horizontal slices so slanted/curved lines follow the script
+            $spanW = max(1, $maxX - $minX);
+            $bandH = max(1, $y1 - $y0);
+            $defaultBasePx = $y0 + $bandH * 0.85;
+            $baselinePts = [];
+            $sStepX = max(1, (int) floor($spanW / 60));
+            $sStepY = max(1, (int) floor($bandH / 20));
+            for ($si = 0; $si < $numSlices; $si++) {
+                $sx0 = $minX + (int) floor(($spanW * $si) / $numSlices);
+                $sx1 = $minX + (int) floor(($spanW * ($si + 1)) / $numSlices);
+                $cntY = 0;
+                $ys = [];
+                for ($yy = $y0; $yy < $y1; $yy += $sStepY) {
+                    for ($xx = $sx0; $xx < $sx1; $xx += $sStepX) {
+                        $rgb = imagecolorat($crop, min($cw - 1, max(0, $xx)), min($ch - 1, max(0, $yy)));
+                        $r = ($rgb >> 16) & 0xFF;
+                        $g = ($rgb >> 8) & 0xFF;
+                        $b = $rgb & 0xFF;
+                        $lum = ($r * 299 + $g * 587 + $b * 114) / 1000;
+                        if ($lum < $inkCutoff) {
+                            $ys[] = $yy;
+                            $cntY++;
+                        }
+                    }
+                }
+                if ($cntY >= 3) {
+                    sort($ys);
+                    // 78th percentile approximates the true writing baseline (ignoring rare descenders)
+                    $sliceBasePx = $ys[(int) floor($cntY * 0.78)];
+                } else {
+                    $sliceBasePx = $defaultBasePx;
+                }
+                $px = ($si === 0) ? $minX : (($si === $numSlices - 1) ? $maxX : (($sx0 + $sx1) / 2.0));
+                $nx = max(0.0, min(1.0, (float) $blk->x + ($px / $cw) * (float) $blk->w));
+                $ny = max(0.0, min(1.0, (float) $blk->y + ($sliceBasePx / $ch) * (float) $blk->h));
+                $baselinePts[] = [round($nx, 5), round($ny, 5)];
+            }
+
             $normX0 = max(0.0, min(1.0, (float) $blk->x + ($minX / $cw) * (float) $blk->w));
             $normX1 = max(0.0, min(1.0, (float) $blk->x + ($maxX / $cw) * (float) $blk->w));
             $normY0 = max(0.0, min(1.0, (float) $blk->y + ($y0 / $ch) * (float) $blk->h));
             $normH  = max(0.012, min(1.0 - $normY0, (($y1 - $y0) / $ch) * (float) $blk->h));
-            $baseY  = max(0.0, min(1.0, $normY0 + $normH * 0.88));
             $prevText = isset($existingLines[$i]) ? (string) ($existingLines[$i]->text ?? '') : '';
             $detected[] = [
                 'sort_order' => $i,
@@ -1756,11 +1793,13 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
                 'y'          => round($normY0, 5),
                 'w'          => round(max(0.02, $normX1 - $normX0), 5),
                 'h'          => round($normH, 5),
-                'baseline'   => [[round($normX0, 5), round($baseY, 5)], [round($normX1, 5), round($baseY, 5)]],
+                'baseline'   => $baselinePts,
                 'text'       => $prevText,
                 'confidence' => 0.8,
             ];
         }
+
+        unset($crop);
 
         if ($detected === []) {
             return response(json_encode([

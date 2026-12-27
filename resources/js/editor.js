@@ -511,32 +511,17 @@
       const hit = document.createElementNS(svgNS, 'polyline');
       hit.setAttribute('class', 'htr-baseline-hit');
       hit.setAttribute('points', pathStr);
-      hit.setAttribute('title', `Z${lineIdx + 1}: Klick = neuen Ankerpunkt setzen & ziehen | Rechtsklick = Zeile löschen`);
-      hit.addEventListener('mousedown', (ev) => {
-        if (ev.button !== 0) return;
+      hit.setAttribute('title', `Z${lineIdx + 1}: Doppelklick = neuen Ankerpunkt (blau) setzen | Endpunkte (orange) & Anker ziehen | Rechtsklick = Zeile löschen`);
+      hit.addEventListener('dblclick', (ev) => {
         ev.stopPropagation();
         ev.preventDefault();
         const p = relZoomPoint(ev);
-        const insertedIdx = insertBaselinePoint(pts, p);
+        insertBaselinePoint(pts, p);
         ln.baseline = pts;
         syncLineBoxFromBaseline(ln, pts);
         renderOverlay();
         renderZoomBaselines(b);
-        setStatus(`Ankerpunkt auf Z${lineIdx + 1} gesetzt — direkt ziehen zum Verschieben (Rechtsklick auf Punkt löscht).`, true);
-        function onMove(mv) {
-          const mp = relZoomPoint(mv);
-          pts[insertedIdx] = [mp.x, mp.y];
-          ln.baseline = pts;
-          syncLineBoxFromBaseline(ln, pts);
-          renderOverlay();
-          renderZoomBaselines(b);
-        }
-        function onUp() {
-          window.removeEventListener('mousemove', onMove);
-          window.removeEventListener('mouseup', onUp);
-        }
-        window.addEventListener('mousemove', onMove);
-        window.addEventListener('mouseup', onUp);
+        setStatus(`Neuer Ankerpunkt (blau) auf Z${lineIdx + 1} gesetzt — ziehen zum Biegen, Rechtsklick auf Punkt löscht.`, true);
       });
       hit.addEventListener('contextmenu', (ev) => {
         ev.preventDefault();
@@ -561,11 +546,15 @@
 
       pts.forEach((pt, pi) => {
         const [lx, ly] = toLocal(pt);
+        const isEnd = (pi === 0 || pi === pts.length - 1);
         const c = document.createElementNS(svgNS, 'circle');
-        c.setAttribute('class', 'htr-baseline-pt');
+        c.setAttribute('class', isEnd ? 'htr-baseline-pt-end' : 'htr-baseline-pt-mid');
         c.setAttribute('cx', lx.toFixed(1));
         c.setAttribute('cy', ly.toFixed(1));
-        c.setAttribute('r', '10');
+        c.setAttribute('r', isEnd ? '14' : '12');
+        c.setAttribute('title', isEnd
+          ? `Z${lineIdx + 1} ${pi === 0 ? 'Anfang' : 'Ende'}: Ziehen zum Kürzen/Ausrichten`
+          : `Z${lineIdx + 1} Ankerpunkt: Ziehen zum Biegen | Rechtsklick = Punkt löschen`);
         c.addEventListener('mousedown', (ev) => {
           if (ev.button !== 0) return;
           ev.stopPropagation();
