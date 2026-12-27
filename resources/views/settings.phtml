@@ -11,12 +11,13 @@
 /** @var string $cssUrl */
 /** @var string $csrf */
 $e = static fn($v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
+$tr = $tr ?? static fn(string $k, array $p = []): string => \Genea\ChurchBookHtr\Helpers\LocaleHelper::tr($k, $p);
 ?>
 <!doctype html>
-<html lang="de">
+<html lang="<?= $e($langCode ?? 'de') ?>">
 <head>
   <meta charset="utf-8">
-  <title><?= $e($title) ?> – ChurchBook HTR</title>
+  <title><?= $e($title) ?> – <?= $e($tr('module.title')) ?></title>
   <style><?= $inlineCss ?? '' ?></style>
 </head>
 <body class="htr-v2">
@@ -31,11 +32,8 @@ $e = static fn($v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8')
 
   <div class="htr-container">
     <?php if (!empty($saved)): ?>
-      <div class="htr-toast ok">Einstellungen wurden gespeichert.</div>
+      <div class="htr-toast ok"><?= $e($tr('status.saved')) ?></div>
     <?php endif; ?>
-    <?php
-      $tr = $tr ?? static fn(string $k, array $p = []): string => \Genea\ChurchBookHtr\Helpers\LocaleHelper::tr($k, $p);
-    ?>
     <div class="htr-card">
       <h2 style="margin-top:0"><?= $e($tr('settings.title')) ?></h2>
       <p style="color:#647084;font-size:14px;margin-top:0">
@@ -324,10 +322,10 @@ $e = static fn($v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8')
 
     <div class="htr-card">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px">
-        <h2 style="margin:0;font-size:17px">Version &amp; Git-Updates</h2>
+        <h2 style="margin:0;font-size:17px"><?= $e($tr('settings.updates_title')) ?></h2>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button type="button" class="htr-btn htr-btn-secondary" id="htr-check-update" style="padding:5px 10px;font-size:12px">Auf Updates prüfen</button>
-          <button type="button" class="htr-btn" id="htr-run-update" style="padding:5px 10px;font-size:12px;display:none" title="Führt ein sicheres git pull --ff-only aus — überschreibt keine lokalen Änderungen.">Update installieren (ff-only)</button>
+          <button type="button" class="htr-btn htr-btn-secondary" id="htr-check-update" style="padding:5px 10px;font-size:12px"><?= $e($tr('settings.check_update')) ?></button>
+          <button type="button" class="htr-btn" id="htr-run-update" style="padding:5px 10px;font-size:12px;display:none" title="Führt ein sicheres git pull --ff-only aus — überschreibt keine lokalen Änderungen."><?= $e($tr('settings.run_update')) ?></button>
         </div>
       </div>
       <div style="font-size:13px;color:#475569">
@@ -343,15 +341,15 @@ $e = static fn($v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8')
 
     <div class="htr-card">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px">
-        <h2 style="margin:0;font-size:17px">HTR-Protokoll (<code>storage/logs/htr.log</code>)</h2>
+        <h2 style="margin:0;font-size:17px"><?= $e($tr('settings.log_title')) ?></h2>
         <form method="post" action="<?= $e($moduleUrl('ClearLog', ['tree' => $tree])) ?>" style="margin:0">
           <?= $csrf ?>
           <input type="hidden" name="tree" value="<?= $e($tree) ?>">
-          <button type="submit" class="htr-btn htr-btn-secondary" style="padding:5px 10px;font-size:12px">Log leeren</button>
+          <button type="submit" class="htr-btn htr-btn-secondary" style="padding:5px 10px;font-size:12px"><?= $e($tr('settings.clear_log')) ?></button>
         </form>
       </div>
       <?php if (empty($logTail)): ?>
-        <p style="font-size:13px;color:#647084;margin:0">Noch keine Log-Einträge vorhanden.</p>
+        <p style="font-size:13px;color:#647084;margin:0"><?= $e($tr('settings.log_empty')) ?></p>
       <?php else: ?>
         <pre style="background:#0f172a;color:#e2e8f0;padding:10px 12px;border-radius:6px;font-size:11px;max-height:260px;overflow:auto;margin:0;white-space:pre-wrap"><?= $e($logTail) ?></pre>
       <?php endif; ?>
@@ -373,11 +371,25 @@ $e = static fn($v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8')
       statusBox.style.display = 'block';
     }
 
+    function syncModelPresetHighlight() {
+      const cur = (modelInput?.value || '').trim();
+      document.querySelectorAll('.htr-ollama-model-preset').forEach((btn) => {
+        const active = (btn.getAttribute('data-model') || '') === cur;
+        btn.style.background = active ? '#2563eb' : '';
+        btn.style.color = active ? '#fff' : '';
+        btn.style.borderColor = active ? '#2563eb' : '';
+      });
+    }
+    syncModelPresetHighlight();
+    modelInput?.addEventListener('input', syncModelPresetHighlight);
+
     document.querySelectorAll('.htr-ollama-model-preset').forEach((btn) => {
       btn.addEventListener('click', () => {
         const m = btn.getAttribute('data-model') || '';
         if (m && modelInput) {
           modelInput.value = m;
+          syncModelPresetHighlight();
+          modelInput.focus();
           showTest(`Modell „${m}“ ausgewählt — bitte noch „Einstellungen speichern“ klicken.`, true);
         }
       });
@@ -385,13 +397,17 @@ $e = static fn($v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8')
 
     document.getElementById('htr-preset-local')?.addEventListener('click', () => {
       urlInput.value = 'http://localhost:11434';
-      modelInput.value = 'qwen2.5vl:7b';
+      if (!modelInput.value.trim() || modelInput.value.trim() === 'gemma4:31b') {
+        modelInput.value = 'gemma4';
+      }
+      syncModelPresetHighlight();
       showTest('Lokale Vorlage gesetzt — jetzt auf „Einstellungen speichern“ oder „Verbindung testen“ klicken.', true);
     });
 
     document.getElementById('htr-preset-cloud')?.addEventListener('click', () => {
       urlInput.value = 'https://ollama.com';
       modelInput.value = 'gemma4:31b';
+      syncModelPresetHighlight();
       showTest('Cloud-Vorlage gesetzt (benötigt API-Key & Guthaben auf ollama.com).', true);
     });
 

@@ -2469,7 +2469,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             'logTail'           => HtrLogger::tail(__DIR__, 120),
             'saved'             => Validator::queryParams($request)->string('saved', '') === '1',
         ]);
-        return $this->pageResponse($html, 'HTR Provider-Einstellungen', $tree, $request);
+        return $this->pageResponse($html, LocaleHelper::tr('settings.title'), $tree, $request);
     }
 
     public function getHelpAction(ServerRequestInterface $request): ResponseInterface
