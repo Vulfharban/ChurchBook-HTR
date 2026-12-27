@@ -89,16 +89,19 @@ final class GeminiVisionProvider implements HtrProviderInterface
 
         $glyphRules = 'STRENGE VORGEHENSWEISE: '
             . '1) Transkribiere ZUERST streng glyphenweise, Buchstabe für Buchstabe! '
-            . '2) Wenn ein Name oder Wort unklar ist, NICHT nach Plausibilität raten, sondern unsichere Zeichen mit [?] (mehrere: [??]) markieren oder alternative Lesarten in eckigen Klammern angeben (z. B. Hans [oder: Hanns]). '
-            . '3) ACHTUNG: Es kann lateinische Schrift (Antiqua, oft bei Monatsnamen, Formeln oder Eigennamen) direkt mit deutscher Kurrentschrift vermischt sein! '
-            . '4) Erstelle erst IM ANSCHLUSS im Feld "summary" eine kurze kontextbasierte Zusammenfassung des Eintrags (Wer, Wann, Eltern, Ort, Paten — getrennt von der strengen Transkription!). ';
+            . '2) Wenn ein Name oder Wort unklar ist, NICHT nach Plausibilität raten, sondern unsichere Zeichen mit [?] (mehrere: [??]) markieren oder alternative Lesarten in eckigen Klammern als [oder: ...] angeben. '
+            . '3) Wenn eine Zeile nur sehr kurz ist (z. B. nur ein Datum wie "d 29. dito."), gib AUSSCHLIESSLICH diesen kurzen Text zurück — erfinde NIEMALS Namen oder weitere Wörter hinzu! '
+            . '4) ACHTUNG: Es kann lateinische Schrift (Antiqua, oft bei Monatsnamen, Formeln oder Eigennamen) direkt mit deutscher Kurrentschrift vermischt sein! '
+            . '5) GEMINATIONSSTRICH / NASALSTRICH: Ein horizontaler Querstrich über dem Buchstaben m oder n bedeutet, dass der Buchstabe DOPPELT geschrieben ist (m̄ = mm, n̄ = nn, z. B. Pom̄erenings → Pommerenings). '
+            . '6) GEBOHREN vs. GETAUFT: Verwechsle NIEMALS "gebohren"/"geb." (Geburt) mit "getauft"/"getaufft"/"get." (Taufe)! Die Abkürzung "get." steht in Kirchenbüchern immer für "getauft". '
+            . '7) Erstelle erst IM ANSCHLUSS im Feld "summary" eine kurze kontextbasierte Zusammenfassung des Eintrags (Wer, Wann, Eltern, Ort, Paten — getrennt von der strengen Transkription!). ';
 
         $entryHint = match ($entryType) {
             'heirat'       => 'Fokus Heirat (nicht alle Angaben sind immer vorhanden): Heiratsdatum (copulirt/getraut), Heiratsort, Bräutigam & Braut (inkl. ggf. Geburtsdatum/-ort), Beruf/Stand, Eltern der Brautleute (inkl. Herkunft, Alter, Datum), Trauzeugen/Testes (inkl. Alter, Beruf, Herkunft). WICHTIG: "Zeugen"/"Testes"/"Trauzeugen" sind Rollen-Schlüsselwörter (KEINE Personennamen).',
             'beerdigung'   => 'Fokus Beerdigung (je nach Alter sehr unterschiedlich): Sterbe- & Begräbnisdatum (gestorben/begraben/sepult.), Verstorbene/r, angegebenes Alter, Beruf/Stand, Herkunft/Geburtsort, Eltern mit Herkunft, Ehepartner/Witwe(r), Zeugen (mit Alter, Beruf, Herkunft). WICHTIG: "Zeugen"/"Testes" sind Rollen-Schlüsselwörter (KEINE Personennamen).',
             'konfirmation' => 'Fokus Konfirmation: Konfirmationsdatum (konfirmiert/confirmirt), Konfirmand/in, Vater, Ort.',
             'allegata'     => 'Fokus Allegata (Ehe-Beilagen): Dokumentdatum, Bräutigam & Braut, Herkunft, Zeugen, amtliche Vermerke (oft Kurrent + Latein gemischt).',
-            default        => 'Fokus Taufe: Geburts- & Taufdatum (gebohren/getaufft/dito), Täufling, Eltern, Beruf, Ort, Taufpaten und ggf. Zeugen. WICHTIG: "Paten", "Pathen", "Gefattern", "Gevattern", "Zeugen", "Testes" sind Rollen-Schlüsselwörter (KEINE Personennamen!) — die tatsächlichen Namen folgen erst danach.',
+            default        => 'Fokus Taufe: Geburts- & Taufdatum (gebohren/geb. vs. getaufft/getauft/get./dito — NICHT vertauschen!), Täufling, Eltern, Beruf, Ort, Taufpaten und ggf. Zeugen. WICHTIG: "Paten", "Pathen", "Gefattern", "Gevattern", "Zeugen", "Testes" sind Rollen-Schlüsselwörter (KEINE Personennamen!) — die tatsächlichen Namen folgen erst danach.',
         };
 
         $prompt = sprintf(
