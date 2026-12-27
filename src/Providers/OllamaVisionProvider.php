@@ -253,7 +253,8 @@ final class OllamaVisionProvider implements HtrProviderInterface
         if (!is_array($decoded)) {
             // Recover from truncated single-text JSON caused by token repetition loops (e.g. "[??] [??] ...")
             if (preg_match('/"text"\s*:\s*"((?:[^"\\\\]|\\\\.)*)/s', $content, $tm)) {
-                $recovered = stripcslashes($tm[1]);
+                $rawJsonStr = json_decode('"' . $tm[1] . '"', true);
+                $recovered = is_string($rawJsonStr) ? $rawJsonStr : stripcslashes($tm[1]);
                 $recovered = (string) preg_replace('/(?:\[\?{1,2}\]\s*){3,}/', '[??] ', $recovered);
                 $decoded = ['text' => trim($recovered), 'summary' => ''];
             }
