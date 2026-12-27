@@ -125,8 +125,8 @@ final class BaptismImporter
             $lines[] = $tl === '' ? '5 CONT' : ('5 CONT ' . $tl);
         }
 
-        // 1 CHR (Taufe) with separate Taufort (bapt_place), godparents NOTE and source/page citation
-        $lines[] = '1 CHR';
+        // 1 BAPM (Taufe in German Webtrees; CHR would display as "Kindstaufe")
+        $lines[] = '1 BAPM';
         if ($baptDate !== '') {
             $lines[] = '2 DATE ' . $baptDate;
         }

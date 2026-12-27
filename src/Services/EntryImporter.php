@@ -246,7 +246,7 @@ final class EntryImporter
             }
             $existingGedcom = trim($existing->gedcom());
             $append = [];
-            $hasBirthOrChrDate = $this->hasGedcomFactDate($existingGedcom, ['BIRT', 'CHR']) || (int) $existing->getBirthYear() > 0;
+            $hasBirthOrChrDate = $this->hasGedcomFactDate($existingGedcom, ['BIRT', 'BAPM', 'CHR']) || (int) $existing->getBirthYear() > 0;
             $hasDeat = $this->hasGedcomTag($existingGedcom, 'DEAT');
             $hasBuri = $this->hasGedcomTag($existingGedcom, 'BURI');
 

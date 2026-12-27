@@ -13,7 +13,7 @@ final class EntryTypes
     public const ALL = [
         'taufe' => [
             'label'       => 'Taufe',
-            'gedcom_tag'  => 'CHR',
+            'gedcom_tag'  => 'BAPM',
             'mvp_ready'   => true,
             'target_mode' => 'individual_or_family_child',
             'fields' => [
