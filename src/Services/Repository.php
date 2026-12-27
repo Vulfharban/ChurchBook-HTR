@@ -307,6 +307,9 @@ final class Repository
 
     public function replaceBlockLines(int $blockId, array $lines): void
     {
+        if ($this->getBlock($blockId) === null) {
+            return;
+        }
         DB::table('htr_lines')->where('block_id', $blockId)->delete();
         foreach (array_values($lines) as $idx => $ln) {
             if (!is_array($ln)) {
@@ -329,7 +332,10 @@ final class Repository
     public function updateBlockRecognition(int $blockId, string $text, float $confidence, array $lines, array $entities, bool $keepCorrected = false): void
     {
         $existing = $this->getBlock($blockId);
-        $hasManual = $keepCorrected && $existing !== null && trim((string) ($existing->corrected_text ?? '')) !== '';
+        if ($existing === null) {
+            return;
+        }
+        $hasManual = $keepCorrected && trim((string) ($existing->corrected_text ?? '')) !== '';
 
         $update = [
             'raw_text'   => $text,
@@ -351,6 +357,9 @@ final class Repository
 
     public function replaceBlockEntities(int $blockId, array $entities): void
     {
+        if ($this->getBlock($blockId) === null) {
+            return;
+        }
         DB::table('htr_entities')->where('block_id', $blockId)->delete();
         foreach ($entities as $ent) {
             if (empty(trim((string) ($ent['value'] ?? '')))) {

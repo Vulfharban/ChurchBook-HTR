@@ -14,6 +14,7 @@
   - **Review-Fixes:** Projekt-Prefix für Chunk-Dateien (`p{id}_{uploadId}`), Streaming-Assembly per `stream_copy_to_stream()`, Aufräumen veralteter Chunks (> 1 Std.) sowie bei Fehlern, `1 MB`-Chunk-Größenlimit, explizite JPG/PNG/WEBP-Prüfung client- & serverseitig, expliziter Schreibrechts-Check (`is_dir`/`is_writable`) mit `try/catch`-JSON-Fehlerausgabe und Race-Condition-Guard in `pasteImg.onload`.
 - **Doku (`README.md`, `settings.phtml`):** Schritt-für-Schritt-Anleitung für lokale Ollama-GPU über Tailscale inkl. PowerShell-Befehlen, Avast-Firewall-Check, Nginx-`413`-Tipp und `storage/`-Schreibrechten für Linux-Server (`chown www-data:www-data`).
 - **Verbesserte Block-Trennung dichter Kirchenbuchseiten (`BlockSegmenter.php`, `module.php`):** Automatischer Schutz, wenn Ollama/Gemini nur ≤ 2 Blöcke mit ≥ 60 % Halbseitenhöhe zurückgibt (automatisches Nach-Segmentieren per PHP-GD in Einzel-Einträge). Verfeinerte Schwellen (`gapSplitThreshold` `1.25/0.45`, `outdentThreshold` `2.5 %`) erhöhen die Trennung auf echten 48-MP-Scans auf **`16 / 15 / 14` Einzel-Blöcke** (~200 ms).
+- **Fix FK-Constraint-Fehler `1452` (`Repository.php`):** `updateBlockRecognition()`, `replaceBlockLines()` und `replaceBlockEntities()` prüfen jetzt vor dem Schreiben in `wt_htr_lines`/`wt_htr_entities`, ob der Block noch existiert — verhindert Abstürze, wenn ein Block während eines laufenden Erkennungslaufs gelöscht wurde.
 
 ## [2.0.0-alpha.8] - 2026-12-25
 
