@@ -44,6 +44,7 @@ final class BaptismImporter
         $birthDateRaw = trim((string) ($fields['birth_date'] ?? ''));
         $baptDateRaw  = trim((string) ($fields['bapt_date'] ?? ''));
         $place        = trim((string) ($fields['place'] ?? ''));
+        $baptPlace    = trim((string) ($fields['bapt_place'] ?? ''));
         $godparents   = trim((string) ($fields['godparents'] ?? ''));
 
         $ctx = CitationFormatter::build('taufe', $rawText, $sourceLabel, $sourceXref, $meta, $birthDateRaw . ' ' . $baptDateRaw);
@@ -124,13 +125,14 @@ final class BaptismImporter
             $lines[] = $tl === '' ? '5 CONT' : ('5 CONT ' . $tl);
         }
 
-        // 1 CHR (Taufe) with godparents NOTE and source/page citation
+        // 1 CHR (Taufe) with separate Taufort (bapt_place), godparents NOTE and source/page citation
         $lines[] = '1 CHR';
         if ($baptDate !== '') {
             $lines[] = '2 DATE ' . $baptDate;
         }
-        if ($place !== '') {
-            $lines[] = '2 PLAC ' . $place;
+        $chrPlace = $baptPlace !== '' ? $baptPlace : '';
+        if ($chrPlace !== '') {
+            $lines[] = '2 PLAC ' . $chrPlace;
         }
         if ($godparents !== '') {
             $lines[] = '2 NOTE Paten: ' . $godparents;

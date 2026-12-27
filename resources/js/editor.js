@@ -345,15 +345,36 @@
     return matches.map((m) => m.value).join(', ');
   }
 
+  const baptPlaceStorageKey = 'htr_last_bapt_place_' + (cfg.tree || 'default');
+  function getSavedBaptPlace() {
+    try { return (localStorage.getItem(baptPlaceStorageKey) || '').trim(); } catch (_) { return ''; }
+  }
+  function saveBaptPlace(val) {
+    try {
+      const v = String(val || '').trim();
+      if (v !== '') localStorage.setItem(baptPlaceStorageKey, v);
+    } catch (_) {}
+  }
+
   function renderFields(block) {
     if (!fieldsEl) return;
     const schema = (cfg.entryTypes && cfg.entryTypes[block.entry_type] && cfg.entryTypes[block.entry_type].fields) || [];
     fieldsEl.innerHTML = '';
+    const savedBaptPlace = getSavedBaptPlace();
     schema.forEach((f) => {
       const wrap = document.createElement('div');
       wrap.className = 'htr-field';
-      const val = getEntityValue(block, f.entity_type, f.role);
+      let val = getEntityValue(block, f.entity_type, f.role);
+      // Sticky default Taufort until the user picks a different one
+      if (f.key === 'bapt_place' && val.trim() === '' && savedBaptPlace !== '') {
+        val = savedBaptPlace;
+      }
       wrap.innerHTML = `<label>${escHtml(f.label)}</label><input type="text" data-key="${escHtml(f.key)}" data-etype="${escHtml(f.entity_type)}" data-role="${escHtml(f.role)}" value="${escHtml(val)}">`;
+      if (f.key === 'bapt_place') {
+        const inp = wrap.querySelector('input');
+        inp.placeholder = 'z. B. Plate (bleibt gemerkt)';
+        inp.addEventListener('change', () => saveBaptPlace(inp.value));
+      }
       fieldsEl.appendChild(wrap);
     });
   }
@@ -882,6 +903,18 @@
       return;
     }
     const { map, entities } = collectFieldsFromUI(b);
+    if ((b.entry_type === 'taufe' || !b.entry_type) && !(map.bapt_place || '').trim() && (map.place || '').trim()) {
+      const useSame = confirm(`Kein Taufort eingetragen.\nSoll „${map.place}“ auch als Taufort übernommen werden?\n\n(Abbrechen = Taufort leer lassen)`);
+      if (useSame) {
+        map.bapt_place = map.place;
+        const bpInput = fieldsEl.querySelector('input[data-key="bapt_place"]');
+        if (bpInput) bpInput.value = map.place;
+        saveBaptPlace(map.place);
+        entities.push({ entity_type: 'place', role: 'baptism', value: map.place });
+      }
+    } else if ((map.bapt_place || '').trim()) {
+      saveBaptPlace(map.bapt_place);
+    }
     b.entities = entities;
     showImportStatus('Wird in Webtrees gespeichert…', true);
     try {
