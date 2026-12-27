@@ -1,5 +1,15 @@
 # Changelog – ChurchBook HTR Plugin (Webtrees)
 
+## [2.0.0-alpha.10] - 2026-12-27
+
+### i18n-Katalog (`de` / `en`), frei skalierbarer Zoom, Einzelzeilen-OCR & GEDCOM-Fixes
+
+- **Vollständige i18n-Grundlage (`resources/lang/de.php`, `resources/lang/en.php`, `LocaleHelper.php`):** Deutsche (`de` DACH) und englische (`en` Fallback für alle anderen Webtrees-Sprachen) Sprachkataloge inkl. `LocaleHelper::tr($key, $params)` in `module.php`, `projects.phtml`, `project_detail.phtml` und `editor.phtml` eingebunden.
+- **Zoom-Fenster & Anfasser:** Zoom per Mausrad (`50 % – 400 %`), frei nach unten/rechts bis volle Seitenbreite skalierbar (`position: fixed; resize: both`), Größe & Zoomstufe gemerkt; dynamische SVG-`viewBox` für runde **`18 px`/`16 px`** Anfasser; 5-Abschnitte gebogene Grundlinien.
+- **Einzelzeilen-Texterkennung `↻` (`postRecognizeLineAction`):** Liest gezielt den Text einer manuell gesetzten Zeile aus, ohne Linien/Ankerpunkte zu überschreiben.
+- **Editor-Persistenz & Komfort:** Alle 7 Quellen-/XREF-Felder pro Block (`#1`, `#2`, …) gespeichert; Auto-Zähler `Eintrag Nr. +1` nach Import; Import-Prüfdialog; `✓`-Haken bleibt nach erneutem Speichern erhalten (`•` für bearbeitet); doppelte Leerzeichen beim Speichern entfernt; `OFB-Plate-Platzhalter` folgen aktivem Cursor; Webtrees-Ortsvorschläge (`SearchService::searchPlaces()`); getrennter `Geburtsort` & gemerkter `Taufort`.
+- **GEDCOM- & Ollama-Fixes:** `BAPM` („Taufe“) statt `CHR` („Kindstaufe“); Namen ohne Nachnamen als `Vorname //`; `repeat_penalty: 1.18` + UTF-8-sichere JSON-Rettung gegen `[??]`-Endlosschleifen; `d 2. Martij.` ohne Punkt erkannt; `zu Plate` aus Personennamen entfernt.
+
 ## [2.0.0-alpha.9] - 2026-12-26
 
 ### Alle Eintragsarten, Datencheck-Vorprüfung, `CAL`-Geburtsjahr & Nicht-Überschreib-Schutz

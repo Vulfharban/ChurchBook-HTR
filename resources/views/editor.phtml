@@ -10,25 +10,26 @@
 /** @var string $cssUrl */
 /** @var string $jsUrl */
 $e = static fn($v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
+$tr = $tr ?? static fn(string $k, array $p = []): string => \Genea\ChurchBookHtr\Helpers\LocaleHelper::tr($k, $p);
 ?>
 <!doctype html>
-<html lang="de">
+<html lang="<?= $e($langCode ?? 'de') ?>">
 <head>
   <meta charset="utf-8">
-  <title><?= $e($title) ?> – ChurchBook HTR</title>
+  <title><?= $e($title) ?> – <?= $e($tr('module.title')) ?></title>
   <style><?= $inlineCss ?? '' ?></style>
 </head>
 <body class="htr-v2">
   <div class="htr-topbar">
     <div>
-      <a class="htr-brand" href="<?= $e($moduleUrl('Projects', ['tree' => $tree])) ?>">ChurchBook HTR v2</a>
-      <a href="<?= $e($moduleUrl('ProjectDetail', ['id' => $page->project_id, 'tree' => $tree])) ?>">← <?= $e($project->name ?? 'Projekt') ?></a>
-      <a href="<?= $e($moduleUrl('LayoutConfirm', ['page_id' => $page->id, 'tree' => $tree])) ?>">Layout ändern</a>
+      <a class="htr-brand" href="<?= $e($moduleUrl('Projects', ['tree' => $tree])) ?>"><?= $e($tr('nav.brand')) ?></a>
+      <a href="<?= $e($moduleUrl('ProjectDetail', ['id' => $page->project_id, 'tree' => $tree])) ?>">← <?= $e($project->name ?? $tr('nav.projects')) ?></a>
+      <a href="<?= $e($moduleUrl('LayoutConfirm', ['page_id' => $page->id, 'tree' => $tree])) ?>"><?= $e($tr('nav.change_layout')) ?></a>
     </div>
     <div style="font-size:13px;color:#cbd5e1;display:flex;align-items:center;gap:10px">
       <span><?= $e($page->filename) ?> · Provider: <strong id="htr-provider-label"><?= $e($page->provider_used ?: '-') ?></strong></span>
-      <button type="button" class="htr-btn htr-btn-secondary" id="htr-zoom-toggle" style="padding:4px 10px;font-size:12px">🔍 Block-Zoom</button>
-      <button type="button" class="htr-btn htr-btn-secondary" id="htr-help-open" style="padding:4px 10px;font-size:12px">? Hilfe</button>
+      <button type="button" class="htr-btn htr-btn-secondary" id="htr-zoom-toggle" style="padding:4px 10px;font-size:12px">🔍 <?= $e($tr('editor.zoom_btn')) ?></button>
+      <button type="button" class="htr-btn htr-btn-secondary" id="htr-help-open" style="padding:4px 10px;font-size:12px"><?= $e($tr('btn.help')) ?></button>
     </div>
   </div>
 
@@ -36,13 +37,13 @@ $e = static fn($v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8')
     <div class="htr-pane-left">
       <div class="htr-zoom-box" id="htr-zoom-box">
         <div class="htr-zoom-head">
-          <span id="htr-zoom-label">Vergrößerte Ansicht: Block #1</span>
+          <span id="htr-zoom-label"><?= $e($tr('editor.zoom_title')) ?>: #1</span>
           <div class="htr-zoom-controls">
-            <button type="button" class="htr-zoom-btn" id="htr-zoom-out" title="Verkleinern">−</button>
+            <button type="button" class="htr-zoom-btn" id="htr-zoom-out">−</button>
             <span id="htr-zoom-pct" style="min-width:38px;text-align:center">100%</span>
-            <button type="button" class="htr-zoom-btn" id="htr-zoom-in" title="Vergrößern">+</button>
-            <button type="button" class="htr-zoom-btn" id="htr-zoom-detect-lines" title="Zeilen im Block automatisch erkennen (PHP-GD)">Zeilen erkennen</button>
-            <button type="button" class="htr-zoom-btn" id="htr-zoom-save-lines" style="background:#15803d;border-color:#15803d">Zeilen speichern</button>
+            <button type="button" class="htr-zoom-btn" id="htr-zoom-in">+</button>
+            <button type="button" class="htr-zoom-btn" id="htr-zoom-detect-lines"><?= $e($tr('editor.detect_lines')) ?></button>
+            <button type="button" class="htr-zoom-btn" id="htr-zoom-save-lines" style="background:#15803d;border-color:#15803d"><?= $e($tr('editor.save_lines')) ?></button>
             <button type="button" id="htr-zoom-close" style="background:none;border:none;color:#cbd5e1;cursor:pointer;font-size:16px;padding:0 4px">×</button>
           </div>
         </div>
@@ -54,7 +55,7 @@ $e = static fn($v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8')
         </div>
       </div>
       <div class="htr-canvas-wrap">
-        <img src="<?= $e($imageUrl) ?>" id="htr-scan-img" alt="Kirchenbuch-Scan">
+        <img src="<?= $e($imageUrl) ?>" id="htr-scan-img" alt="Scan">
         <div id="htr-overlay"></div>
       </div>
     </div>
@@ -62,36 +63,36 @@ $e = static fn($v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8')
     <div class="htr-pane-right">
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;align-items:center">
         <div id="htr-block-list" style="display:flex;gap:6px;flex-wrap:wrap;flex:1"></div>
-        <button type="button" class="htr-btn htr-btn-secondary" id="htr-draw-toggle">+ Block zeichnen</button>
-        <button type="button" class="htr-btn htr-btn-secondary" id="htr-delete-block" style="color:#991b1b">Löschen</button>
+        <button type="button" class="htr-btn htr-btn-secondary" id="htr-draw-toggle"><?= $e($tr('editor.draw_block')) ?></button>
+        <button type="button" class="htr-btn htr-btn-secondary" id="htr-delete-block" style="color:#991b1b"><?= $e($tr('btn.delete')) ?></button>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;align-items:center">
         <select id="htr-provider-select" style="padding:6px 8px;border:1px solid #d9dee7;border-radius:6px;font-size:13px">
-          <option value="">Standard (Provider-Kette)</option>
+          <option value=""><?= $e($tr('editor.provider_chain')) ?></option>
           <option value="ollama">Ollama (lokal / Cloud)</option>
           <option value="gemini">Gemini Vision API</option>
           <option value="local_rust">Lokal (Rust Fallback)</option>
         </select>
-        <button type="button" class="htr-btn" id="htr-recognize-one" style="padding:6px 12px;font-size:13px">Block erkennen</button>
-        <button type="button" class="htr-btn htr-btn-secondary" id="htr-recognize-all" style="padding:6px 12px;font-size:13px">Alle Blöcke erkennen</button>
+        <button type="button" class="htr-btn" id="htr-recognize-one" style="padding:6px 12px;font-size:13px"><?= $e($tr('editor.recognize_one')) ?></button>
+        <button type="button" class="htr-btn htr-btn-secondary" id="htr-recognize-all" style="padding:6px 12px;font-size:13px"><?= $e($tr('editor.recognize_all')) ?></button>
         <label style="font-size:12px;color:#475569;display:flex;align-items:center;gap:4px;cursor:pointer">
           <input type="checkbox" id="htr-keep-manual" checked>
-          Manuellen Text behalten
+          <?= $e($tr('editor.keep_manual')) ?>
         </label>
       </div>
       <div id="htr-editor-status" style="display:none"></div>
 
       <div class="htr-legend">
-        <strong>Markierungen:</strong>
-        <span class="htr-hl-person">Person</span>
-        <span class="htr-hl-date">Datum</span>
-        <span class="htr-hl-entry_type">Eintragsart</span>
+        <strong><?= $e($tr('editor.highlights')) ?></strong>
+        <span class="htr-hl-person"><?= $e($tr('editor.hl_person')) ?></span>
+        <span class="htr-hl-date"><?= $e($tr('editor.hl_date')) ?></span>
+        <span class="htr-hl-entry_type"><?= $e($tr('editor.hl_type')) ?></span>
       </div>
 
       <div id="htr-highlight-preview" class="htr-highlight-box"></div>
 
       <div class="htr-field" style="margin-bottom:10px">
-        <label>Eintragsart für diesen Block</label>
+        <label><?= $e($tr('editor.block_type')) ?></label>
         <select id="htr-block-type">
           <?php foreach ($entryTypes as $code => $meta): ?>
             <option value="<?= $e($code) ?>"><?= $e($meta['label']) ?></option>
@@ -100,21 +101,21 @@ $e = static fn($v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8')
       </div>
 
       <div class="htr-field" style="margin-bottom:12px">
-        <label>Erkannter Text (bearbeitbar)</label>
+        <label><?= $e($tr('editor.text_label')) ?></label>
         <textarea id="htr-block-text" rows="5"></textarea>
         <div id="htr-raw-compare" style="display:none;margin-top:6px;padding:8px 10px;background:#f1f5f9;border:1px solid #cbd5e1;border-radius:6px;font-size:12px">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
-            <strong>KI-Vorschlag (unverändert gespeichert):</strong>
-            <button type="button" class="htr-marker-btn" id="htr-use-raw">Vorschlag übernehmen</button>
+            <strong><?= $e($tr('editor.raw_label')) ?></strong>
+            <button type="button" class="htr-marker-btn" id="htr-use-raw"><?= $e($tr('editor.use_raw')) ?></button>
           </div>
           <div id="htr-raw-compare-text" style="white-space:pre-wrap;color:#334155"></div>
         </div>
         <div id="htr-summary-box" style="display:none;margin-top:6px;padding:8px 10px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:6px;font-size:12px">
-          <strong style="color:#1e40af">Kontext-Zusammenfassung (getrennt von glyphenweiser Transkription):</strong>
+          <strong style="color:#1e40af"><?= $e($tr('editor.summary_label')) ?></strong>
           <div id="htr-summary-text" style="white-space:pre-wrap;color:#1e3a8a;margin-top:3px"></div>
         </div>
         <div class="htr-marker-bar">
-          <span style="font-size:11px;color:#647084">OFB-Plate-Platzhalter:</span>
+          <span style="font-size:11px;color:#647084"><?= $e($tr('editor.markers_label')) ?></span>
           <button type="button" class="htr-marker-btn" data-marker="Wort?" title="Unsichere Lesung des ganzen Wortes (z. B. Sophir?)">Wort?</button>
           <button type="button" class="htr-marker-btn" data-marker="[?]" title="1 Zeichen unleserlich (z. B. Ha[?]s)">[?]</button>
           <button type="button" class="htr-marker-btn" data-marker="[??]" title="Mehrere Zeichen unleserlich (z. B. M[??]ler)">[??]</button>

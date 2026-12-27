@@ -74,15 +74,12 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
 
     public function title(): string
     {
-        return LocaleHelper::t('ChurchBook HTR', 'ChurchBook HTR');
+        return LocaleHelper::tr('module.title');
     }
 
     public function description(): string
     {
-        return LocaleHelper::t(
-            'Projektorientierte Handschriftenerkennung für Kirchenbücher (v2).',
-            'Project-based handwritten text recognition for church books (v2).'
-        );
+        return LocaleHelper::tr('module.description');
     }
 
     public function customModuleAuthorName(): string
@@ -92,7 +89,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
 
     public function customModuleVersion(): string
     {
-        return '2.0.0-alpha.9';
+        return '2.0.0-alpha.10';
     }
 
     public function customModuleLatestVersionUrl(): string
@@ -337,6 +334,8 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         $data['inlineCss']   = (string) @file_get_contents(__DIR__ . '/resources/css/htr-v2.css');
         $data['inlineJs']    = (string) @file_get_contents(__DIR__ . '/resources/js/editor.js');
         $data['csrf']        = csrf_field();
+        $data['tr']          = static fn(string $key, array $params = []): string => LocaleHelper::tr($key, $params);
+        $data['langCode']    = LocaleHelper::current();
 
         extract($data, EXTR_SKIP);
         ob_start();
@@ -367,7 +366,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             // Inject "← Webtrees" backlink into our HTR sub-topbar if not already present
             $wtUrl = htmlspecialchars($this->treeUrl($treeObj), ENT_QUOTES, 'UTF-8');
             if (!str_contains($inner, 'htr-back-webtrees')) {
-                $backLink = '<a class="htr-back-webtrees" href="' . $wtUrl . '" style="color:#93c5fd;font-weight:600">← Webtrees</a>';
+                $backLink = '<a class="htr-back-webtrees" href="' . $wtUrl . '" style="color:#93c5fd;font-weight:600">' . htmlspecialchars(LocaleHelper::tr('nav.back_webtrees'), ENT_QUOTES, 'UTF-8') . '</a>';
                 $inner = (string) preg_replace('/(<div class="htr-topbar">\s*<div>)/i', '$1' . $backLink . ' ', $inner, 1);
             }
 
