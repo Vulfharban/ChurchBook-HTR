@@ -90,7 +90,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
 
     public function customModuleVersion(): string
     {
-        return '2.0.0-alpha.10';
+        return '2.0.0-alpha.11';
     }
 
     public function customModuleLatestVersionUrl(): string
@@ -2383,9 +2383,25 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
 
         $entryType = (string) ($block->entry_type ?? ($page->entry_type ?? 'taufe'));
 
-        // Always attach a compact JPEG crop of the block (without overlay lines) inside the source citation
+        // Attach a compact JPEG crop of the block (without overlay lines) inside the source citation.
+        // Quick pre-check prevents creating orphan OBJE records when required fields/XREFs are missing.
+        $canAttachMedia = $block && $page && is_file((string) $page->storage_path);
+        if ($canAttachMedia) {
+            $srcChk = strtoupper(trim((string) $meta['source_xref'], " @\t\n\r"));
+            $famChk = strtoupper(trim($familyXref, " @\t\n\r"));
+            if ($srcChk !== '' && Registry::sourceFactory()->make($srcChk, $tree) === null) {
+                $canAttachMedia = false;
+            }
+            if ($famChk !== '' && Registry::familyFactory()->make($famChk, $tree) === null) {
+                $canAttachMedia = false;
+            }
+            if ($entryType === 'taufe' && trim((string) ($fields['child'] ?? '')) === '' && trim((string) $meta['person_xref']) === '') {
+                $canAttachMedia = false;
+            }
+        }
+
         $attachedMedia = null;
-        if ($block && $page && is_file((string) $page->storage_path)) {
+        if ($canAttachMedia) {
             try {
                 $attachedMedia = BlockMediaAttachment::createFromBlock(
                     $tree,

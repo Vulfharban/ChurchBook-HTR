@@ -130,15 +130,24 @@ final class BlockMediaAttachment
             return null;
         }
 
+        $targetW = $cw;
+        $targetH = $ch;
         if ($cw > self::MAX_WIDTH_PX) {
-            $newW = self::MAX_WIDTH_PX;
-            $newH = max(1, (int) round(($ch * $newW) / $cw));
-            $resized = imagecreatetruecolor($newW, $newH);
-            if ($resized instanceof \GdImage) {
-                imagecopyresampled($resized, $crop, 0, 0, 0, 0, $newW, $newH, $cw, $ch);
-                unset($crop);
-                $crop = $resized;
+            $targetW = self::MAX_WIDTH_PX;
+            $targetH = max(1, (int) round(($ch * $targetW) / $cw));
+        }
+
+        // Always composite onto a white truecolor canvas so transparent PNG/WEBP snippets
+        // (e.g. from Windows Snipping Tool Ctrl+V) never turn black when encoded as JPEG.
+        $canvas = imagecreatetruecolor($targetW, $targetH);
+        if ($canvas instanceof \GdImage) {
+            $white = imagecolorallocate($canvas, 255, 255, 255);
+            if ($white !== false) {
+                imagefill($canvas, 0, 0, $white);
             }
+            imagecopyresampled($canvas, $crop, 0, 0, 0, 0, $targetW, $targetH, $cw, $ch);
+            unset($crop);
+            $crop = $canvas;
         }
 
         ob_start();
