@@ -2419,8 +2419,37 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         $localModelCfg = LocalModelRegistry::loadConfiguredModels($repo);
         $gitUpdater = new GitUpdater(__DIR__, $this->customModuleVersion());
 
+        // Live database training totals (includes blocks/lines not yet exported to training/datasets/)
+        $exporter = new TrainingDatasetExporter(__DIR__, $repo);
+        $dbTotals = [
+            'verified_blocks' => 0,
+            'clean_blocks'    => 0,
+            'verified_lines'  => 0,
+            'draft_blocks'    => 0,
+            'cer_sum'         => 0.0,
+            'cer_samples'     => 0,
+        ];
+        try {
+            foreach ($repo->listProjects() as $proj) {
+                $st = $exporter->statsForProject((int) $proj->id);
+                $dbTotals['verified_blocks'] += (int) ($st['verified_blocks'] ?? 0);
+                $dbTotals['clean_blocks']    += (int) ($st['clean_blocks'] ?? 0);
+                $dbTotals['verified_lines']  += (int) ($st['verified_lines'] ?? 0);
+                $dbTotals['draft_blocks']    += (int) ($st['draft_blocks'] ?? 0);
+                if (($st['avg_cer'] ?? null) !== null && (int) ($st['cer_samples'] ?? 0) > 0) {
+                    $dbTotals['cer_sum']     += ((float) $st['avg_cer']) * ((int) $st['cer_samples']);
+                    $dbTotals['cer_samples'] += (int) $st['cer_samples'];
+                }
+            }
+        } catch (\Throwable) {
+            // keep zeros if tables are not ready
+        }
+        $dbTotals['avg_cer'] = $dbTotals['cer_samples'] > 0
+            ? ($dbTotals['cer_sum'] / $dbTotals['cer_samples'])
+            : null;
+
         $html = $this->renderView('settings', [
-            'title'             => 'HTR Provider-Einstellungen',
+            'title'             => LocaleHelper::tr('settings.title'),
             'tree'              => $tree,
             'preferredProvider' => $repo->getSetting('preferred_provider', '') ?: $defaultPref,
             'menuMinRole'       => $this->menuMinRole(),
@@ -2431,6 +2460,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             'ollamaKeySet'      => $ollamaKey !== '',
             'localModels'       => $modelRegistry->listModels(),
             'datasetStats'      => $modelRegistry->datasetStatsByLanguage(),
+            'dbTrainingStats'   => $dbTotals,
             'localModelDefault' => $localModelCfg['default'],
             'localModelByLang'  => $localModelCfg['by_language'],
             'languages'         => Languages::options(),

@@ -194,4 +194,7 @@ return [
     'training.goal_hint'       => 'Progress toward recommended minimum (100 clean lines): :lines / 100 (:pct%)',
     'training.next_step_ready' => 'Enough training data collected! Refresh project exports and start training:',
     'training.next_step_wait'  => ':missing more clean line(s) needed for the first baseline training of webtrees-htr-base-v1.',
+    'training.db_live_title'   => 'Live database total (all projects, before export):',
+    'training.db_live_summary' => ':verified verified blocks (:clean clean) · :lines lines · :drafts open drafts',
+    'training.db_export_hint'  => 'Not exported yet? Click "Export training data" inside your project to update training/datasets/.',
 ];

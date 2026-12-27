@@ -194,4 +194,7 @@ return [
     'training.goal_hint'       => 'Fortschritt bis zum empfohlenen Mindest-Startwert (100 saubere Zeilen): :lines / 100 (:pct %)',
     'training.next_step_ready' => 'Genug Trainingsdaten vorhanden! Export in den Projekten aktualisieren und Training starten:',
     'training.next_step_wait'  => 'Noch :missing saubere Zeile(n) bis zum ersten sinnvollen Basis-Training von webtrees-htr-base-v1.',
+    'training.db_live_title'   => 'Live-Stand in der Datenbank (alle Projekte, vor dem Export):',
+    'training.db_live_summary' => ':verified geprüfte Blöcke (:clean sauber) · :lines Zeilen · :drafts offene Entwürfe',
+    'training.db_export_hint'  => 'Noch nicht exportiert? Im Projekt auf „Trainingsdaten exportieren“ klicken, um die Dateien unter training/datasets/ zu aktualisieren.',
 ];
