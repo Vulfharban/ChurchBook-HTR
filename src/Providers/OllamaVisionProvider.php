@@ -133,6 +133,20 @@ final class OllamaVisionProvider implements HtrProviderInterface
             if ($text === '' && !empty($decoded['blocks'][0]['text'])) {
                 $text = trim((string) $decoded['blocks'][0]['text']);
             }
+            if ($text === '' && !empty($decoded['transcription']) && is_string($decoded['transcription'])) {
+                $text = trim($decoded['transcription']);
+            }
+            if ($text === '' && !empty($decoded['lines']) && is_array($decoded['lines'])) {
+                $tmpLines = [];
+                foreach ($decoded['lines'] as $lv) {
+                    if (is_string($lv) && trim($lv) !== '') {
+                        $tmpLines[] = trim($lv);
+                    } elseif (is_array($lv) && !empty($lv['text'])) {
+                        $tmpLines[] = trim((string) $lv['text']);
+                    }
+                }
+                $text = implode("\n", $tmpLines);
+            }
             $summary = trim((string) ($decoded['summary'] ?? ($decoded['blocks'][0]['summary'] ?? '')));
             if ($text === '') {
                 return ['blocks' => []];
@@ -207,6 +221,7 @@ final class OllamaVisionProvider implements HtrProviderInterface
                 'images'  => [base64_encode((string) file_get_contents($imagePath))],
             ]],
             'stream'     => false,
+            'think'      => false,
             'keep_alive' => '30m',
             'options'    => [
                 'temperature'    => 0.1,
@@ -242,6 +257,12 @@ final class OllamaVisionProvider implements HtrProviderInterface
 
         $resp = json_decode($res['body'], true);
         $content = trim((string) ($resp['message']['content'] ?? ($resp['response'] ?? '')));
+        if ($content === '' && !empty($resp['message']['thinking'])) {
+            throw new \RuntimeException('Ollama (' . $this->model . ') hat alle Tokens im Thinking-Modus verbraucht und keinen Text ausgegeben (done_reason=' . (string) ($resp['done_reason'] ?? '-') . ').');
+        }
+        if ($content === '') {
+            throw new \RuntimeException('Ollama (' . $this->model . ') lieferte eine leere Antwort (done_reason=' . (string) ($resp['done_reason'] ?? '-') . ').');
+        }
         if (str_starts_with($content, '```')) {
             $content = (string) preg_replace('/^```(?:json)?\s*|\s*```$/i', '', $content);
         }
