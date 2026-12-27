@@ -47,6 +47,19 @@ final class BaptismImporter
         $baptPlace    = trim((string) ($fields['bapt_place'] ?? ''));
         $godparents   = trim((string) ($fields['godparents'] ?? ''));
 
+        // Fallback: if the Taufdatum input field is empty, still extract it from the transcription text
+        // (e.g. when the user edited the line text without re-clicking "Felder aus Text erkennen").
+        if ($baptDateRaw === '' && trim($rawText) !== '') {
+            foreach ((new EntityExtractor())->extract($rawText, 'taufe') as $ent) {
+                if (($ent['entity_type'] ?? '') === 'date' && ($ent['role'] ?? '') === 'baptism') {
+                    $baptDateRaw = trim((string) ($ent['normalized_value'] ?? ($ent['value'] ?? '')));
+                    if ($baptDateRaw !== '') {
+                        break;
+                    }
+                }
+            }
+        }
+
         $ctx = CitationFormatter::build('taufe', $rawText, $sourceLabel, $sourceXref, $meta, $birthDateRaw . ' ' . $baptDateRaw);
         $year         = $ctx['year'];
         $sourValue    = $ctx['sour_value'];
