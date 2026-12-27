@@ -718,7 +718,7 @@ final class EntryImporter
             ];
         }
         return [
-            'full'    => $clean,
+            'full'    => $clean !== '' ? ($clean . ' //') : '',
             'given'   => $clean,
             'surname' => '',
         ];

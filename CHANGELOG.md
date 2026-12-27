@@ -30,6 +30,7 @@
 - **Fix Ollama `[??]`-Endlosschleife (`OllamaVisionProvider.php`):** `repeat_penalty: 1.18`, `repeat_last_n: 64` und `num_predict: 768` stoppen Wiederholungsschleifen bei kleinen Zeilenausschnitten. Zusätzlich rettet ein Fallback abgeschnittenes `{"text":"...`-JSON (UTF-8-sicher via `json_decode`) und fasst wiederholte `[??] [??] [??]`-Folgen zu `[??]` zusammen.
 - **Doppelte Leerzeichen beim Speichern bereinigen (`module.php`, `resources/js/editor.js`):** Fasst mehrfache Leerzeichen/Tabs pro Zeile beim Speichern von Block-Text und `Z1`/`Z2`-Zeilen automatisch zu einem einzelnen Leerzeichen zusammen (Zeilenumbrüche bleiben erhalten).
 - **Zoom-Fenster frei skalierbar, Mausrad-Zoom & gemerkte Größe (`htr-v2.css`, `resources/js/editor.js`):** Zoom-Ansicht per **Mausrad** zoombar (`50 % – 400 %`), an den Kanten frei **nach unten und rechts** (auch über die komplette Seitenbreite) ziehbar (`resize: both`), Größe & Zoomstufe bleiben via `localStorage` für nachfolgende Einträge erhalten.
+- **Fix GEDCOM-Namen ohne Nachnamen (`BaptismImporter.php`, `EntryImporter.php`):** Personen ohne Nachnamen werden jetzt GEDCOM-konform mit **` //`** gespeichert (z. B. `Peter //` statt nur `Peter`).
 - **Fix Datumspräfix ohne Punkt (`EntityExtractor.php`):** `(?:d\.?|den)` erkennt jetzt auch `d 2. Martij.` / `d 27. Febr.` ohne Punkt nach `d`.
 
 ## [2.0.0-alpha.8] - 2026-12-25

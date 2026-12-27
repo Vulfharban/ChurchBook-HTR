@@ -226,7 +226,7 @@ final class BaptismImporter
             ];
         }
         return [
-            'full'    => $clean,
+            'full'    => $clean !== '' ? ($clean . ' //') : '',
             'given'   => $clean,
             'surname' => '',
         ];
