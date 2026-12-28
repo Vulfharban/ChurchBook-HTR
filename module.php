@@ -563,11 +563,17 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         $reqSplit = isset($payload['split_ratio']) ? max(0.15, min(0.85, (float) $payload['split_ratio'])) : (float) $page->split_ratio;
         $marginLeft = isset($payload['margin_left']) ? max(0.0, min(0.4, (float) $payload['margin_left'])) : 0.0;
         $marginRight = isset($payload['margin_right']) ? max(0.0, min(0.4, (float) $payload['margin_right'])) : 0.0;
+        $targetBlockH = isset($payload['target_block_h']) && is_numeric($payload['target_block_h'])
+            ? (float) $payload['target_block_h']
+            : null;
+        if ($targetBlockH !== null && ($targetBlockH < 0.015 || $targetBlockH > 0.25)) {
+            $targetBlockH = null;
+        }
 
         // Stufe 1 + 2: Fast, deterministic PHP-GD half-page block segmentation (no LLM coordinate guessing)
         if ($providerId === 'gd') {
             $segmenter = new BlockSegmenter();
-            $blocks = $segmenter->detectBlocks((string) $page->storage_path, $reqLayout, $reqSplit, $marginLeft, $marginRight);
+            $blocks = $segmenter->detectBlocks((string) $page->storage_path, $reqLayout, $reqSplit, $marginLeft, $marginRight, $targetBlockH);
             return response(json_encode([
                 'success'     => true,
                 'provider'    => 'php-gd (Halbseiten)',

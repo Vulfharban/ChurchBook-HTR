@@ -30,7 +30,8 @@ final class BlockSegmenter
         string $layoutType = 'single',
         float $splitRatio = 0.5,
         float $marginLeft = 0.0,
-        float $marginRight = 0.0
+        float $marginRight = 0.0,
+        ?float $targetBlockH = null
     ): array {
         if (!function_exists('imagecreatefromstring') || !is_file($imagePath)) {
             return [];
@@ -72,7 +73,7 @@ final class BlockSegmenter
             if ($rw < 20) {
                 continue;
             }
-            $regionBlocks = $this->segmentRegion($im, $px0, $px1, $iw, $ih, (string) $reg['side']);
+            $regionBlocks = $this->segmentRegion($im, $px0, $px1, $iw, $ih, (string) $reg['side'], $targetBlockH);
             $blocks = array_merge($blocks, $regionBlocks);
         }
 
@@ -83,7 +84,7 @@ final class BlockSegmenter
     /**
      * @return array<int, array{side:string, x:float, y:float, w:float, h:float}>
      */
-    private function segmentRegion(\GdImage $im, int $px0, int $px1, int $iw, int $ih, string $side): array
+    private function segmentRegion(\GdImage $im, int $px0, int $px1, int $iw, int $ih, string $side, ?float $targetBlockH = null): array
     {
         $rw = $px1 - $px0;
         // Trim slightly inward to avoid outer scanner borders & inner book spine shadow
@@ -313,7 +314,108 @@ final class BlockSegmenter
             ];
         }
 
+        // 8) Optional calibration using manual/existing blocks' median height:
+        //    split any merged block taller than 1.55 * targetBlockH at the lowest-ink row valley.
+        if ($targetBlockH !== null && $targetBlockH >= 0.015 && $targetBlockH <= 0.25 && $out !== []) {
+            $splitOut = [];
+            foreach ($out as $blk) {
+                if ($blk['h'] > $targetBlockH * 1.55) {
+                    $sub = $this->splitTallBlockByInkValley($im, $iw, $ih, $blk, $targetBlockH, $inkCutoff);
+                    foreach ($sub as $sb) {
+                        $splitOut[] = $sb;
+                    }
+                } else {
+                    $splitOut[] = $blk;
+                }
+            }
+            $out = $splitOut;
+        }
+
         return $out;
+    }
+
+    /**
+     * Splits a tall merged entry block at the cleanest horizontal ink valley near multiples of $targetBlockH.
+     *
+     * @param array{side:string, x:float, y:float, w:float, h:float} $blk
+     * @return array<int, array{side:string, x:float, y:float, w:float, h:float}>
+     */
+    private function splitTallBlockByInkValley(
+        \GdImage $im,
+        int $iw,
+        int $ih,
+        array $blk,
+        float $targetBlockH,
+        int $inkCutoff
+    ): array {
+        $bx0 = max(0, (int) floor($blk['x'] * $iw));
+        $bx1 = min($iw - 1, (int) ceil(($blk['x'] + $blk['w']) * $iw));
+        $by0 = max(0, (int) floor($blk['y'] * $ih));
+        $by1 = min($ih - 1, (int) ceil(($blk['y'] + $blk['h']) * $ih));
+        $bh = $by1 - $by0;
+        $targetPx = max(12, (int) round($targetBlockH * $ih));
+        if ($bh <= (int) round($targetPx * 1.55) || ($bx1 - $bx0) < 20) {
+            return [$blk];
+        }
+
+        $stepX = max(1, (int) floor(($bx1 - $bx0) / 180));
+        $ink = array_fill(0, $bh, 0.0);
+        for ($ry = 0; $ry < $bh; $ry++) {
+            $y = $by0 + $ry;
+            $dark = 0;
+            $samples = 0;
+            for ($x = $bx0; $x <= $bx1; $x += $stepX) {
+                $rgb = imagecolorat($im, $x, $y);
+                $lum = ((($rgb >> 16) & 0xFF) * 299 + (($rgb >> 8) & 0xFF) * 587 + ($rgb & 0xFF) * 114) / 1000;
+                if ($lum < $inkCutoff) {
+                    $dark++;
+                }
+                $samples++;
+            }
+            $ink[$ry] = $samples > 0 ? ($dark / $samples) : 0.0;
+        }
+
+        $cuts = [0];
+        $cur = 0;
+        while (($bh - $cur) > (int) round($targetPx * 1.55)) {
+            $winStart = min($bh - 2, $cur + (int) round($targetPx * 0.65));
+            $winEnd   = min($bh - 2, $cur + (int) round($targetPx * 1.35));
+            if ($winEnd <= $winStart) {
+                break;
+            }
+            $bestY = $winStart;
+            $bestVal = PHP_FLOAT_MAX;
+            for ($ry = $winStart; $ry <= $winEnd; $ry++) {
+                // 3-row average avoids splitting on a single 1px gap inside letters
+                $val = ($ink[max(0, $ry - 1)] + $ink[$ry] + $ink[min($bh - 1, $ry + 1)]) / 3.0;
+                if ($val < $bestVal) {
+                    $bestVal = $val;
+                    $bestY = $ry;
+                }
+            }
+            $cuts[] = $bestY;
+            $cur = $bestY;
+        }
+        $cuts[] = $bh;
+
+        $res = [];
+        for ($i = 0; $i < count($cuts) - 1; $i++) {
+            $sy0 = $by0 + $cuts[$i];
+            $sy1 = $by0 + $cuts[$i + 1];
+            $sh = $sy1 - $sy0;
+            if ($sh < max(10, (int) round($targetPx * 0.45))) {
+                continue;
+            }
+            $res[] = [
+                'side' => $blk['side'],
+                'x'    => $blk['x'],
+                'y'    => round($sy0 / $ih, 4),
+                'w'    => $blk['w'],
+                'h'    => round($sh / $ih, 4),
+            ];
+        }
+
+        return $res !== [] ? $res : [$blk];
     }
 
     /**
