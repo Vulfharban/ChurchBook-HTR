@@ -143,19 +143,45 @@ final class EntityExtractor
     }
 
     /**
+     * Rolls the secondary event year forward by +1 when crossing New Year
+     * (e.g. birth in NOV/DEC 1679 and baptism in JAN/FEB with no explicit year -> 1680).
+     */
+    public static function applyYearRollover(
+        string $primaryMonth,
+        string $primaryYear,
+        string $secondaryRaw,
+        string $secondaryMonth,
+        string $secondaryYear
+    ): string {
+        $hasExplicitYear = (bool) preg_match('/\b(1[5-9]\d{2}|20\d{2})\b/', $secondaryRaw);
+        if (!$hasExplicitYear && $primaryYear !== '' && ctype_digit($primaryYear)) {
+            if (in_array($primaryMonth, ['NOV', 'DEC'], true) && in_array($secondaryMonth, ['JAN', 'FEB'], true)) {
+                return (string) ((int) $primaryYear + 1);
+            }
+        }
+        return $secondaryYear;
+    }
+
+    /**
      * @return array<int, array{entity_type:string, role:string, value:string, normalized_value?:string}>
      */
-    public function extract(string $text, string $entryType = 'taufe'): array
+    public function extract(string $text, string $entryType = 'taufe', string $fallbackYear = ''): array
     {
         $text = trim($text);
         if ($text === '') {
             return [];
         }
 
-        $flat = (string) preg_replace('/\s+/', ' ', $text);
+        // Rejoin words hyphenated across line breaks (e.g. "ge-\ntauft" -> "getauft", "Mar-\ngaretha" -> "Margaretha")
+        // without altering the original text stored in the editor.
+        $dehyphen = (string) preg_replace('/(\p{L})[-=¬]\s*\r?\n\s*(\p{L})/u', '$1$2', $text);
+        $flat = (string) preg_replace('/\s+/', ' ', $dehyphen);
         $entities = [];
 
-        $year = '';
+        $year = trim($fallbackYear);
+        if (!preg_match('/^(1[5-9]\d{2}|20\d{2})$/', $year)) {
+            $year = '';
+        }
         if (preg_match('/\b(1[5-9]\d{2}|20\d{2})\b/', $flat, $ym)) {
             $year = $ym[1];
         }
@@ -179,6 +205,7 @@ final class EntityExtractor
 
         // 2) Primary date (birth / marriage / death / confirmation / document)
         $birthMonth = '';
+        $birthYear = $year;
         $dateRole = match ($entryType) {
             'heirat'       => 'marriage',
             'beerdigung'   => 'death',
@@ -191,6 +218,7 @@ final class EntityExtractor
             $birthRaw = trim($dm[0]);
             $norm = self::normalizeDate($birthRaw, $year, '');
             $birthMonth = $norm['month'];
+            $birthYear = $norm['year'] !== '' ? $norm['year'] : $year;
             $entities[] = [
                 'entity_type'      => 'date',
                 'role'             => $dateRole,
@@ -204,7 +232,11 @@ final class EntityExtractor
             $baptPattern = '/(?:\bgetaufft\b|\bgetauft\b|\bgetauff\.|\bget\.)\s+((?:(?:d\.?|den)\s*)?\d{1,2}(?:st|nd|rd|th|ma|da|tia|ta)?\.?\s*(?:' . self::SAME_MONTH_REGEX . '|' . self::MONTH_REGEX . ')(?:\s*[\(\[]\s*[A-Za-zÄÖÜäöüß]+\s*[\)\]])?(?:\s+\d{4})?)/iu';
             if (preg_match($baptPattern, $flat, $bm)) {
                 $baptRaw = trim($bm[1]);
-                $norm = self::normalizeDate($baptRaw, $year, $birthMonth);
+                $norm = self::normalizeDate($baptRaw, $birthYear, $birthMonth);
+                $rollYear = self::applyYearRollover($birthMonth, $birthYear, $baptRaw, $norm['month'], $norm['year']);
+                if ($rollYear !== $norm['year']) {
+                    $norm = self::normalizeDate($baptRaw, $rollYear, $birthMonth);
+                }
                 $entities[] = [
                     'entity_type'      => 'date',
                     'role'             => 'baptism',
@@ -216,7 +248,11 @@ final class EntityExtractor
             $burPattern = '/(?:begraben|beerdigt|sepult\.?)\s+((?:(?:d\.?|den)\s*)?\d{1,2}(?:st|nd|rd|th|ma|da|tia|ta)?\.?\s*(?:' . self::SAME_MONTH_REGEX . '|' . self::MONTH_REGEX . ')(?:\s*[\(\[]\s*[A-Za-zÄÖÜäöüß]+\s*[\)\]])?(?:\s+\d{4})?)/iu';
             if (preg_match($burPattern, $flat, $bm)) {
                 $burRaw = trim($bm[1]);
-                $norm = self::normalizeDate($burRaw, $year, $birthMonth);
+                $norm = self::normalizeDate($burRaw, $birthYear, $birthMonth);
+                $rollYear = self::applyYearRollover($birthMonth, $birthYear, $burRaw, $norm['month'], $norm['year']);
+                if ($rollYear !== $norm['year']) {
+                    $norm = self::normalizeDate($burRaw, $rollYear, $birthMonth);
+                }
                 $entities[] = [
                     'entity_type'      => 'date',
                     'role'             => 'burial',

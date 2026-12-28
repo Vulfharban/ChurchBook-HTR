@@ -1459,6 +1459,7 @@
         _csrf: cfg.csrfToken || '',
         block_id: b.id,
         entry_type: typeEl.value || 'taufe',
+        year: yearEl ? yearEl.value.trim() : '',
         text,
       }),
     });

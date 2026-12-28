@@ -69,7 +69,18 @@ final class BaptismImporter
 
         $birthParsed = EntityExtractor::normalizeDate($birthDateRaw, $year, '');
         $birthDate   = $birthParsed['gedcom'];
-        $baptParsed  = EntityExtractor::normalizeDate($baptDateRaw, $year !== '' ? $year : $birthParsed['year'], $birthParsed['month']);
+        $baptBaseYear = $year !== '' ? $year : $birthParsed['year'];
+        $baptParsed  = EntityExtractor::normalizeDate($baptDateRaw, $baptBaseYear, $birthParsed['month']);
+        $baptRollYear = EntityExtractor::applyYearRollover(
+            $birthParsed['month'],
+            $birthParsed['year'] !== '' ? $birthParsed['year'] : $year,
+            $baptDateRaw,
+            $baptParsed['month'],
+            $baptParsed['year']
+        );
+        if ($baptRollYear !== $baptParsed['year']) {
+            $baptParsed = EntityExtractor::normalizeDate($baptDateRaw, $baptRollYear, $birthParsed['month']);
+        }
         $baptDate    = $baptParsed['gedcom'];
 
         // Non-overwrite rule: when linking to an existing person (person_xref),

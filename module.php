@@ -1618,7 +1618,8 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             : 'taufe';
 
         $extractor = new EntityExtractor();
-        $entities = $extractor->extract($text, $entryType);
+        $fallbackYear = trim((string) ($payload['year'] ?? ''));
+        $entities = $extractor->extract($text, $entryType, $fallbackYear);
 
         if ($blockId > 0 && $repo->getBlock($blockId)) {
             $repo->replaceBlockEntities($blockId, $entities);
