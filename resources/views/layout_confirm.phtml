@@ -255,6 +255,7 @@ $e = static fn($v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8')
         const dx = px - startX;
         const dy = py - startY;
 
+        b.manual = true;
         if (mode === 'move') {
           b.x = clamp(orig.x + dx, 0, 1 - orig.w);
           b.y = clamp(orig.y + dy, 0, 1 - orig.h);
@@ -339,7 +340,7 @@ $e = static fn($v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8')
       const sameSide = previewBlocks.filter((b) => b.side === side);
       const last = sameSide[sameSide.length - 1];
       const y = last ? clamp(last.y + last.h + 0.01, 0.02, 0.88) : 0.04;
-      previewBlocks.push({ side, x, y, w, h: 0.10 });
+      previewBlocks.push({ side, x, y, w, h: 0.10, manual: true });
       selectedIdx = previewBlocks.length - 1;
       renderBlocks();
     }
@@ -390,6 +391,15 @@ $e = static fn($v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8')
     mRPct.addEventListener('input', applyMargins);
     rng.addEventListener('input', syncSplitUI);
 
+    function verticalOverlapRatio(a, b) {
+      if (a.side !== b.side) return 0;
+      const top = Math.max(a.y, b.y);
+      const bot = Math.min(a.y + a.h, b.y + b.h);
+      const inter = Math.max(0, bot - top);
+      const minH = Math.max(0.001, Math.min(a.h, b.h));
+      return inter / minH;
+    }
+
     document.getElementById('htr-autodetect-btn')?.addEventListener('click', async () => {
       const st = document.getElementById('htr-autodetect-status');
       const prov = document.getElementById('htr-autodetect-provider')?.value || 'gd';
@@ -420,11 +430,31 @@ $e = static fn($v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8')
         if (typeof data.split_ratio === 'number' && rng) rng.value = data.split_ratio.toFixed(3);
         syncSplitUI();
         if (Array.isArray(data.blocks) && data.blocks.length > 0) {
-          previewBlocks = data.blocks;
-          selectedIdx = 0;
-          renderBlocks();
-          st.className = 'htr-toast ok';
-          st.textContent = `${data.blocks.length} Block/Blöcke über „${data.provider}“ vorgeschlagen. Du kannst sie jetzt frei verschieben, skalieren oder löschen.`;
+          // Keep all manually added / existing saved blocks; only add non-overlapping auto-detected blocks
+          const preserved = previewBlocks.filter((b) => b.manual || (b.id && Number(b.id) > 0) || b.locked);
+          if (preserved.length > 0) {
+            const added = [];
+            data.blocks.forEach((cand) => {
+              const overlaps = preserved.some((ex) => verticalOverlapRatio(ex, cand) > 0.45);
+              if (!overlaps) {
+                added.push(cand);
+              }
+            });
+            previewBlocks = preserved.concat(added).sort((a, b) => {
+              if (a.side !== b.side) return a.side === 'left' ? -1 : 1;
+              return a.y - b.y;
+            });
+            selectedIdx = 0;
+            renderBlocks();
+            st.className = 'htr-toast ok';
+            st.textContent = `${added.length} neue Block/Blöcke über „${data.provider}“ ergänzt (${preserved.length} manuelle/bestehende beibehalten).`;
+          } else {
+            previewBlocks = data.blocks;
+            selectedIdx = 0;
+            renderBlocks();
+            st.className = 'htr-toast ok';
+            st.textContent = `${data.blocks.length} Block/Blöcke über „${data.provider}“ vorgeschlagen. Du kannst sie jetzt frei verschieben, skalieren oder löschen.`;
+          }
         } else {
           st.className = 'htr-toast err';
           st.textContent = `Kein Block automatisch gefunden (${data.provider}). Bitte manuell zeichnen oder Raster erzeugen.` + (data.warnings && data.warnings.length ? ' ' + data.warnings.join(' | ') : '');
@@ -439,7 +469,25 @@ $e = static fn($v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8')
       jsonOut.value = JSON.stringify(previewBlocks);
     });
 
-    generateGrid();
+    const initialExistingBlocks = <?= json_encode($existingBlocks ?? []) ?>;
+    if (Array.isArray(initialExistingBlocks) && initialExistingBlocks.length > 0) {
+      previewBlocks = initialExistingBlocks.map((b) => ({
+        id: Number(b.id || 0),
+        side: b.side || 'full',
+        x: Number(b.x || 0),
+        y: Number(b.y || 0),
+        w: Number(b.w || 0.4),
+        h: Number(b.h || 0.1),
+        status: b.status || 'detected',
+        locked: !!b.locked,
+        manual: true,
+      }));
+      syncSplitUI();
+      selectedIdx = 0;
+      renderBlocks();
+    } else {
+      generateGrid();
+    }
   </script>
 </body>
 </html>

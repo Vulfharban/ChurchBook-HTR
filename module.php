@@ -1200,13 +1200,30 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         $project = $repo->getProject((int) $page->project_id);
         $effectiveTree = !empty($project->tree_name) ? (string) $project->tree_name : $tree;
 
+        $existingBlocks = [];
+        foreach ($repo->listBlocks($pageId) as $blk) {
+            $status = (string) ($blk->status ?? 'detected');
+            $hasText = trim((string) ($blk->corrected_text ?? '')) !== '' || trim((string) ($blk->raw_text ?? '')) !== '';
+            $existingBlocks[] = [
+                'id'     => (int) $blk->id,
+                'side'   => (string) ($blk->side ?? 'full'),
+                'x'      => (float) ($blk->x ?? 0.0),
+                'y'      => (float) ($blk->y ?? 0.0),
+                'w'      => (float) ($blk->w ?? 0.4),
+                'h'      => (float) ($blk->h ?? 0.1),
+                'status' => $status,
+                'locked' => in_array($status, ['edited', 'imported'], true) || $hasText,
+            ];
+        }
+
         $html = $this->renderView('layout_confirm', [
-            'title'      => 'Seitenaufteilung bestätigen',
-            'tree'       => $effectiveTree,
-            'page'       => $page,
-            'project'    => $project,
-            'imageUrl'   => $this->moduleUrl('ScanImage', ['page_id' => $pageId, 'tree' => $effectiveTree]),
-            'layouts'    => LayoutTypes::options(false),
+            'title'          => 'Seitenaufteilung bestätigen',
+            'tree'           => $effectiveTree,
+            'page'           => $page,
+            'project'        => $project,
+            'existingBlocks' => $existingBlocks,
+            'imageUrl'       => $this->moduleUrl('ScanImage', ['page_id' => $pageId, 'tree' => $effectiveTree]),
+            'layouts'        => LayoutTypes::options(false),
         ]);
         return $this->pageResponse($html, 'Seitenaufteilung bestätigen', $effectiveTree, $request);
     }
@@ -1244,6 +1261,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
                     }
                     $side = in_array((string) ($cb['side'] ?? 'full'), ['full', 'left', 'right'], true) ? (string) $cb['side'] : 'full';
                     $customBlocks[] = [
+                        'id'           => isset($cb['id']) ? (int) $cb['id'] : 0,
                         'side'         => $side,
                         'column_index' => $side === 'right' ? 1 : 0,
                         'sort_order'   => $i,
@@ -1251,7 +1269,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
                         'x'            => max(0.0, min(0.98, (float) ($cb['x'] ?? 0.0))),
                         'y'            => max(0.0, min(0.98, (float) ($cb['y'] ?? 0.0))),
                         'w'            => max(0.02, min(1.0, (float) ($cb['w'] ?? 0.4))),
-                        'h'            => max(0.02, min(1.0, (float) ($cb['h'] ?? 0.1))),
+                        'h'            => max(0.012, min(1.0, (float) ($cb['h'] ?? 0.1))),
                         'text'         => '',
                         'confidence'   => 1.0,
                         'lines'        => [],
@@ -1270,7 +1288,54 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
 
         $chain = ProviderChain::fromSettings($repo, __DIR__);
         if ($customBlocks !== []) {
-            $repo->saveRecognizedBlocks($pageId, $customBlocks);
+            $existingById = [];
+            foreach ($repo->listBlocks($pageId) as $eb) {
+                $existingById[(int) $eb->id] = $eb;
+            }
+            $hasExistingIds = false;
+            foreach ($customBlocks as $cb) {
+                if ((int) ($cb['id'] ?? 0) > 0 && isset($existingById[(int) $cb['id']])) {
+                    $hasExistingIds = true;
+                    break;
+                }
+            }
+
+            if ($hasExistingIds) {
+                // Preserve existing/manual blocks (text, status, lines, entities, imports);
+                // only update geometry for kept IDs, insert new blocks, and delete explicitly removed ones.
+                $keptIds = [];
+                foreach ($customBlocks as $i => $cb) {
+                    $cid = (int) ($cb['id'] ?? 0);
+                    if ($cid > 0 && isset($existingById[$cid])) {
+                        $keptIds[$cid] = true;
+                        $repo->updateBlockGeometryAndText($cid, [
+                            'side'         => $cb['side'],
+                            'column_index' => $cb['column_index'],
+                            'sort_order'   => $i,
+                            'x'            => $cb['x'],
+                            'y'            => $cb['y'],
+                            'w'            => $cb['w'],
+                            'h'            => $cb['h'],
+                        ]);
+                    } else {
+                        $repo->createBlock($pageId, [
+                            'side'       => $cb['side'],
+                            'entry_type' => $cb['entry_type'],
+                            'x'          => $cb['x'],
+                            'y'          => $cb['y'],
+                            'w'          => $cb['w'],
+                            'h'          => $cb['h'],
+                        ]);
+                    }
+                }
+                foreach ($existingById as $eid => $eb) {
+                    if (!isset($keptIds[$eid]) && (string) ($eb->status ?? '') !== 'imported') {
+                        $repo->deleteBlock($eid);
+                    }
+                }
+            } else {
+                $repo->saveRecognizedBlocks($pageId, $customBlocks);
+            }
             $repo->updatePage($pageId, [
                 'status'        => 'ready',
                 'provider_used' => 'manual',
