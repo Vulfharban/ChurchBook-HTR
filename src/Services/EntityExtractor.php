@@ -174,7 +174,7 @@ final class EntityExtractor
 
         // Rejoin words hyphenated across line breaks (e.g. "ge-\ntauft" -> "getauft", "Mar-\ngaretha" -> "Margaretha")
         // without altering the original text stored in the editor.
-        $dehyphen = (string) preg_replace('/(\p{L})[-=¬]\s*\r?\n\s*(\p{L})/u', '$1$2', $text);
+        $dehyphen = (string) preg_replace('/(\p{L})[\-–=¬\x{00AD}]\s*\r?\n\s*(\p{L})/u', '$1$2', $text);
         $flat = (string) preg_replace('/\s+/', ' ', $dehyphen);
         $entities = [];
 

@@ -1583,7 +1583,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             $blockEntryType = isset($payload['entry_type']) && EntryTypes::isValid((string) $payload['entry_type'])
                 ? (string) $payload['entry_type']
                 : (string) ($repo->getBlock($blockId)->entry_type ?? 'taufe');
-            $savedEntities = $extractor->extract((string) $payload['corrected_text'], $blockEntryType);
+            $savedEntities = $extractor->extract((string) $payload['corrected_text'], $blockEntryType, trim((string) ($payload['year'] ?? '')));
             $repo->replaceBlockEntities($blockId, $savedEntities);
         } elseif (isset($payload['entities']) && is_array($payload['entities'])) {
             $repo->replaceBlockEntities($blockId, $payload['entities']);
