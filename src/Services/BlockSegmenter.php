@@ -196,8 +196,8 @@ final class BlockSegmenter
         if ($p90 < 0.025) {
             return []; // Blank / nearly empty page
         }
-        $threshold = max(0.022, min(0.14, $p25 + $spread * 0.22));
-        $minLineH = max(5, (int) ($ih * 0.008));
+        $threshold = max(0.022, min(0.14, $p25 + $spread * 0.25));
+        $minLineH = max(5, (int) ($ih * 0.007));
 
         // 4) Extract text line bands
         $lines = [];
@@ -242,8 +242,9 @@ final class BlockSegmenter
         }
         sort($gaps);
         $medGap = $gaps !== [] ? $gaps[(int) floor(count($gaps) / 2)] : (int) ($medH * 0.5);
-        $gapSplitThreshold = max((int) ($medGap * 1.25), (int) ($medH * 0.45));
-        $outdentThreshold = max(8, (int) ($rw * 0.025));
+        $gapSplitThreshold = max((int) ($medGap * 1.15), (int) ($medH * 0.35));
+        $outdentThreshold = max(6, (int) ($rw * 0.020));
+        $strongOutdentThreshold = max(12, (int) ($rw * 0.035));
 
         // 6) Group consecutive lines into entry blocks
         $groups = [];
@@ -263,7 +264,9 @@ final class BlockSegmenter
             $isGapBreak = $gap >= $gapSplitThreshold;
             // On dense church book pages, new entries often start with a slight left-margin outdent
             // (e.g. "d. 9. April") even without a large blank vertical gap.
-            $isOutdent = ($prev['xL'] - $curr['xL']) >= $outdentThreshold && $gap >= (int) ($medGap * 0.25);
+            $deltaLeft = $prev['xL'] - $curr['xL'];
+            $isOutdent = ($deltaLeft >= $outdentThreshold && $gap >= (int) ($medGap * 0.20))
+                || ($deltaLeft >= $strongOutdentThreshold);
 
             if ($hasRuleBetween || $isGapBreak || $isOutdent) {
                 $groups[] = $current;
@@ -276,9 +279,9 @@ final class BlockSegmenter
 
         // 7) Convert groups to normalized full-page bounding boxes with tight horizontal trim
         $out = [];
-        $padY = max(4, (int) ($medH * 0.25));
-        $padX = max(8, (int) ($rw * 0.02));
-        $minBlockH = max(20, (int) ($ih * 0.032));
+        $padY = max(3, (int) ($medH * 0.20));
+        $padX = max(6, (int) ($rw * 0.015));
+        $minBlockH = max(14, (int) ($ih * 0.018));
 
         foreach ($groups as $grp) {
             $gy0 = max(0, $grp[0]['y0'] - $padY);

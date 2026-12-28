@@ -103,6 +103,7 @@ body.htr-v2,
   border-color: #f97316;
   background: rgba(249, 115, 22, 0.22);
   cursor: move;
+  z-index: 12;
 }
 .htr-resize-handle {
   position: absolute;
@@ -118,15 +119,24 @@ body.htr-v2,
 .htr-draw-mode #htr-overlay {
   cursor: crosshair;
 }
+.htr-draw-mode .htr-block-rect {
+  pointer-events: none;
+}
 .htr-draw-preview {
   position: absolute;
   border: 2px dashed #22c55e;
   background: rgba(34, 197, 94, 0.18);
   pointer-events: none;
+  z-index: 20;
 }
 .htr-block-label {
-  position: absolute; top: -20px; left: -2px;
-  background: #0f172a; color: #fff; font-size: 11px; padding: 1px 6px; border-radius: 4px 4px 0 0;
+  position: absolute; top: 0; left: -24px;
+  background: rgba(15, 23, 42, 0.85); color: #fff; font-size: 9px; line-height: 1.25;
+  padding: 1px 4px; border-radius: 3px 0 0 3px; pointer-events: none; white-space: nowrap;
+}
+.htr-block-rect.active .htr-block-label {
+  top: -19px; left: -2px; font-size: 11px; padding: 1px 6px; border-radius: 4px 4px 0 0;
+  background: #ea580c; opacity: 1;
 }
 .htr-line-rect {
   position: absolute; border-bottom: 2px solid rgba(34, 197, 94, 0.85); pointer-events: none;

@@ -297,7 +297,7 @@
       rect.style.top = (b.y * 100) + '%';
       rect.style.width = (b.w * 100) + '%';
       rect.style.height = (b.h * 100) + '%';
-      rect.innerHTML = `<span class="htr-block-label">#${idx + 1} ${escHtml(b.side)}</span>`;
+      rect.innerHTML = `<span class="htr-block-label">#${idx + 1}${idx === activeIndex ? ' ' + escHtml(b.side) : ''}</span>`;
 
       rect.addEventListener('mousedown', (ev) => startDragBlock(ev, idx, 'move'));
 
@@ -796,13 +796,27 @@
     }
   }
 
-  // Draw new block directly on scan image
-  drawToggleBtn?.addEventListener('click', () => {
-    drawMode = !drawMode;
+  // Draw new block directly on scan image (stays active for rapid batch drawing; Escape exits)
+  function setDrawMode(enabled) {
+    drawMode = !!enabled;
     paneLeft?.classList.toggle('htr-draw-mode', drawMode);
-    drawToggleBtn.textContent = drawMode ? 'Zeichnen abbrechen' : '+ Block zeichnen';
-    setStatus(drawMode ? 'Ziehe ein Rechteck direkt auf dem Scan-Bild auf.' : 'Zeichenmodus beendet.', true);
+    if (drawToggleBtn) {
+      drawToggleBtn.textContent = drawMode ? 'Zeichnen beenden (Esc)' : '+ Block zeichnen';
+    }
+    setStatus(
+      drawMode
+        ? 'Zeichenmodus aktiv: Blöcke nacheinander aufziehen (auch überlappend). Beenden mit Esc oder Button.'
+        : 'Zeichenmodus beendet.',
+      true
+    );
     renderOverlay();
+  }
+
+  drawToggleBtn?.addEventListener('click', () => setDrawMode(!drawMode));
+  window.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape' && drawMode) {
+      setDrawMode(false);
+    }
   });
 
   canvasWrap?.addEventListener('mousedown', (ev) => {
@@ -833,7 +847,7 @@
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
       preview.remove();
-      if (box.w < 0.03 || box.h < 0.03) return;
+      if (box.w < 0.025 || box.h < 0.012) return;
 
       const side = (box.x + box.w / 2) < 0.5 ? 'left' : 'right';
       const res = await fetch(cfg.createUrl, {
@@ -868,11 +882,8 @@
           imports: [],
         });
         activeIndex = blocks.length - 1;
-        drawMode = false;
-        paneLeft?.classList.remove('htr-draw-mode');
-        drawToggleBtn.textContent = '+ Block zeichnen';
         renderAll();
-        setStatus('Neuer Block angelegt.', true);
+        setStatus(`Block #${blocks.length} angelegt — direkt den nächsten ziehen oder Esc zum Beenden.`, true);
       } else {
         setStatus(data.error || 'Block konnte nicht angelegt werden.', false);
       }
