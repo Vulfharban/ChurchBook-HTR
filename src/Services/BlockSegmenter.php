@@ -197,8 +197,8 @@ final class BlockSegmenter
         if ($p90 < 0.025) {
             return []; // Blank / nearly empty page
         }
-        $threshold = max(0.022, min(0.14, $p25 + $spread * 0.25));
-        $minLineH = max(5, (int) ($ih * 0.007));
+        $threshold = max(0.016, min(0.12, $p25 + $spread * 0.16));
+        $minLineH = max(4, (int) ($ih * 0.006));
 
         // 4) Extract text line bands
         $lines = [];
@@ -280,17 +280,33 @@ final class BlockSegmenter
 
         // 7) Convert groups to normalized full-page bounding boxes with tight horizontal trim
         $out = [];
-        $padY = max(3, (int) ($medH * 0.20));
+        $padY = max(2, (int) ($medH * 0.10));
         $padX = max(6, (int) ($rw * 0.015));
-        $minBlockH = max(14, (int) ($ih * 0.018));
+        $minBlockH = max(12, (int) ($ih * 0.014));
 
-        foreach ($groups as $grp) {
-            $gy0 = max(0, $grp[0]['y0'] - $padY);
-            $gy1 = min($ih, $grp[count($grp) - 1]['y1'] + $padY);
+        $rawBoxes = [];
+        foreach ($groups as $idx => $grp) {
+            $baseY0 = $grp[0]['y0'];
+            $baseY1 = $grp[count($grp) - 1]['y1'];
+            // Clamp padding to half the gap to neighbors so adjacent blocks never overlap needlessly
+            $prevY1 = $idx > 0 ? $groups[$idx - 1][count($groups[$idx - 1]) - 1]['y1'] : 0;
+            $nextY0 = $idx < count($groups) - 1 ? $groups[$idx + 1][0]['y0'] : $ih;
+            $topPad = $idx > 0 ? min($padY, max(0, (int) floor(($baseY0 - $prevY1) / 2))) : $padY;
+            $botPad = $idx < count($groups) - 1 ? min($padY, max(0, (int) floor(($nextY0 - $baseY1) / 2))) : $padY;
+
+            $gy0 = max(0, $baseY0 - $topPad);
+            $gy1 = min($ih, $baseY1 + $botPad);
             $gh = $gy1 - $gy0;
             if ($gh < $minBlockH) {
                 continue;
             }
+            $rawBoxes[] = ['grp' => $grp, 'gy0' => $gy0, 'gy1' => $gy1, 'gh' => $gh];
+        }
+
+        foreach ($rawBoxes as $rb) {
+            $grp = $rb['grp'];
+            $gy0 = $rb['gy0'];
+            $gh = $rb['gh'];
 
             $gx0 = max($px0, min(array_column($grp, 'xL')) - $padX);
             $gx1 = min($px1, max(array_column($grp, 'xR')) + $padX);
