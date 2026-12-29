@@ -15,6 +15,7 @@ final class Migrations
 {
     public const TABLES = [
         'htr_projects',
+        'htr_project_members',
         'htr_pages',
         'htr_blocks',
         'htr_lines',
@@ -129,6 +130,22 @@ final class Migrations
             });
         }
 
+        if (!$schema->hasTable('htr_project_members')) {
+            $schema->create('htr_project_members', static function (Blueprint $table): void {
+                $table->bigIncrements('id');
+                $table->unsignedBigInteger('project_id')->index();
+                $table->unsignedBigInteger('user_id')->index();
+                $table->unsignedBigInteger('added_by')->nullable();
+                $table->timestamps();
+
+                $table->unique(['project_id', 'user_id']);
+                $table->foreign('project_id')
+                    ->references('id')
+                    ->on('htr_projects')
+                    ->onDelete('cascade');
+            });
+        }
+
         if (!$schema->hasTable('htr_pages')) {
             $schema->create('htr_pages', static function (Blueprint $table): void {
                 $table->bigIncrements('id');
@@ -146,12 +163,21 @@ final class Migrations
                 $table->string('status', 32)->default('layout_pending');
                 $table->string('provider_used', 64)->nullable();
                 $table->text('error_message')->nullable();
+                $table->unsignedBigInteger('assigned_user_id')->nullable();
+                $table->string('assigned_user_name', 120)->nullable();
+                $table->timestamp('assigned_at')->nullable();
                 $table->timestamps();
 
                 $table->foreign('project_id')
                     ->references('id')
                     ->on('htr_projects')
                     ->onDelete('cascade');
+            });
+        } elseif (!$schema->hasColumn('htr_pages', 'assigned_user_id')) {
+            $schema->table('htr_pages', static function (Blueprint $table): void {
+                $table->unsignedBigInteger('assigned_user_id')->nullable()->after('error_message');
+                $table->string('assigned_user_name', 120)->nullable()->after('assigned_user_id');
+                $table->timestamp('assigned_at')->nullable()->after('assigned_user_name');
             });
         }
 
@@ -171,12 +197,21 @@ final class Migrations
                 $table->longText('corrected_text')->nullable();
                 $table->string('status', 32)->default('detected');
                 $table->float('confidence')->default(0.0);
+                $table->unsignedBigInteger('assigned_user_id')->nullable();
+                $table->string('assigned_user_name', 120)->nullable();
+                $table->timestamp('assigned_at')->nullable();
                 $table->timestamps();
 
                 $table->foreign('page_id')
                     ->references('id')
                     ->on('htr_pages')
                     ->onDelete('cascade');
+            });
+        } elseif (!$schema->hasColumn('htr_blocks', 'assigned_user_id')) {
+            $schema->table('htr_blocks', static function (Blueprint $table): void {
+                $table->unsignedBigInteger('assigned_user_id')->nullable()->after('confidence');
+                $table->string('assigned_user_name', 120)->nullable()->after('assigned_user_id');
+                $table->timestamp('assigned_at')->nullable()->after('assigned_user_name');
             });
         }
 

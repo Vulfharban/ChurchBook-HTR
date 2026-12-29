@@ -408,4 +408,96 @@ final class Repository
             DB::table('htr_settings')->insert(['key' => $key, 'value' => $value, 'created_at' => $now, 'updated_at' => $now]);
         }
     }
+
+    // -------------------------------------------------------------------------
+    // Project Teams & Work-Claiming (who works on which page / block)
+    // -------------------------------------------------------------------------
+
+    /**
+     * @return array<int, object>
+     */
+    public function listProjectMembers(int $projectId): array
+    {
+        if (!DB::schema()->hasTable('htr_project_members')) {
+            return [];
+        }
+        return DB::table('htr_project_members')
+            ->where('project_id', $projectId)
+            ->orderBy('id')
+            ->get()
+            ->all();
+    }
+
+    public function addProjectMember(int $projectId, int $userId, ?int $addedBy = null): void
+    {
+        $now = date('Y-m-d H:i:s');
+        $exists = DB::table('htr_project_members')
+            ->where('project_id', $projectId)
+            ->where('user_id', $userId)
+            ->exists();
+        if (!$exists) {
+            DB::table('htr_project_members')->insert([
+                'project_id' => $projectId,
+                'user_id'    => $userId,
+                'added_by'   => $addedBy,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+        }
+    }
+
+    public function removeProjectMember(int $projectId, int $userId): void
+    {
+        DB::table('htr_project_members')
+            ->where('project_id', $projectId)
+            ->where('user_id', $userId)
+            ->delete();
+    }
+
+    public function isProjectMember(int $projectId, int $userId): bool
+    {
+        if ($userId <= 0 || !DB::schema()->hasTable('htr_project_members')) {
+            return false;
+        }
+        return DB::table('htr_project_members')
+            ->where('project_id', $projectId)
+            ->where('user_id', $userId)
+            ->exists();
+    }
+
+    public function hasAnyProjectMembers(int $projectId): bool
+    {
+        if (!DB::schema()->hasTable('htr_project_members')) {
+            return false;
+        }
+        return DB::table('htr_project_members')
+            ->where('project_id', $projectId)
+            ->exists();
+    }
+
+    public function setPageAssignment(int $pageId, ?int $userId, ?string $userName): void
+    {
+        if (!DB::schema()->hasColumn('htr_pages', 'assigned_user_id')) {
+            return;
+        }
+        DB::table('htr_pages')->where('id', $pageId)->update([
+            'assigned_user_id'   => $userId,
+            'assigned_user_name' => $userName !== null ? mb_substr(trim($userName), 0, 120) : null,
+            'assigned_at'        => $userId !== null ? date('Y-m-d H:i:s') : null,
+            'updated_at'         => date('Y-m-d H:i:s'),
+        ]);
+    }
+
+    public function setBlockAssignment(int $blockId, ?int $userId, ?string $userName): void
+    {
+        if (!DB::schema()->hasColumn('htr_blocks', 'assigned_user_id')) {
+            return;
+        }
+        DB::table('htr_blocks')->where('id', $blockId)->update([
+            'assigned_user_id'   => $userId,
+            'assigned_user_name' => $userName !== null ? mb_substr(trim($userName), 0, 120) : null,
+            'assigned_at'        => $userId !== null ? date('Y-m-d H:i:s') : null,
+            'updated_at'         => date('Y-m-d H:i:s'),
+        ]);
+    }
 }

@@ -244,6 +244,9 @@ $tr = $tr ?? static fn(string $k, array $p = []): string => \Genea\ChurchBookHtr
       checkDupUrl: <?= json_encode($moduleUrl('CheckDuplicates', ['tree' => $tree])) ?>,
       searchPlacesUrl: <?= json_encode($moduleUrl('SearchPlaces', ['tree' => $tree])) ?>,
       importUrl: <?= json_encode($moduleUrl('ImportBlock', ['tree' => $tree])) ?>,
+      claimBlockUrl: <?= json_encode($moduleUrl('ClaimBlock', ['tree' => $tree])) ?>,
+      currentUserId: <?= (int) ($currentUserId ?? 0) ?>,
+      currentUserName: <?= json_encode((string) ($currentUserName ?? '')) ?>,
       csrfToken: <?= json_encode(csrf_token()) ?>
     };
   </script>

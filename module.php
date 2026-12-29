@@ -90,7 +90,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
 
     public function customModuleVersion(): string
     {
-        return '2.0.0-alpha.11';
+        return '2.0.0-alpha.12';
     }
 
     public function customModuleLatestVersionUrl(): string
@@ -123,6 +123,51 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         } catch (\Throwable) {
             return 'manager';
         }
+    }
+
+    private function userHasTreeAccess(Tree $tree, ?\Fisharebest\Webtrees\Contracts\UserInterface $user = null): bool
+    {
+        $u = $user ?? Auth::user();
+        if ($u === null || $u->id() === 0) {
+            return false;
+        }
+        return Auth::isAdmin($u)
+            || Auth::isManager($tree, $u)
+            || Auth::isModerator($tree, $u)
+            || Auth::isEditor($tree, $u)
+            || Auth::isMember($tree, $u);
+    }
+
+    private function currentUserDisplayName(): string
+    {
+        $u = Auth::user();
+        if ($u === null) {
+            return '';
+        }
+        $real = trim($u->realName());
+        return $real !== '' ? $real : $u->userName();
+    }
+
+    private function canAccessProject(object $project, ?Tree $tree, ?Repository $repo = null): bool
+    {
+        $u = Auth::user();
+        if ($u === null || $u->id() === 0) {
+            return false;
+        }
+        if (Auth::isAdmin($u)) {
+            return true;
+        }
+        if ($tree instanceof Tree && Auth::isManager($tree, $u)) {
+            return true;
+        }
+        if ($tree instanceof Tree && !$this->userHasTreeAccess($tree, $u)) {
+            return false;
+        }
+        $r = $repo ?? $this->repo();
+        if ($r->hasAnyProjectMembers((int) $project->id)) {
+            return $r->isProjectMember((int) $project->id, $u->id());
+        }
+        return $this->userMeetsRole($this->menuMinRole(), $tree);
     }
 
     private function userMeetsRole(string $minRole, ?Tree $tree): bool
@@ -477,9 +522,17 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             return redirect($this->moduleUrl('AdminConfig', ['tree' => $tree]));
         }
         $repo = $this->repo();
-        $projects = $repo->listProjects();
-        foreach ($projects as $p) {
+        $treesAll = $this->treeService()->all();
+        $allProjects = $repo->listProjects();
+        $projects = [];
+        foreach ($allProjects as $p) {
+            $pTree = !empty($p->tree_name) ? $treesAll->get((string) $p->tree_name) : null;
+            if (!$this->canAccessProject($p, $pTree instanceof Tree ? $pTree : null, $repo)) {
+                continue;
+            }
             $p->page_count = $repo->countPagesForProject((int) $p->id);
+            $p->team_count = count($repo->listProjectMembers((int) $p->id));
+            $projects[] = $p;
         }
 
         $html = $this->renderView('projects', [
@@ -883,21 +936,169 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
 
         $exporter = new TrainingDatasetExporter(__DIR__, $repo);
         $effectiveTree = !empty($project->tree_name) ? (string) $project->tree_name : $tree;
+        $treeObj = $this->treeService()->all()->get($effectiveTree);
+        if (!$this->canAccessProject($project, $treeObj instanceof Tree ? $treeObj : null, $repo)) {
+            return redirect($this->moduleUrl('Projects', ['tree' => $tree, 'error' => LocaleHelper::tr('team.no_access')]));
+        }
+
+        $canManageTeam = Auth::isAdmin() || ($treeObj instanceof Tree && Auth::isManager($treeObj));
+        $userService = Registry::container()->get(\Fisharebest\Webtrees\Services\UserService::class);
+        $membersRaw = $repo->listProjectMembers($id);
+        $memberIds = [];
+        $teamMembers = [];
+        foreach ($membersRaw as $m) {
+            $uid = (int) $m->user_id;
+            $memberIds[$uid] = true;
+            $uObj = $userService->find($uid);
+            $teamMembers[] = (object) [
+                'user_id'   => $uid,
+                'name'      => $uObj !== null ? (trim($uObj->realName()) !== '' ? $uObj->realName() : $uObj->userName()) : ('User #' . $uid),
+                'user_name' => $uObj !== null ? $uObj->userName() : '',
+                'has_tree'  => ($uObj !== null && $treeObj instanceof Tree) ? $this->userHasTreeAccess($treeObj, $uObj) : true,
+            ];
+        }
+        $availableUsers = [];
+        if ($canManageTeam && $treeObj instanceof Tree) {
+            foreach ($userService->all() as $cand) {
+                if (isset($memberIds[$cand->id()])) {
+                    continue;
+                }
+                if (!$this->userHasTreeAccess($treeObj, $cand)) {
+                    continue;
+                }
+                $availableUsers[] = (object) [
+                    'user_id' => $cand->id(),
+                    'name'    => trim($cand->realName()) !== '' ? $cand->realName() : $cand->userName(),
+                    'user_name' => $cand->userName(),
+                ];
+            }
+        }
 
         $html = $this->renderView('project_detail', [
-            'title'         => $project->name,
-            'tree'          => $effectiveTree,
-            'project'       => $project,
-            'pages'         => $repo->listPages($id),
-            'trainingStats' => $exporter->statsForProject($id),
-            'languages'     => Languages::options(),
-            'entryTypes'    => EntryTypes::options(),
-            'layouts'       => LayoutTypes::options(),
-            'error'         => Validator::queryParams($request)->string('error', ''),
-            'saved'         => Validator::queryParams($request)->string('saved', '') === '1',
-            'savedMsg'      => Validator::queryParams($request)->string('saved_msg', ''),
+            'title'          => $project->name,
+            'tree'           => $effectiveTree,
+            'project'        => $project,
+            'pages'          => $repo->listPages($id),
+            'teamMembers'    => $teamMembers,
+            'availableUsers' => $availableUsers,
+            'canManageTeam'  => $canManageTeam,
+            'currentUserId'  => Auth::user()->id(),
+            'trainingStats'  => $exporter->statsForProject($id),
+            'languages'      => Languages::options(),
+            'entryTypes'     => EntryTypes::options(),
+            'layouts'        => LayoutTypes::options(),
+            'error'          => Validator::queryParams($request)->string('error', ''),
+            'saved'          => Validator::queryParams($request)->string('saved', '') === '1',
+            'savedMsg'       => Validator::queryParams($request)->string('saved_msg', ''),
         ]);
         return $this->pageResponse($html, (string) $project->name, $effectiveTree, $request);
+    }
+
+    public function postAddTeamMemberAction(ServerRequestInterface $request): ResponseInterface
+    {
+        $this->requireManagerOrAdmin($request);
+        $repo = $this->repo();
+        $body = (array) ($request->getParsedBody() ?? []);
+        $projectId = (int) ($body['project_id'] ?? 0);
+        $userId = (int) ($body['user_id'] ?? 0);
+        $tree = (string) ($body['tree'] ?? '');
+        $project = $repo->getProject($projectId);
+        if (!$project) {
+            return redirect($this->moduleUrl('Projects', ['tree' => $tree, 'error' => 'Projekt nicht gefunden.']));
+        }
+        $effectiveTree = !empty($project->tree_name) ? (string) $project->tree_name : $tree;
+        $treeObj = $this->treeService()->all()->get($effectiveTree);
+        $userService = Registry::container()->get(\Fisharebest\Webtrees\Services\UserService::class);
+        $cand = $userId > 0 ? $userService->find($userId) : null;
+        if ($cand === null) {
+            return redirect($this->moduleUrl('ProjectDetail', ['id' => $projectId, 'tree' => $effectiveTree, 'error' => LocaleHelper::tr('team.user_not_found')]));
+        }
+        if ($treeObj instanceof Tree && !$this->userHasTreeAccess($treeObj, $cand)) {
+            return redirect($this->moduleUrl('ProjectDetail', ['id' => $projectId, 'tree' => $effectiveTree, 'error' => LocaleHelper::tr('team.user_no_tree_rights')]));
+        }
+        $repo->addProjectMember($projectId, $userId, Auth::user()->id());
+        $label = trim($cand->realName()) !== '' ? $cand->realName() : $cand->userName();
+        return redirect($this->moduleUrl('ProjectDetail', ['id' => $projectId, 'tree' => $effectiveTree, 'saved_msg' => LocaleHelper::tr('team.member_added', ['name' => $label])]));
+    }
+
+    public function postRemoveTeamMemberAction(ServerRequestInterface $request): ResponseInterface
+    {
+        $this->requireManagerOrAdmin($request);
+        $repo = $this->repo();
+        $body = (array) ($request->getParsedBody() ?? []);
+        $projectId = (int) ($body['project_id'] ?? 0);
+        $userId = (int) ($body['user_id'] ?? 0);
+        $tree = (string) ($body['tree'] ?? '');
+        if ($projectId > 0 && $userId > 0) {
+            $repo->removeProjectMember($projectId, $userId);
+        }
+        return redirect($this->moduleUrl('ProjectDetail', ['id' => $projectId, 'tree' => $tree, 'saved_msg' => LocaleHelper::tr('team.member_removed')]));
+    }
+
+    public function postClaimPageAction(ServerRequestInterface $request): ResponseInterface
+    {
+        $this->requireAdmin($request);
+        $repo = $this->repo();
+        $body = (array) ($request->getParsedBody() ?? []);
+        $pageId = (int) ($body['page_id'] ?? 0);
+        $mode = (string) ($body['mode'] ?? 'claim');
+        $tree = (string) ($body['tree'] ?? '');
+        $page = $repo->getPage($pageId);
+        if (!$page) {
+            return redirect($this->moduleUrl('Projects', ['tree' => $tree, 'error' => 'Seite nicht gefunden.']));
+        }
+        $project = $repo->getProject((int) $page->project_id);
+        $effectiveTree = ($project && !empty($project->tree_name)) ? (string) $project->tree_name : $tree;
+        $treeObj = $this->treeService()->all()->get($effectiveTree);
+        if ($project && !$this->canAccessProject($project, $treeObj instanceof Tree ? $treeObj : null, $repo)) {
+            return redirect($this->moduleUrl('Projects', ['tree' => $tree, 'error' => LocaleHelper::tr('team.no_access')]));
+        }
+
+        if ($mode === 'release') {
+            $repo->setPageAssignment($pageId, null, null);
+        } else {
+            $repo->setPageAssignment($pageId, Auth::user()->id(), $this->currentUserDisplayName());
+        }
+        return redirect($this->moduleUrl('ProjectDetail', ['id' => (int) $page->project_id, 'tree' => $effectiveTree]));
+    }
+
+    public function postClaimBlockAction(ServerRequestInterface $request): ResponseInterface
+    {
+        $this->requireAdmin($request);
+        $repo = $this->repo();
+        $payload = json_decode((string) $request->getBody(), true) ?: (array) ($request->getParsedBody() ?? []);
+        $blockId = (int) ($payload['block_id'] ?? 0);
+        $mode = (string) ($payload['mode'] ?? 'claim');
+        $blk = $blockId > 0 ? $repo->getBlock($blockId) : null;
+        if (!$blk) {
+            return response(json_encode(['success' => false, 'error' => 'Block nicht gefunden.'], JSON_UNESCAPED_UNICODE), 404, ['Content-Type' => 'application/json']);
+        }
+        $page = $repo->getPage((int) $blk->page_id);
+        $project = $page ? $repo->getProject((int) $page->project_id) : null;
+        $treeObj = ($project && !empty($project->tree_name)) ? $this->treeService()->all()->get((string) $project->tree_name) : null;
+        if ($project && !$this->canAccessProject($project, $treeObj instanceof Tree ? $treeObj : null, $repo)) {
+            return response(json_encode(['success' => false, 'error' => LocaleHelper::tr('team.no_access')], JSON_UNESCAPED_UNICODE), 403, ['Content-Type' => 'application/json']);
+        }
+
+        if ($mode === 'release') {
+            $repo->setBlockAssignment($blockId, null, null);
+            return response(json_encode([
+                'success'            => true,
+                'assigned_user_id'   => null,
+                'assigned_user_name' => '',
+                'assigned_at'        => null,
+            ], JSON_UNESCAPED_UNICODE), 200, ['Content-Type' => 'application/json']);
+        }
+
+        $uid = Auth::user()->id();
+        $uname = $this->currentUserDisplayName();
+        $repo->setBlockAssignment($blockId, $uid, $uname);
+        return response(json_encode([
+            'success'            => true,
+            'assigned_user_id'   => $uid,
+            'assigned_user_name' => $uname,
+            'assigned_at'        => date('Y-m-d H:i:s'),
+        ], JSON_UNESCAPED_UNICODE), 200, ['Content-Type' => 'application/json']);
     }
 
     public function postExportTrainingAction(ServerRequestInterface $request): ResponseInterface
@@ -1500,42 +1701,50 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             return redirect($this->moduleUrl('Projects', ['tree' => $tree]));
         }
         $project = $repo->getProject((int) $page->project_id);
+        $resolvedTreeName = !empty($project->tree_name) ? (string) $project->tree_name : $tree;
+        $treeObj = $this->treeService()->all()->get($resolvedTreeName);
+        if ($project && !$this->canAccessProject($project, $treeObj instanceof Tree ? $treeObj : null, $repo)) {
+            return redirect($this->moduleUrl('Projects', ['tree' => $tree, 'error' => LocaleHelper::tr('team.no_access')]));
+        }
         $blocks = $repo->listBlocks($pageId);
         $enriched = [];
         foreach ($blocks as $b) {
             $enriched[] = [
-                'id'             => (int) $b->id,
-                'side'           => (string) $b->side,
-                'column_index'   => (int) $b->column_index,
-                'sort_order'     => (int) $b->sort_order,
-                'entry_type'     => (string) $b->entry_type,
-                'x'              => (float) $b->x,
-                'y'              => (float) $b->y,
-                'w'              => (float) $b->w,
-                'h'              => (float) $b->h,
-                'raw_text'       => (string) ($b->raw_text ?? ''),
-                'corrected_text' => (string) ($b->corrected_text ?? ''),
-                'status'         => (string) $b->status,
-                'confidence'     => (float) $b->confidence,
-                'lines'          => $this->decodeLines($repo->listLines((int) $b->id)),
-                'entities'       => $repo->listEntities((int) $b->id),
-                'imports'        => $repo->listImports((int) $b->id),
+                'id'                 => (int) $b->id,
+                'side'               => (string) $b->side,
+                'column_index'       => (int) $b->column_index,
+                'sort_order'         => (int) $b->sort_order,
+                'entry_type'         => (string) $b->entry_type,
+                'x'                  => (float) $b->x,
+                'y'                  => (float) $b->y,
+                'w'                  => (float) $b->w,
+                'h'                  => (float) $b->h,
+                'raw_text'           => (string) ($b->raw_text ?? ''),
+                'corrected_text'     => (string) ($b->corrected_text ?? ''),
+                'status'             => (string) $b->status,
+                'confidence'         => (float) $b->confidence,
+                'assigned_user_id'   => isset($b->assigned_user_id) && $b->assigned_user_id !== null ? (int) $b->assigned_user_id : null,
+                'assigned_user_name' => (string) ($b->assigned_user_name ?? ''),
+                'assigned_at'        => $b->assigned_at ?? null,
+                'lines'              => $this->decodeLines($repo->listLines((int) $b->id)),
+                'entities'           => $repo->listEntities((int) $b->id),
+                'imports'            => $repo->listImports((int) $b->id),
             ];
         }
 
-        $resolvedTreeName = !empty($project->tree_name) ? (string) $project->tree_name : $tree;
-        $treeObj = $this->treeService()->all()->get($resolvedTreeName);
         $canImport = Auth::isAdmin() || ($treeObj instanceof Tree && Auth::isManager($treeObj));
 
         $html = $this->renderView('editor', [
-            'title'      => 'Editor – ' . $page->filename,
-            'tree'       => $resolvedTreeName,
-            'project'    => $project,
-            'page'       => $page,
-            'blocksJson' => json_encode($enriched, JSON_UNESCAPED_UNICODE),
-            'imageUrl'   => $this->moduleUrl('ScanImage', ['page_id' => $pageId, 'tree' => $tree]),
-            'entryTypes' => EntryTypes::ALL,
-            'canImport'  => $canImport,
+            'title'           => 'Editor – ' . $page->filename,
+            'tree'            => $resolvedTreeName,
+            'project'         => $project,
+            'page'            => $page,
+            'blocksJson'      => json_encode($enriched, JSON_UNESCAPED_UNICODE),
+            'imageUrl'        => $this->moduleUrl('ScanImage', ['page_id' => $pageId, 'tree' => $tree]),
+            'entryTypes'      => EntryTypes::ALL,
+            'canImport'       => $canImport,
+            'currentUserId'   => Auth::user()->id(),
+            'currentUserName' => $this->currentUserDisplayName(),
         ]);
         return $this->pageResponse($html, 'Editor – ' . $page->filename, $resolvedTreeName, $request);
     }

@@ -52,6 +52,50 @@ $tr = $tr ?? static fn(string $k, array $p = []): string => \Genea\ChurchBookHtr
       </form>
     </div>
 
+    <div class="htr-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px">
+        <h3 style="margin:0;font-size:15px">👥 <?= $e($tr('team.title')) ?></h3>
+        <span style="font-size:12px;color:#647084"><?= $e($tr('team.tree_rights_hint')) ?></span>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:<?= !empty($canManageTeam) ? '10px' : '0' ?>">
+        <?php if (empty($teamMembers)): ?>
+          <span style="font-size:13px;color:#647084"><?= $e($tr('team.empty')) ?></span>
+        <?php else: ?>
+          <?php foreach ($teamMembers as $tm): ?>
+            <span class="htr-badge" style="display:inline-flex;align-items:center;gap:6px;padding:4px 8px;background:<?= !empty($tm->has_tree) ? '#ede9fe;color:#5b21b6' : '#fee2e2;color:#991b1b' ?>">
+              <?= $e($tm->name) ?><?php if (empty($tm->has_tree)): ?> (<?= $e($tr('team.missing_tree_right')) ?>)<?php endif; ?>
+              <?php if (!empty($canManageTeam)): ?>
+                <form method="post" action="<?= $e($moduleUrl('RemoveTeamMember', ['tree' => $tree])) ?>" style="display:inline;margin:0">
+                  <?= $csrf ?>
+                  <input type="hidden" name="project_id" value="<?= (int) $project->id ?>">
+                  <input type="hidden" name="user_id" value="<?= (int) $tm->user_id ?>">
+                  <input type="hidden" name="tree" value="<?= $e($tree) ?>">
+                  <button type="submit" style="background:none;border:none;color:inherit;cursor:pointer;font-weight:700;padding:0 2px" title="<?= $e($tr('team.remove_btn')) ?>">×</button>
+                </form>
+              <?php endif; ?>
+            </span>
+          <?php endforeach; ?>
+        <?php endif; ?>
+      </div>
+      <?php if (!empty($canManageTeam)): ?>
+        <?php if (!empty($availableUsers)): ?>
+          <form method="post" action="<?= $e($moduleUrl('AddTeamMember', ['tree' => $tree])) ?>" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0">
+            <?= $csrf ?>
+            <input type="hidden" name="project_id" value="<?= (int) $project->id ?>">
+            <input type="hidden" name="tree" value="<?= $e($tree) ?>">
+            <select name="user_id" style="padding:6px 8px;border:1px solid #d9dee7;border-radius:6px;font-size:13px">
+              <?php foreach ($availableUsers as $au): ?>
+                <option value="<?= (int) $au->user_id ?>"><?= $e($au->name) ?> (<?= $e($au->user_name) ?>)</option>
+              <?php endforeach; ?>
+            </select>
+            <button type="submit" class="htr-btn htr-btn-secondary" style="padding:6px 12px;font-size:13px">+ <?= $e($tr('team.add_btn')) ?></button>
+          </form>
+        <?php else: ?>
+          <span style="font-size:12px;color:#647084"><?= $e($tr('team.no_more_users')) ?></span>
+        <?php endif; ?>
+      <?php endif; ?>
+    </div>
+
     <?php if (!empty($trainingStats)): ?>
       <div class="htr-card">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
@@ -151,7 +195,7 @@ $tr = $tr ?? static fn(string $k, array $p = []): string => \Genea\ChurchBookHtr
       <?php else: ?>
         <table class="htr-table">
           <thead>
-            <tr><th><?= $e($tr('detail.col_file')) ?></th><th><?= $e($tr('detail.col_lang')) ?></th><th><?= $e($tr('detail.col_type')) ?></th><th><?= $e($tr('detail.col_layout')) ?></th><th><?= $e($tr('detail.col_status')) ?></th><th><?= $e($tr('detail.col_provider')) ?></th><th><?= $e($tr('detail.col_action')) ?></th></tr>
+            <tr><th><?= $e($tr('detail.col_file')) ?></th><th><?= $e($tr('detail.col_lang')) ?></th><th><?= $e($tr('detail.col_type')) ?></th><th><?= $e($tr('detail.col_layout')) ?></th><th><?= $e($tr('detail.col_status')) ?></th><th><?= $e($tr('team.col_assignee')) ?></th><th><?= $e($tr('detail.col_provider')) ?></th><th><?= $e($tr('detail.col_action')) ?></th></tr>
           </thead>
           <tbody>
             <?php foreach ($pages as $pg): ?>
@@ -161,6 +205,32 @@ $tr = $tr ?? static fn(string $k, array $p = []): string => \Genea\ChurchBookHtr
                 <td><?= $e($entryTypes[$pg->entry_type] ?? $pg->entry_type) ?></td>
                 <td><?= $e($layouts[$pg->layout_type] ?? $pg->layout_type) ?></td>
                 <td><span class="htr-badge"><?= $e($pg->status) ?></span></td>
+                <td style="white-space:nowrap">
+                  <?php
+                    $assId = isset($pg->assigned_user_id) && $pg->assigned_user_id !== null ? (int) $pg->assigned_user_id : 0;
+                    $assName = (string) ($pg->assigned_user_name ?? '');
+                    $isMine = $assId > 0 && $assId === (int) ($currentUserId ?? 0);
+                  ?>
+                  <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap">
+                    <?php if ($assId > 0 && $assName !== ''): ?>
+                      <span class="htr-badge" style="background:<?= $isMine ? '#dcfce7;color:#166534' : '#fef3c7;color:#92400e' ?>">👤 <?= $e($assName) ?></span>
+                    <?php else: ?>
+                      <span style="font-size:12px;color:#94a3b8"><?= $e($tr('team.free')) ?></span>
+                    <?php endif; ?>
+                    <form method="post" action="<?= $e($moduleUrl('ClaimPage', ['tree' => $tree])) ?>" style="display:inline;margin:0">
+                      <?= $csrf ?>
+                      <input type="hidden" name="page_id" value="<?= (int) $pg->id ?>">
+                      <input type="hidden" name="tree" value="<?= $e($tree) ?>">
+                      <?php if ($isMine || ($assId > 0 && !empty($canManageTeam))): ?>
+                        <input type="hidden" name="mode" value="release">
+                        <button type="submit" class="htr-btn htr-btn-secondary" style="padding:2px 6px;font-size:11px"><?= $e($tr('team.release_btn')) ?></button>
+                      <?php elseif ($assId === 0): ?>
+                        <input type="hidden" name="mode" value="claim">
+                        <button type="submit" class="htr-btn htr-btn-secondary" style="padding:2px 6px;font-size:11px"><?= $e($tr('team.claim_btn')) ?></button>
+                      <?php endif; ?>
+                    </form>
+                  </div>
+                </td>
                 <td><?= $e($pg->provider_used ?: '-') ?></td>
                 <td style="white-space:nowrap">
                   <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">

@@ -252,4 +252,22 @@ return [
     'help.wf_3'                => 'Open Block Zoom in the editor (docked, mouse-wheel zoom, resizable height). Adjust slanted lines using the orange/blue handles and click ↻ to re-read a single line.',
     'help.wf_4'                => 'Verify/correct text (Z1/Z2 → Apply text), extract fields from text, check persons/parents, and insert into Webtrees (existing individuals are never overwritten, only sources appended).',
     'help.wf_5'                => 'Once you have 100+ clean lines, click Export training data in the project and train your custom baseline model webtrees-htr-base-v1 (see status in Settings).',
+
+    // Team & work-claiming (project_detail.phtml, projects.phtml, module.php)
+    'team.title'               => 'Team (Collaborators for this project)',
+    'team.tree_rights_hint'    => 'Only Webtrees users with access rights to the project tree.',
+    'team.empty'               => 'No dedicated team set — all permitted roles can access this project.',
+    'team.missing_tree_right'  => 'no tree access',
+    'team.remove_btn'          => 'Remove from team',
+    'team.add_btn'             => 'Add to team',
+    'team.no_more_users'       => 'All users with tree access are already on the team.',
+    'team.no_access'           => 'No access to this project (team membership and tree rights required).',
+    'team.user_not_found'      => 'User not found.',
+    'team.user_no_tree_rights' => 'This user does not have access rights on this project\'s tree.',
+    'team.member_added'        => ':name has been added to the team.',
+    'team.member_removed'      => 'User has been removed from the team.',
+    'team.col_assignee'        => 'Assignee',
+    'team.free'                => 'free',
+    'team.claim_btn'           => 'Claim',
+    'team.release_btn'         => 'Release',
 ];

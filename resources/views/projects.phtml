@@ -103,6 +103,9 @@ $tr = $tr ?? static fn(string $k, array $p = []): string => \Genea\ChurchBookHtr
                 <span class="htr-badge"><?= $e($languages[$p->default_language] ?? $p->default_language) ?></span>
                 <span class="htr-badge"><?= $e($entryTypes[$p->default_entry_type] ?? $p->default_entry_type) ?></span>
                 <span class="htr-badge"><?= $e($tr('projects.pages_count', ['count' => (int) ($p->page_count ?? 0)])) ?></span>
+                <?php if (!empty($p->team_count)): ?>
+                  <span class="htr-badge" style="background:#ede9fe;color:#5b21b6" title="<?= $e($tr('team.title')) ?>">👥 <?= (int) $p->team_count ?></span>
+                <?php endif; ?>
               </div>
               <a class="htr-btn" href="<?= $e($moduleUrl('ProjectDetail', ['id' => $p->id, 'tree' => !empty($p->tree_name) ? $p->tree_name : $tree])) ?>"><?= $e($tr('btn.open')) ?></a>
             </div>

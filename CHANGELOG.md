@@ -1,5 +1,12 @@
 # Changelog – ChurchBook HTR Plugin (Webtrees)
 
+## [2.0.0-alpha.12] - 2026-12-29
+
+### Projekt-Teams & Bearbeiter-Markierung (Dokument & Block)
+
+- **Projekt-Teams (`Migrations.php`, `Repository.php`, `module.php`, `project_detail.phtml`, `projects.phtml`, `lang/de.php`, `lang/en.php`):** Neue Tabelle `htr_project_members`. Administratoren und Stammbaum-Manager können Webtrees-Benutzer mit Rechten auf dem Projekt-Stammbaum einem Projekt-Team hinzufügen oder entfernen (Benutzer ohne Stammbaum-Rechte werden ausgefiltert und serverseitig abgewiesen). Team-Mitglieder sehen alle Scans und Einträge des Projekts; Projekte ohne eigenes Team behalten das bisherige Rollen-Verhalten.
+- **Bearbeiter-Markierung pro Scan & Block (`Migrations.php`, `Repository.php`, `module.php`, `project_detail.phtml`, `editor.phtml`, `editor.js`):** Neue Spalten `assigned_user_id`, `assigned_user_name`, `assigned_at` auf `htr_pages` und `htr_blocks`. In der Seiten-Tabelle (`Bearbeiter/in`) sowie direkt im Editor über jedem Block (`#htr-claim-bar` + Initialen-Kürzel `[M]` im Block-Tab) lässt sich per Klick **Übernehmen** / **Freigeben** setzen — inkl. Warnung, wenn ein anderes Team-Mitglied den Block gerade bearbeitet.
+
 ## [2.0.0-alpha.11] - 2026-12-27
 
 ### Anleitungsseite, freie Modellwahl, Quellen-Bildanhang & Kurrent-/Taufdatum-Fixes

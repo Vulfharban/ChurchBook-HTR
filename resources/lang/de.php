@@ -252,4 +252,22 @@ return [
     'help.wf_3'                => 'Im Editor Block-Zoom öffnen (angedockt, per Mausrad zoombar, Höhe frei ziehbar). Schiefe Zeilen per orangen/blauen Anfassern nachführen und mit ↻ gezielt eine einzelne Zeile neu erkennen.',
     'help.wf_4'                => 'Text prüfen/korrigieren (Z1/Z2 → Text übernehmen), Felder aus Text erkennen, Personen / Eltern prüfen und In Webtrees einfügen (bestehende Personen werden nie überschrieben, nur Quellen ergänzt).',
     'help.wf_5'                => 'Ab 100 sauberen Zeilen im Projekt auf Trainingsdaten exportieren klicken und anschließend das eigene Basis-Modell webtrees-htr-base-v1 trainieren (Status siehe Einstellungen).',
+
+    // Team & work-claiming (project_detail.phtml, projects.phtml, module.php)
+    'team.title'               => 'Team (Mitarbeitende für dieses Projekt)',
+    'team.tree_rights_hint'    => 'Nur Webtrees-Benutzer mit Rechten auf dem Projekt-Stammbaum.',
+    'team.empty'               => 'Kein eigenes Team festgelegt — alle berechtigten Rollen sehen dieses Projekt.',
+    'team.missing_tree_right'  => 'kein Stammbaum-Recht',
+    'team.remove_btn'          => 'Aus Team entfernen',
+    'team.add_btn'             => 'Zum Team hinzufügen',
+    'team.no_more_users'       => 'Alle Benutzer mit Stammbaum-Rechten sind bereits im Team.',
+    'team.no_access'           => 'Kein Zugriff auf dieses Projekt (Team-Mitgliedschaft und Stammbaum-Rechte erforderlich).',
+    'team.user_not_found'      => 'Benutzer wurde nicht gefunden.',
+    'team.user_no_tree_rights' => 'Dieser Benutzer hat keine Rechte auf dem Stammbaum dieses Projekts.',
+    'team.member_added'        => ':name wurde zum Team hinzugefügt.',
+    'team.member_removed'      => 'Benutzer wurde aus dem Team entfernt.',
+    'team.col_assignee'        => 'Bearbeiter/in',
+    'team.free'                => 'frei',
+    'team.claim_btn'           => 'Übernehmen',
+    'team.release_btn'         => 'Freigeben',
 ];
