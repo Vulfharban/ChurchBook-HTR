@@ -18,8 +18,11 @@ Thumbs.db
 *.tmp
 /tmp/
 
-# HTR training cache / local datasets temporary files
+# HTR training cache / local datasets & private GEDCOM files
 /training/cache/
+/training/datasets/
+/training/*.ged
+/models/
 
 # Uploaded church book scans (v2)
 /storage/

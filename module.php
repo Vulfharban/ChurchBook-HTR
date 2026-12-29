@@ -86,7 +86,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
 
     public function customModuleAuthorName(): string
     {
-        return 'Christian Wolfrum';
+        return 'Vulfharban';
     }
 
     public function customModuleVersion(): string
