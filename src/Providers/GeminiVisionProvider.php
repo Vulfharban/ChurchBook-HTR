@@ -108,7 +108,8 @@ final class GeminiVisionProvider implements HtrProviderInterface
             . '4) ACHTUNG: Es kann lateinische Schrift (Antiqua, oft bei Monatsnamen, Formeln oder Eigennamen) direkt mit deutscher Kurrentschrift vermischt sein! '
             . '5) GEMINATIONSSTRICH / NASALSTRICH: Ein horizontaler Querstrich über dem Buchstaben m oder n bedeutet, dass der Buchstabe DOPPELT geschrieben ist (m̄ = mm, n̄ = nn, z. B. Pom̄erenings → Pommerenings). '
             . '6) GEBOHREN vs. GETAUFT: Verwechsle NIEMALS "gebohren"/"geb." (Geburt) mit "getauft"/"getaufft"/"get." (Taufe)! Die Abkürzung "get." steht in Kirchenbüchern immer für "getauft". '
-            . '7) Erstelle erst IM ANSCHLUSS im Feld "summary" eine kurze kontextbasierte Zusammenfassung des Eintrags (Wer, Wann, Eltern, Ort, Paten — getrennt von der strengen Transkription!). ';
+            . '7) HISTORISCHES ÿ: Die Schreibweise "ij" am Wortende (z. B. in Martij, Maij, Junij, Julij) steht für das y mit zwei Punkten (ÿ) — gib es direkt als ÿ aus (z. B. Martÿ, Maiÿ, Junÿ, Julÿ). '
+            . '8) Erstelle erst IM ANSCHLUSS im Feld "summary" eine kurze kontextbasierte Zusammenfassung des Eintrags (Wer, Wann, Eltern, Ort, Paten — getrennt von der strengen Transkription!). ';
 
         $entryHint = match ($entryType) {
             'heirat'       => 'Fokus Heirat (nicht alle Angaben sind immer vorhanden): Heiratsdatum (copulirt/getraut), Heiratsort, Bräutigam & Braut (inkl. ggf. Geburtsdatum/-ort), Beruf/Stand, Eltern der Brautleute (inkl. Herkunft, Alter, Datum), Trauzeugen/Testes (inkl. Alter, Beruf, Herkunft). WICHTIG: "Zeugen"/"Testes"/"Trauzeugen" sind Rollen-Schlüsselwörter (KEINE Personennamen).',
@@ -139,7 +140,22 @@ final class GeminiVisionProvider implements HtrProviderInterface
         );
 
         $decoded = $this->callJson($imagePath, $prompt);
-        return ['blocks' => is_array($decoded['blocks'] ?? null) ? $decoded['blocks'] : []];
+        $blocks = is_array($decoded['blocks'] ?? null) ? $decoded['blocks'] : [];
+        foreach ($blocks as &$blk) {
+            if (isset($blk['text']) && is_string($blk['text'])) {
+                $blk['text'] = (string) preg_replace('/ij\b/u', 'ÿ', $blk['text']);
+            }
+            if (isset($blk['lines']) && is_array($blk['lines'])) {
+                foreach ($blk['lines'] as &$ln) {
+                    if (isset($ln['text']) && is_string($ln['text'])) {
+                        $ln['text'] = (string) preg_replace('/ij\b/u', 'ÿ', $ln['text']);
+                    }
+                }
+                unset($ln);
+            }
+        }
+        unset($blk);
+        return ['blocks' => $blocks];
     }
 
     /**
