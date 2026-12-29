@@ -419,7 +419,12 @@ final class Repository
             ->where('htr_pages.project_id', $projectId)
             ->whereNotNull('htr_imports.user_id')
             ->groupBy('htr_imports.user_id', 'htr_imports.user_name', 'htr_imports.action')
-            ->selectRaw('htr_imports.user_id, htr_imports.user_name, htr_imports.action, COUNT(*) AS cnt')
+            ->select([
+                'htr_imports.user_id',
+                'htr_imports.user_name',
+                'htr_imports.action',
+                DB::raw('COUNT(*) AS cnt'),
+            ])
             ->get()
             ->all();
     }
