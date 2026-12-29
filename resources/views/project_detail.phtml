@@ -538,9 +538,28 @@ $tr = $tr ?? static fn(string $k, array $p = []): string => \Genea\ChurchBookHtr
         };
 
         pagesEl.appendChild(makeBtn('‹', curPage - 1, curPage <= 1, false));
-        for (let p = 1; p <= totalPages; p++) {
-          pagesEl.appendChild(makeBtn(String(p), p, false, p === curPage));
+        const pageNums = [];
+        if (totalPages <= 9) {
+          for (let p = 1; p <= totalPages; p++) pageNums.push(p);
+        } else {
+          pageNums.push(1);
+          const winStart = Math.max(2, curPage - 2);
+          const winEnd = Math.min(totalPages - 1, curPage + 2);
+          if (winStart > 2) pageNums.push('...');
+          for (let p = winStart; p <= winEnd; p++) pageNums.push(p);
+          if (winEnd < totalPages - 1) pageNums.push('...');
+          pageNums.push(totalPages);
         }
+        pageNums.forEach((item) => {
+          if (item === '...') {
+            const ell = document.createElement('span');
+            ell.textContent = '…';
+            ell.style.cssText = 'font-size:12px;color:#647084;padding:0 3px';
+            pagesEl.appendChild(ell);
+          } else {
+            pagesEl.appendChild(makeBtn(String(item), item, false, item === curPage));
+          }
+        });
         pagesEl.appendChild(makeBtn('›', curPage + 1, curPage >= totalPages, false));
 
         if (rangeEl) {
