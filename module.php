@@ -2742,8 +2742,10 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             $result['message'] = trim((string) ($result['message'] ?? '')) . " (Bildanhang {$attachedMedia['xref']}, {$kb} KB)";
         }
         if (!empty($result['success']) && $blockId > 0) {
-            $repo->recordImport($blockId, (string) $result['target_type'], (string) $result['xref'], (string) $result['action']);
-            HtrLogger::info(__DIR__, 'Import', "Eintrag ({$entryType}) übernommen", ['block_id' => $blockId, 'xref' => $result['xref'] ?? '']);
+            $importUid = Auth::user()->id();
+            $importUname = $this->currentUserDisplayName();
+            $repo->recordImport($blockId, (string) $result['target_type'], (string) $result['xref'], (string) $result['action'], $importUid, $importUname);
+            HtrLogger::info(__DIR__, 'Import', "Eintrag ({$entryType}) übernommen", ['block_id' => $blockId, 'xref' => $result['xref'] ?? '', 'user' => $importUname, 'action' => $result['action'] ?? '']);
         } elseif (empty($result['success'])) {
             HtrLogger::warn(__DIR__, 'Import', (string) ($result['error'] ?? 'Import fehlgeschlagen'), ['block_id' => $blockId, 'entry_type' => $entryType]);
         }
@@ -2853,12 +2855,14 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
                 ? (trim($uObj->realName()) !== '' ? trim($uObj->realName()) : $uObj->userName())
                 : ($fallbackName !== '' ? $fallbackName : ('User #' . $uid));
             $userMap[$uid] = (object) [
-                'user_id'       => $uid,
-                'name'          => $name,
-                'user_name'     => $uObj !== null ? $uObj->userName() : '',
-                'projects'      => [],
-                'active_pages'  => 0,
-                'active_blocks' => 0,
+                'user_id'         => $uid,
+                'name'            => $name,
+                'user_name'       => $uObj !== null ? $uObj->userName() : '',
+                'projects'        => [],
+                'active_pages'    => 0,
+                'active_blocks'   => 0,
+                'imports_created' => 0,
+                'imports_updated' => 0,
             ];
         };
 
@@ -2952,6 +2956,19 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
                         'assigned_user_name' => $bAssName !== '' ? $bAssName : $userMap[$bAssId]->name,
                         'assigned_at'        => $blk->assigned_at ?? null,
                     ];
+                }
+            }
+
+            foreach ($repo->listImportStatsForProject((int) $p->id) as $imp) {
+                $impUid = (int) ($imp->user_id ?? 0);
+                $impUname = (string) ($imp->user_name ?? '');
+                if ($impUid > 0) {
+                    $ensureUser($impUid, $impUname);
+                    if ((string) ($imp->action ?? '') === 'created') {
+                        $userMap[$impUid]->imports_created++;
+                    } else {
+                        $userMap[$impUid]->imports_updated++;
+                    }
                 }
             }
         }

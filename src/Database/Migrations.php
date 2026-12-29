@@ -260,12 +260,19 @@ final class Migrations
                 $table->string('target_type', 32); // individual | family
                 $table->string('xref', 64);
                 $table->string('action', 32); // created | linked | appended
+                $table->unsignedBigInteger('user_id')->nullable()->index();
+                $table->string('user_name', 120)->nullable();
                 $table->timestamp('imported_at')->nullable();
 
                 $table->foreign('block_id')
                     ->references('id')
                     ->on('htr_blocks')
                     ->onDelete('cascade');
+            });
+        } elseif (!$schema->hasColumn('htr_imports', 'user_id')) {
+            $schema->table('htr_imports', static function (Blueprint $table): void {
+                $table->unsignedBigInteger('user_id')->nullable()->index()->after('action');
+                $table->string('user_name', 120)->nullable()->after('user_id');
             });
         }
 

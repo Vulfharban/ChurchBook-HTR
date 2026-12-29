@@ -286,6 +286,8 @@ return [
     'team_page.col_projects'       => 'Projects (Team)',
     'team_page.col_active_pages'   => 'Active scans',
     'team_page.col_active_blocks'  => 'Active blocks',
+    'team_page.col_created'        => 'Created',
+    'team_page.col_updated'        => 'Updated',
     'team_page.col_status'         => 'Status',
     'team_page.status_working'     => 'working',
     'team_page.status_free'        => 'free',

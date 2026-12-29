@@ -377,19 +377,50 @@ final class Repository
         }
     }
 
-    public function recordImport(int $blockId, string $targetType, string $xref, string $action): void
-    {
-        DB::table('htr_imports')->insert([
+    public function recordImport(
+        int $blockId,
+        string $targetType,
+        string $xref,
+        string $action,
+        ?int $userId = null,
+        ?string $userName = null
+    ): void {
+        $row = [
             'block_id'    => $blockId,
             'target_type' => $targetType,
             'xref'        => $xref,
             'action'      => $action,
             'imported_at' => date('Y-m-d H:i:s'),
-        ]);
+        ];
+        if (DB::schema()->hasColumn('htr_imports', 'user_id')) {
+            $row['user_id'] = $userId;
+            $row['user_name'] = $userName !== null ? mb_substr(trim($userName), 0, 120) : null;
+        }
+        DB::table('htr_imports')->insert($row);
         DB::table('htr_blocks')->where('id', $blockId)->update([
             'status'     => 'imported',
             'updated_at' => date('Y-m-d H:i:s'),
         ]);
+    }
+
+    /**
+     * Aggregated import counts per user for a project (single JOIN query).
+     *
+     * @return array<int, object>
+     */
+    public function listImportStatsForProject(int $projectId): array
+    {
+        if (!DB::schema()->hasColumn('htr_imports', 'user_id')) {
+            return [];
+        }
+        return DB::table('htr_imports')
+            ->join('htr_blocks', 'htr_blocks.id', '=', 'htr_imports.block_id')
+            ->join('htr_pages', 'htr_pages.id', '=', 'htr_blocks.page_id')
+            ->where('htr_pages.project_id', $projectId)
+            ->whereNotNull('htr_imports.user_id')
+            ->select(['htr_imports.user_id', 'htr_imports.user_name', 'htr_imports.action'])
+            ->get()
+            ->all();
     }
 
     public function getSetting(string $key, string $default = ''): string

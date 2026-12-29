@@ -130,6 +130,8 @@ $tr = $tr ?? static fn(string $k, array $p = []): string => \Genea\ChurchBookHtr
                 <th><?= $e($tr('team_page.col_projects')) ?></th>
                 <th><?= $e($tr('team_page.col_active_pages')) ?></th>
                 <th><?= $e($tr('team_page.col_active_blocks')) ?></th>
+                <th><?= $e($tr('team_page.col_created')) ?></th>
+                <th><?= $e($tr('team_page.col_updated')) ?></th>
                 <th><?= $e($tr('team_page.col_status')) ?></th>
               </tr>
             </thead>
@@ -156,6 +158,8 @@ $tr = $tr ?? static fn(string $k, array $p = []): string => \Genea\ChurchBookHtr
                   </td>
                   <td><?= (int) $us->active_pages ?></td>
                   <td><?= (int) $us->active_blocks ?></td>
+                  <td><strong><?= (int) ($us->imports_created ?? 0) ?></strong></td>
+                  <td><strong><?= (int) ($us->imports_updated ?? 0) ?></strong></td>
                   <td>
                     <span class="htr-badge" style="background:<?= $isBusy ? '#fef3c7;color:#92400e' : '#dcfce7;color:#166534' ?>">
                       <?= $e($tr($isBusy ? 'team_page.status_working' : 'team_page.status_free')) ?>
