@@ -1411,20 +1411,21 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             return ['success' => false, 'error' => 'Die hochgeladene Datei ist kein gültiges Bild.'];
         }
 
-        $chain = ProviderChain::fromSettings($repo, __DIR__);
+        // Instant upload workflow (no slow LLM call during upload!):
+        // 1. Determine layout locally via requested type or aspect-ratio heuristic (< 1 ms)
+        // 2. Pre-segment blocks immediately with fast PHP-GD (~200 ms)
+        // 3. Always open LayoutConfirm so blocks can be reviewed/adjusted before OCR starts
         if ($requestedLayout === 'auto') {
-            $analysis = $chain->analyzeLayout($target, $language, $entryType);
-            $layoutType = $analysis['layout_type'];
-            $confidence = (float) $analysis['confidence'];
-            $splitRatio = (float) $analysis['split_ratio'];
-            $confirmed  = $confidence >= 0.80;
-            $provider   = $analysis['provider'];
+            $ratio = $imgSize[0] / max(1, $imgSize[1]);
+            $layoutType = $ratio >= 1.28 ? 'double_lr' : 'single';
+            $confidence = $ratio >= 1.28 ? 0.85 : 0.75;
+            $splitRatio = 0.5;
+            $provider   = 'php-gd';
         } else {
             $layoutType = $requestedLayout;
             $confidence = 1.0;
             $splitRatio = 0.5;
-            $confirmed  = true;
-            $provider   = 'manual';
+            $provider   = 'php-gd';
         }
 
         $pageId = $repo->createPage([
@@ -1437,18 +1438,41 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             'entry_type'        => $entryType,
             'layout_type'       => $layoutType,
             'layout_confidence' => $confidence,
-            'layout_confirmed'  => $confirmed,
+            'layout_confirmed'  => false,
             'split_ratio'       => $splitRatio,
-            'status'            => $confirmed ? 'recognizing' : 'layout_pending',
+            'status'            => 'layout_pending',
             'provider_used'     => $provider,
         ]);
 
-        if (!$confirmed) {
-            return ['success' => true, 'redirect' => $this->moduleUrl('LayoutConfirm', ['page_id' => $pageId, 'tree' => $tree])];
+        // Pre-populate blocks immediately with fast PHP-GD so the user can adjust them right away
+        try {
+            $preBlocks = (new BlockSegmenter())->detectBlocks($target, $layoutType, $splitRatio, 0.0, 0.0);
+            if ($preBlocks !== []) {
+                $toSave = [];
+                foreach (array_values($preBlocks) as $i => $pb) {
+                    $side = (string) ($pb['side'] ?? 'full');
+                    $toSave[] = [
+                        'side'         => $side,
+                        'column_index' => $side === 'right' ? 1 : 0,
+                        'sort_order'   => $i,
+                        'entry_type'   => $entryType,
+                        'x'            => (float) ($pb['x'] ?? 0.0),
+                        'y'            => (float) ($pb['y'] ?? 0.0),
+                        'w'            => (float) ($pb['w'] ?? 0.4),
+                        'h'            => (float) ($pb['h'] ?? 0.1),
+                        'text'         => '',
+                        'confidence'   => 0.85,
+                        'lines'        => [],
+                        'entities'     => [],
+                    ];
+                }
+                $repo->saveRecognizedBlocks($pageId, $toSave);
+            }
+        } catch (\Throwable $e) {
+            HtrLogger::warn(__DIR__, 'UploadSegment', $e->getMessage(), ['page_id' => $pageId]);
         }
 
-        $this->runRecognition($repo, $pageId, $chain);
-        return ['success' => true, 'redirect' => $this->moduleUrl('Editor', ['page_id' => $pageId, 'tree' => $tree])];
+        return ['success' => true, 'redirect' => $this->moduleUrl('LayoutConfirm', ['page_id' => $pageId, 'tree' => $tree])];
     }
 
     public function getLayoutConfirmAction(ServerRequestInterface $request): ResponseInterface
