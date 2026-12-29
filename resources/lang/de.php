@@ -83,6 +83,12 @@ return [
     'detail.btn_editor'        => 'Editor öffnen',
     'detail.btn_recognize'     => 'Erkennen',
     'detail.btn_delete_page'   => 'Seite löschen',
+    'detail.unc_title'         => 'Einträge mit unsicheren / nicht lesbaren Zeichen (:count)',
+    'detail.unc_empty'         => 'Keine Einträge mit unsicheren oder nicht lesbaren Markern ([?], [??], ..., Wort?) vorhanden.',
+    'detail.unc_intro'         => 'Alle gespeicherten Blöcke dieses Projekts, die noch Platzhalter wie [?], [??], ... oder Wort? enthalten. Klicke auf „Editor öffnen“, um direkt zum Block zu springen.',
+    'detail.unc_col_block'     => 'Block',
+    'detail.unc_col_tokens'    => 'Markierte Stellen',
+    'detail.unc_col_excerpt'   => 'Textauszug',
 
     // Layout confirm (layout_confirm.phtml)
     'layout.title'             => 'Seitenaufteilung bestätigen oder anpassen',

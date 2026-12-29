@@ -265,6 +265,49 @@ $tr = $tr ?? static fn(string $k, array $p = []): string => \Genea\ChurchBookHtr
         </table>
       <?php endif; ?>
     </div>
+
+    <div class="htr-card">
+      <h2 style="margin-top:0;font-size:17px"><?= $e($tr('detail.unc_title', ['count' => count($uncertainBlocks ?? [])])) ?></h2>
+      <?php if (empty($uncertainBlocks)): ?>
+        <p style="color:#166534;font-size:13px;margin:0">✅ <?= $e($tr('detail.unc_empty')) ?></p>
+      <?php else: ?>
+        <p style="color:#647084;font-size:13px;margin-top:0"><?= $e($tr('detail.unc_intro')) ?></p>
+        <div style="overflow-x:auto">
+          <table class="htr-table">
+            <thead>
+              <tr>
+                <th><?= $e($tr('detail.col_file')) ?></th>
+                <th><?= $e($tr('detail.unc_col_block')) ?></th>
+                <th><?= $e($tr('detail.col_status')) ?></th>
+                <th><?= $e($tr('detail.unc_col_tokens')) ?></th>
+                <th><?= $e($tr('detail.unc_col_excerpt')) ?></th>
+                <th><?= $e($tr('detail.col_action')) ?></th>
+              </tr>
+            </thead>
+            <tbody>
+              <?php foreach ($uncertainBlocks as $ub): ?>
+                <tr>
+                  <td><?= $e($ub->filename) ?></td>
+                  <td><code>#<?= (int) $ub->block_no ?> (<?= $e($ub->side) ?>)</code></td>
+                  <td><span class="htr-badge"><?= $e($ub->status) ?></span></td>
+                  <td>
+                    <div style="display:flex;gap:4px;flex-wrap:wrap">
+                      <?php foreach ($ub->tokens as $tok): ?>
+                        <span class="htr-badge" style="background:#ffedd5;color:#9a3412"><?= $e($tok) ?></span>
+                      <?php endforeach; ?>
+                    </div>
+                  </td>
+                  <td style="font-size:12px;color:#334155;max-width:320px"><?= $e($ub->excerpt) ?></td>
+                  <td style="white-space:nowrap">
+                    <a class="htr-btn" style="padding:4px 9px;font-size:12px" href="<?= $e($moduleUrl('Editor', ['page_id' => $ub->page_id, 'block_id' => $ub->block_id, 'tree' => $tree])) ?>"><?= $e($tr('detail.btn_editor')) ?></a>
+                  </td>
+                </tr>
+              <?php endforeach; ?>
+            </tbody>
+          </table>
+        </div>
+      <?php endif; ?>
+    </div>
   </div>
 
   <script>

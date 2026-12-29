@@ -83,6 +83,12 @@ return [
     'detail.btn_editor'        => 'Open editor',
     'detail.btn_recognize'     => 'Recognize',
     'detail.btn_delete_page'   => 'Delete page',
+    'detail.unc_title'         => 'Entries with uncertain / unreadable characters (:count)',
+    'detail.unc_empty'         => 'No entries containing uncertain or unreadable markers ([?], [??], ..., Word?).',
+    'detail.unc_intro'         => 'All saved blocks in this project still containing placeholders such as [?], [??], ... or Word?. Click "Open editor" to jump straight to that block.',
+    'detail.unc_col_block'     => 'Block',
+    'detail.unc_col_tokens'    => 'Marked tokens',
+    'detail.unc_col_excerpt'   => 'Excerpt',
 
     // Layout confirm (layout_confirm.phtml)
     'layout.title'             => 'Confirm or adjust page layout',

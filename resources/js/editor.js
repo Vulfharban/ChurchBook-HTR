@@ -6,6 +6,10 @@
 
   const blocks = cfg.blocks || [];
   let activeIndex = 0;
+  if (cfg.initialBlockId && Number(cfg.initialBlockId) > 0) {
+    const foundIdx = blocks.findIndex((b) => Number(b.id) === Number(cfg.initialBlockId));
+    if (foundIdx >= 0) activeIndex = foundIdx;
+  }
   let drawMode = false;
 
   const overlay = document.getElementById('htr-overlay');

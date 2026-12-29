@@ -230,6 +230,7 @@ $tr = $tr ?? static fn(string $k, array $p = []): string => \Genea\ChurchBookHtr
   <script>
     window.HTR_EDITOR = {
       pageId: <?= (int) $page->id ?>,
+      initialBlockId: <?= (int) ($initialBlockId ?? 0) ?>,
       blocks: <?= $blocksJson ?>,
       entryTypes: <?= json_encode($entryTypes, JSON_UNESCAPED_UNICODE) ?>,
       tree: <?= json_encode($tree) ?>,

@@ -539,6 +539,32 @@ final class Repository
     }
 
     /**
+     * Fetches all blocks with text for a project in a single JOIN query (used for uncertain-entry review list).
+     *
+     * @return array<int, object>
+     */
+    public function listBlocksForProject(int $projectId): array
+    {
+        return DB::table('htr_blocks')
+            ->join('htr_pages', 'htr_pages.id', '=', 'htr_blocks.page_id')
+            ->where('htr_pages.project_id', $projectId)
+            ->orderBy('htr_pages.id')
+            ->orderBy('htr_blocks.sort_order')
+            ->select([
+                'htr_blocks.id',
+                'htr_blocks.page_id',
+                'htr_blocks.sort_order',
+                'htr_blocks.side',
+                'htr_blocks.entry_type',
+                'htr_blocks.status',
+                'htr_blocks.corrected_text',
+                'htr_pages.filename',
+            ])
+            ->get()
+            ->all();
+    }
+
+    /**
      * Fetches all currently assigned blocks for a project in a single JOIN query (avoids N+1 in getTeamAction).
      *
      * @return array<int, object>

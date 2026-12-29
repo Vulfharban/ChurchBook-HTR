@@ -42,6 +42,7 @@ use Genea\ChurchBookHtr\Providers\ProviderChain;
 use Genea\ChurchBookHtr\Services\BaptismImporter;
 use Genea\ChurchBookHtr\Services\BlockMediaAttachment;
 use Genea\ChurchBookHtr\Services\BlockSegmenter;
+use Genea\ChurchBookHtr\Services\CitationFormatter;
 use Genea\ChurchBookHtr\Services\DuplicateChecker;
 use Genea\ChurchBookHtr\Services\EntityExtractor;
 use Genea\ChurchBookHtr\Services\EntryImporter;
@@ -974,12 +975,36 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             }
         }
 
+        $uncertainBlocks = [];
+        foreach ($repo->listBlocksForProject($id) as $ub) {
+            $txt = trim((string) ($ub->corrected_text ?? ''));
+            if ($txt === '') {
+                continue;
+            }
+            $tokens = CitationFormatter::findUncertainTokens($txt);
+            if ($tokens === []) {
+                continue;
+            }
+            $flat = (string) preg_replace('/\s+/u', ' ', $txt);
+            $uncertainBlocks[] = (object) [
+                'block_id' => (int) $ub->id,
+                'page_id'  => (int) $ub->page_id,
+                'filename' => (string) $ub->filename,
+                'block_no' => ((int) ($ub->sort_order ?? 0)) + 1,
+                'side'     => (string) ($ub->side ?? 'full'),
+                'status'   => (string) ($ub->status ?? 'detected'),
+                'tokens'   => $tokens,
+                'excerpt'  => mb_substr($flat, 0, 140) . (mb_strlen($flat, 'UTF-8') > 140 ? '…' : ''),
+            ];
+        }
+
         $html = $this->renderView('project_detail', [
-            'title'          => $project->name,
-            'tree'           => $effectiveTree,
-            'project'        => $project,
-            'pages'          => $repo->listPages($id),
-            'teamMembers'    => $teamMembers,
+            'title'           => $project->name,
+            'tree'            => $effectiveTree,
+            'project'         => $project,
+            'pages'           => $repo->listPages($id),
+            'uncertainBlocks' => $uncertainBlocks,
+            'teamMembers'     => $teamMembers,
             'availableUsers' => $availableUsers,
             'canManageTeam'  => $canManageTeam,
             'currentUserId'  => Auth::user()->id(),
@@ -1769,6 +1794,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             'imageUrl'        => $this->moduleUrl('ScanImage', ['page_id' => $pageId, 'tree' => $tree]),
             'entryTypes'      => EntryTypes::ALL,
             'canImport'       => $canImport,
+            'initialBlockId'  => Validator::queryParams($request)->integer('block_id', 0),
             'currentUserId'   => $curUid,
             'currentUserName' => $curUname,
         ]);
