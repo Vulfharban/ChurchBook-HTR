@@ -10,11 +10,14 @@ namespace Genea\ChurchBookHtr\Domain;
 final class Languages
 {
     public const ALL = [
-        'de_kurrent'    => ['label' => 'Deutsch (Kurrent)', 'script' => 'Kurrent', 'lang' => 'de'],
-        'de_suetterlin' => ['label' => 'Deutsch (Sütterlin)', 'script' => 'Sütterlin', 'lang' => 'de'],
-        'pl'            => ['label' => 'Polnisch', 'script' => 'Latein/Polnisch', 'lang' => 'pl'],
-        'la'            => ['label' => 'Latein', 'script' => 'Latein', 'lang' => 'la'],
-        'ru'            => ['label' => 'Russisch (Kyrillisch)', 'script' => 'Kyrillisch', 'lang' => 'ru'],
+        'de_kurrent'       => ['label' => 'Deutsch (Kurrent)', 'script' => 'Kurrent', 'lang' => 'de'],
+        'de_kurrent_la'    => ['label' => 'Deutsch (Kurrent) + Latein', 'script' => 'Kurrent/Latein', 'lang' => 'de'],
+        'de_suetterlin'    => ['label' => 'Deutsch (Sütterlin)', 'script' => 'Sütterlin', 'lang' => 'de'],
+        'de_suetterlin_la' => ['label' => 'Deutsch (Sütterlin) + Latein', 'script' => 'Sütterlin/Latein', 'lang' => 'de'],
+        'pl'               => ['label' => 'Polnisch', 'script' => 'Polnisch', 'lang' => 'pl'],
+        'pl_la'            => ['label' => 'Polnisch + Latein', 'script' => 'Polnisch/Latein', 'lang' => 'pl'],
+        'la'               => ['label' => 'Latein', 'script' => 'Latein', 'lang' => 'la'],
+        'ru'               => ['label' => 'Russisch (Kyrillisch)', 'script' => 'Kyrillisch', 'lang' => 'ru'],
     ];
 
     public static function isValid(string $code): bool

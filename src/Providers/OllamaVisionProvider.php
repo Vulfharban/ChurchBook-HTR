@@ -120,13 +120,22 @@ final class OllamaVisionProvider implements HtrProviderInterface
             . '7) HISTORISCHES ÿ: Die Schreibweise "ij" am Wortende (z. B. in Martij, Maij, Junij, Julij) steht für das y mit zwei Punkten (ÿ) — gib es direkt als ÿ aus (z. B. Martÿ, Maiÿ, Junÿ, Julÿ). '
             . '8) Erstelle erst IM ANSCHLUSS im Feld "summary" eine kurze kontextbasierte Zusammenfassung des Eintrags (Wer, Wann, Eltern, Ort, Paten — getrennt von der strengen Transkription!). ';
 
-        $entryHint = match ($entryType) {
-            'heirat'       => 'Fokus Heirat (nicht alle Angaben sind immer vorhanden): Heiratsdatum (copulirt/getraut), Heiratsort, Bräutigam & Braut (inkl. ggf. Geburtsdatum/-ort), Beruf/Stand, Eltern der Brautleute (inkl. Herkunft, Alter, Datum), Trauzeugen/Testes (inkl. Alter, Beruf, Herkunft). WICHTIG: "Zeugen"/"Testes"/"Trauzeugen" sind Rollen-Schlüsselwörter (KEINE Personennamen).',
-            'beerdigung'   => 'Fokus Beerdigung (je nach Alter sehr unterschiedlich): Sterbe- & Begräbnisdatum (gestorben/begraben/sepult.), Verstorbene/r, angegebenes Alter, Beruf/Stand, Herkunft/Geburtsort, Eltern mit Herkunft, Ehepartner/Witwe(r), Zeugen (mit Alter, Beruf, Herkunft). WICHTIG: "Zeugen"/"Testes" sind Rollen-Schlüsselwörter (KEINE Personennamen).',
-            'konfirmation' => 'Fokus Konfirmation: Konfirmationsdatum (konfirmiert/confirmirt), Konfirmand/in, Vater, Ort.',
-            'allegata'     => 'Fokus Allegata (Ehe-Beilagen): Dokumentdatum, Bräutigam & Braut, Herkunft, Zeugen, amtliche Vermerke (oft Kurrent + Latein gemischt).',
-            default        => 'Fokus Taufe: Geburts- & Taufdatum (gebohren/geb. vs. getaufft/getauft/get./dito — NICHT vertauschen!), Täufling, Eltern, Beruf, Ort, Taufpaten und ggf. Zeugen. WICHTIG: "Paten", "Pathen", "Gefattern", "Gevattern", "Zeugen", "Testes" sind Rollen-Schlüsselwörter (KEINE Personennamen!) — die tatsächlichen Namen folgen erst danach.',
+        $scriptHint = match ($language) {
+            'de_kurrent_la'    => 'SPRACHMIX DEUTSCH (KURRENT) + LATEIN: Fließtext in deutscher Kurrent, Monatsnamen/Formeln/Vornamen oft in lateinischer Antiqua. Lateinische Abkürzungen exakt beibehalten. ',
+            'de_suetterlin_la' => 'SPRACHMIX DEUTSCH (SÜTTERLIN) + LATEIN: Fließtext in Sütterlin, Monatsnamen/Formeln/Eigennamen oft in lateinischer Antiqua. Lateinische Abkürzungen exakt beibehalten. ',
+            'pl_la'            => 'SPRACHMIX POLNISCH + LATEIN: Polnische Diakritika (ą ć ę ł ń ó ś ź ż) exakt erhalten — nicht eindeutschen! Lateinische Formeln/Abkürzungen exakt beibehalten. ',
+            'pl'               => 'POLNISCH: Diakritika (ą ć ę ł ń ó ś ź ż) exakt erhalten — nicht eindeutschen! ',
+            default            => '',
         };
+
+        $entryHint = match ($entryType) {
+            'heirat'       => 'Fokus Heirat (nicht alle Angaben sind immer vorhanden; variable Reihenfolge): Heiratsdatum (copulirt/cop./getraut/despons.), Heiratsort, Bräutigam & Braut (sponsus/sponsa, ggf. Geburtsdatum/-ort), Beruf/Stand, Eltern der Brautleute (fil./filia, rel./viduus/vidua, Herkunft, Alter, Datum), Trauzeugen/Testes (test., Alter, Beruf, Herkunft). WICHTIG: "Zeugen"/"Testes"/"Trauzeugen" sind Rollen-Schlüsselwörter (KEINE Personennamen).',
+            'beerdigung'   => 'Fokus Beerdigung (je nach Alter sehr unterschiedlich; variable Reihenfolge): Sterbe- & Begräbnisdatum (gestorben/obiit/def./begraben/sep./sepult.), Verstorbene/r, angegebenes Alter (alt/aet./ann./inf.), Beruf/Stand, Herkunft/Geburtsort, Eltern mit Herkunft (fil./filia/prol.), Ehepartner/Witwe(r) (ux./mar./vid./vidua/viduus/rel.), Zeugen (test.). WICHTIG: "Zeugen"/"Testes" sind Rollen-Schlüsselwörter (KEINE Personennamen).',
+            'konfirmation' => 'Fokus Konfirmation: Konfirmationsdatum (konfirmiert/confirmirt/conf.), Konfirmand/in, Vater (fil./filia), Alter (aet./ann.), Ort.',
+            'allegata'     => 'Fokus Allegata (Ehe-Beilagen): Dokumentdatum, Bräutigam & Braut, Herkunft, Zeugen (test.), amtliche Vermerke (oft Kurrent + Latein gemischt).',
+            default        => 'Fokus Taufe: Geburts- & Taufdatum (gebohren/geb./nat. vs. getaufft/getauft/get./bapt./dito — NICHT vertauschen!), Täufling, Eltern (pat./mat./fil./filia), Beruf, Ort, Taufpaten (patr./compatr.) und ggf. Zeugen (test.). WICHTIG: "Paten", "Pathen", "Gefattern", "Gevattern", "Zeugen", "Testes" sind Rollen-Schlüsselwörter (KEINE Personennamen!) — die tatsächlichen Namen folgen erst danach.',
+        };
+        $entryHint = $scriptHint . $entryHint;
 
         // Fast, compact mode for cropped single blocks (avoids JSON truncation on 7B local models).
         // Line splits and structured entities are extracted cleanly from the returned text.

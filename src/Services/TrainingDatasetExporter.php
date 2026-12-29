@@ -18,11 +18,14 @@ use Illuminate\Database\Capsule\Manager as DB;
 final class TrainingDatasetExporter
 {
     public const SCRIPT_MAP = [
-        'de_kurrent'    => 'kurrent',
-        'de_suetterlin' => 'suetterlin',
-        'pl'            => 'polish',
-        'la'            => 'latin',
-        'ru'            => 'cyrillic',
+        'de_kurrent'       => 'kurrent',
+        'de_kurrent_la'    => 'kurrent',
+        'de_suetterlin'    => 'suetterlin',
+        'de_suetterlin_la' => 'suetterlin',
+        'pl'               => 'polish',
+        'pl_la'            => 'polish',
+        'la'               => 'latin',
+        'ru'               => 'cyrillic',
     ];
 
     public function __construct(

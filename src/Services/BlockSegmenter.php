@@ -58,9 +58,30 @@ final class BlockSegmenter
         $mR = max(0.0, min(0.4, $marginRight));
 
         $regions = [];
-        if (in_array($layoutType, ['double_lr', 'two_col'], true)) {
+        if ($layoutType === 'double_lr') {
             $regions[] = ['side' => 'left',  'x0' => $mL, 'x1' => max($mL + 0.05, $split - 0.015)];
             $regions[] = ['side' => 'right', 'x0' => min(0.95, $split + 0.015), 'x1' => max($split + 0.06, 1.0 - $mR)];
+        } elseif ($layoutType === 'two_col') {
+            // Double page with 2 columns per page (4 columns total)
+            $lEnd = max($mL + 0.10, $split - 0.015);
+            $lMid = ($mL + $lEnd) / 2.0;
+            $rStart = min(0.90, $split + 0.015);
+            $rEnd = max($rStart + 0.10, 1.0 - $mR);
+            $rMid = ($rStart + $rEnd) / 2.0;
+            $regions[] = ['side' => 'left',  'x0' => $mL,           'x1' => $lMid - 0.005];
+            $regions[] = ['side' => 'left',  'x0' => $lMid + 0.005, 'x1' => $lEnd];
+            $regions[] = ['side' => 'right', 'x0' => $rStart,       'x1' => $rMid - 0.005];
+            $regions[] = ['side' => 'right', 'x0' => $rMid + 0.005, 'x1' => $rEnd];
+        } elseif ($layoutType === 'blocks') {
+            // Auto-detect vertical column gutters for tabular forms / free block grids
+            $cols = $this->detectVerticalColumns($im, $iw, $ih, $mL, 1.0 - $mR);
+            foreach ($cols as [$cx0, $cx1]) {
+                $side = (($cx0 + $cx1) / 2.0) < $split ? 'left' : 'right';
+                if (count($cols) === 1) {
+                    $side = 'full';
+                }
+                $regions[] = ['side' => $side, 'x0' => $cx0, 'x1' => $cx1];
+            }
         } else {
             $regions[] = ['side' => 'full',  'x0' => $mL, 'x1' => max($mL + 0.05, 1.0 - $mR)];
         }
@@ -79,6 +100,100 @@ final class BlockSegmenter
 
         unset($im);
         return $blocks;
+    }
+
+    /**
+     * Detects vertical whitespace column gutters inside [$x0Norm, $x1Norm] using vertical ink projection.
+     * Falls back to the single input range if no clear column separator is found.
+     *
+     * @return array<int, array{0:float, 1:float}>
+     */
+    private function detectVerticalColumns(\GdImage $im, int $iw, int $ih, float $x0Norm, float $x1Norm): array
+    {
+        $px0 = max(0, (int) floor($x0Norm * $iw));
+        $px1 = min($iw - 1, (int) ceil($x1Norm * $iw));
+        $rw = $px1 - $px0;
+        if ($rw < 80) {
+            return [[$x0Norm, $x1Norm]];
+        }
+
+        $y0 = (int) ($ih * 0.08);
+        $y1 = (int) ($ih * 0.92);
+        $stepY = max(1, (int) floor(($y1 - $y0) / 220));
+        $stepX = max(1, (int) floor($rw / 240));
+
+        // Estimate background luminance
+        $bgSamples = [];
+        for ($y = $y0; $y < $y1; $y += max($stepY, (int) floor(($y1 - $y0) / 30))) {
+            for ($x = $px0; $x <= $px1; $x += max($stepX, (int) floor($rw / 30))) {
+                $rgb = imagecolorat($im, $x, $y);
+                $bgSamples[] = (int) (((($rgb >> 16) & 0xFF) * 299 + (($rgb >> 8) & 0xFF) * 587 + ($rgb & 0xFF) * 114) / 1000);
+            }
+        }
+        sort($bgSamples);
+        $bgLum = $bgSamples !== [] ? $bgSamples[(int) floor(count($bgSamples) * 0.75)] : 220;
+        $inkCutoff = max(90, min(195, (int) round($bgLum * 0.74)));
+
+        $colInk = [];
+        $colXs = [];
+        for ($x = $px0; $x <= $px1; $x += $stepX) {
+            $dark = 0;
+            $samples = 0;
+            for ($y = $y0; $y < $y1; $y += $stepY) {
+                $rgb = imagecolorat($im, $x, $y);
+                $lum = ((($rgb >> 16) & 0xFF) * 299 + (($rgb >> 8) & 0xFF) * 587 + ($rgb & 0xFF) * 114) / 1000;
+                if ($lum < $inkCutoff) {
+                    $dark++;
+                }
+                $samples++;
+            }
+            $colInk[] = $samples > 0 ? ($dark / $samples) : 0.0;
+            $colXs[] = $x;
+        }
+
+        $nCols = count($colInk);
+        if ($nCols < 20) {
+            return [[$x0Norm, $x1Norm]];
+        }
+        $sorted = $colInk;
+        sort($sorted);
+        $p15 = $sorted[(int) floor($nCols * 0.15)];
+        $p85 = $sorted[(int) floor($nCols * 0.85)];
+        $gutterThr = $p15 + max(0.012, ($p85 - $p15) * 0.18);
+        $minGutterSteps = max(3, (int) round($nCols * 0.018));
+
+        $ranges = [];
+        $inInk = false;
+        $startX = $px0;
+        $gutterLen = 0;
+        $gutterStartX = $px0;
+        for ($i = 0; $i < $nCols; $i++) {
+            if ($colInk[$i] > $gutterThr) {
+                if (!$inInk) {
+                    $inInk = true;
+                    $startX = $colXs[$i];
+                }
+                $gutterLen = 0;
+            } elseif ($inInk) {
+                if ($gutterLen === 0) {
+                    $gutterStartX = $colXs[$i];
+                }
+                $gutterLen++;
+                if ($gutterLen >= $minGutterSteps) {
+                    $endX = $gutterStartX;
+                    if (($endX - $startX) >= ($rw * 0.12)) {
+                        $ranges[] = [round($startX / $iw, 4), round($endX / $iw, 4)];
+                    }
+                    $inInk = false;
+                    $gutterLen = 0;
+                }
+            }
+        }
+        if ($inInk && ($px1 - $startX) >= ($rw * 0.12)) {
+            $ranges[] = [round($startX / $iw, 4), round($px1 / $iw, 4)];
+        }
+
+        return ($ranges !== [] && count($ranges) <= 6) ? $ranges : [[$x0Norm, $x1Norm]];
     }
 
     /**
