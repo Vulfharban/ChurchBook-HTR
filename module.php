@@ -3010,6 +3010,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         $title = LocaleHelper::tr('team_page.title');
         $schemaReady = \Illuminate\Database\Capsule\Manager::schema()->hasColumn('htr_pages', 'assigned_user_id')
             && \Illuminate\Database\Capsule\Manager::schema()->hasColumn('htr_blocks', 'assigned_user_id')
+            && \Illuminate\Database\Capsule\Manager::schema()->hasColumn('htr_imports', 'user_id')
             && \Illuminate\Database\Capsule\Manager::schema()->hasTable('htr_project_members');
 
         $html = $this->renderView('team', [
