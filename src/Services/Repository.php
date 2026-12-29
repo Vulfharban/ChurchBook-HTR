@@ -404,7 +404,7 @@ final class Repository
     }
 
     /**
-     * Aggregated import counts per user for a project (single JOIN query).
+     * Aggregated import counts per user for a project (single SQL GROUP BY JOIN query).
      *
      * @return array<int, object>
      */
@@ -418,7 +418,8 @@ final class Repository
             ->join('htr_pages', 'htr_pages.id', '=', 'htr_blocks.page_id')
             ->where('htr_pages.project_id', $projectId)
             ->whereNotNull('htr_imports.user_id')
-            ->select(['htr_imports.user_id', 'htr_imports.user_name', 'htr_imports.action'])
+            ->groupBy('htr_imports.user_id', 'htr_imports.user_name', 'htr_imports.action')
+            ->selectRaw('htr_imports.user_id, htr_imports.user_name, htr_imports.action, COUNT(*) AS cnt')
             ->get()
             ->all();
     }

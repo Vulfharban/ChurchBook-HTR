@@ -2962,12 +2962,13 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             foreach ($repo->listImportStatsForProject((int) $p->id) as $imp) {
                 $impUid = (int) ($imp->user_id ?? 0);
                 $impUname = (string) ($imp->user_name ?? '');
+                $impCnt = max(1, (int) ($imp->cnt ?? 1));
                 if ($impUid > 0) {
                     $ensureUser($impUid, $impUname);
                     if ((string) ($imp->action ?? '') === 'created') {
-                        $userMap[$impUid]->imports_created++;
+                        $userMap[$impUid]->imports_created += $impCnt;
                     } else {
-                        $userMap[$impUid]->imports_updated++;
+                        $userMap[$impUid]->imports_updated += $impCnt;
                     }
                 }
             }
