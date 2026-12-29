@@ -30,6 +30,13 @@ $tr = $tr ?? static fn(string $k, array $p = []): string => \Genea\ChurchBookHtr
   </div>
 
   <div class="htr-container">
+    <?php if (!empty($schemaMissing)): ?>
+      <div class="htr-toast err">
+        Datenbank-Spalten für Team/Bearbeiter fehlen noch. Bitte einmalig unter
+        <a href="<?= $e($moduleUrl('AdminConfig', ['tree' => $tree])) ?>" style="color:inherit;font-weight:700;text-decoration:underline">Modul-Einrichtung → Tabellen prüfen / ergänzen</a>
+        aktualisieren.
+      </div>
+    <?php endif; ?>
     <?php if (!empty($error)): ?>
       <div class="htr-toast err"><?= $e($error) ?></div>
     <?php endif; ?>

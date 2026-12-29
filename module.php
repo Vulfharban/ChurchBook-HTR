@@ -1751,6 +1751,15 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
 
         $canImport = Auth::isAdmin() || ($treeObj instanceof Tree && Auth::isManager($treeObj));
 
+        // Auto-mark a free scan as "in progress" by the current user when opened in the editor,
+        // without overwriting another team member's existing claim.
+        $curUid = Auth::user()->id();
+        $curUname = $this->currentUserDisplayName();
+        $existingPageAssId = isset($page->assigned_user_id) && $page->assigned_user_id !== null ? (int) $page->assigned_user_id : 0;
+        if ($curUid > 0 && $existingPageAssId === 0) {
+            $repo->setPageAssignment($pageId, $curUid, $curUname);
+        }
+
         $html = $this->renderView('editor', [
             'title'           => 'Editor – ' . $page->filename,
             'tree'            => $resolvedTreeName,
@@ -1760,8 +1769,8 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             'imageUrl'        => $this->moduleUrl('ScanImage', ['page_id' => $pageId, 'tree' => $tree]),
             'entryTypes'      => EntryTypes::ALL,
             'canImport'       => $canImport,
-            'currentUserId'   => Auth::user()->id(),
-            'currentUserName' => $this->currentUserDisplayName(),
+            'currentUserId'   => $curUid,
+            'currentUserName' => $curUname,
         ]);
         return $this->pageResponse($html, 'Editor – ' . $page->filename, $resolvedTreeName, $request);
     }
@@ -2978,16 +2987,21 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         usort($userStats, static fn(object $a, object $b): int => strcasecmp((string) $a->name, (string) $b->name));
 
         $title = LocaleHelper::tr('team_page.title');
+        $schemaReady = \Illuminate\Database\Capsule\Manager::schema()->hasColumn('htr_pages', 'assigned_user_id')
+            && \Illuminate\Database\Capsule\Manager::schema()->hasColumn('htr_blocks', 'assigned_user_id')
+            && \Illuminate\Database\Capsule\Manager::schema()->hasTable('htr_project_members');
+
         $html = $this->renderView('team', [
-            'title'        => $title,
-            'tree'         => $tree,
-            'userStats'    => $userStats,
-            'projectTeams' => $projectTeams,
-            'activePages'  => $activePages,
-            'activeBlocks' => $activeBlocks,
-            'savedMsg'     => Validator::queryParams($request)->string('saved_msg', ''),
-            'error'        => Validator::queryParams($request)->string('error', ''),
-            'summary'      => [
+            'title'         => $title,
+            'tree'          => $tree,
+            'userStats'     => $userStats,
+            'projectTeams'  => $projectTeams,
+            'activePages'   => $activePages,
+            'activeBlocks'  => $activeBlocks,
+            'schemaMissing' => !$schemaReady,
+            'savedMsg'      => Validator::queryParams($request)->string('saved_msg', ''),
+            'error'         => Validator::queryParams($request)->string('error', ''),
+            'summary'       => [
                 'members'            => count($userStats),
                 'projects_with_team' => $projectsWithTeam,
                 'projects_total'     => count($projects),
