@@ -1342,18 +1342,50 @@
   });
 
   // Recognize single block or all blocks sequentially (prevents Nginx 504 gateway timeouts)
+  function hasUncertainMarkers(text) {
+    const s = String(text || '').trim();
+    if (s === '') return false;
+    return s.split(/\s+/).some((tok) => {
+      if (!tok) return false;
+      return tok.includes('[?]')
+        || tok.includes('[??]')
+        || tok.includes('...')
+        || /\S+\?(?=[.,;:!)\]]*$)/.test(tok);
+    });
+  }
+
   async function recognizeBlocks(onlyBlockId) {
     if (!cfg.recognizeUrl) return;
     const provider = document.getElementById('htr-provider-select')?.value || '';
     const keepManual = !!document.getElementById('htr-keep-manual')?.checked;
     const btnOne = document.getElementById('htr-recognize-one');
     const btnAll = document.getElementById('htr-recognize-all');
+
+    let skippedDone = 0;
+    let uncertainOnlyCount = 0;
     const targets = onlyBlockId
       ? blocks.filter((b) => Number(b.id) === Number(onlyBlockId))
-      : blocks.slice();
+      : blocks.filter((b) => {
+        const txt = String(b.corrected_text || '').trim();
+        const hasUnc = hasUncertainMarkers(txt);
+        const isDone = b.status === 'imported' || (b.status === 'edited' && txt !== '');
+        if (isDone && !hasUnc) {
+          skippedDone++;
+          return false;
+        }
+        if (isDone && hasUnc) {
+          uncertainOnlyCount++;
+        }
+        return true;
+      });
 
     if (targets.length === 0) {
-      setStatus('Keine Blöcke zum Erkennen vorhanden.', false);
+      setStatus(
+        skippedDone > 0
+          ? `Alle ${skippedDone} Blöcke sind bereits fertig bearbeitet (keine offenen oder mit [?]/... markierten Blöcke).`
+          : 'Keine Blöcke zum Erkennen vorhanden.',
+        true
+      );
       return;
     }
 
@@ -1368,9 +1400,14 @@
     try {
       for (let i = 0; i < targets.length; i++) {
         const tb = targets[i];
+        const tbHasUnc = String(tb.corrected_text || '').trim() !== '' && hasUncertainMarkers(tb.corrected_text);
         const label = targets.length > 1
-          ? `Erkenne Block ${i + 1} / ${targets.length} (Benutzertext bleibt geschützt)…`
-          : 'Block wird geprüft (nur fragliche Stellen werden ergänzt)…';
+          ? (tbHasUnc
+            ? `Prüfe unleserliche Stellen in Block ${i + 1} / ${targets.length} (Kontext wird genutzt)…`
+            : `Erkenne Block ${i + 1} / ${targets.length} (Benutzertext bleibt geschützt)…`)
+          : (tbHasUnc
+            ? 'Prüfe nur die unleserlich markierten Stellen (mit Kontext)…'
+            : 'Block wird erkannt…');
         setStatus(label, true);
 
         try {
@@ -1418,12 +1455,16 @@
         }
       }
 
+      const metaParts = [];
+      if (uncertainOnlyCount > 0) metaParts.push(`${uncertainOnlyCount} nur auf [?]/... geprüft`);
+      if (skippedDone > 0) metaParts.push(`${skippedDone} fertige übersprungen`);
+      const skipInfo = metaParts.length > 0 ? ` (${metaParts.join(', ')})` : '';
       const replInfo = allRepl.length > 0
         ? ` Ergänzte fragliche Stellen: ${allRepl.join(', ')} (restlicher Benutzertext unverändert).`
         : '';
       const warn = errors.length > 0 ? ` (Hinweis: ${errors.join(' | ')})` : '';
       const provText = lastProvider ? ` über „${lastProvider}“` : '';
-      setStatus(`${doneCount} / ${targets.length} Block/Blöcke${provText} geprüft.${replInfo}${warn}`, doneCount > 0 || errors.length === 0);
+      setStatus(`${doneCount} / ${targets.length} Block/Blöcke${provText} geprüft${skipInfo}.${replInfo}${warn}`, doneCount > 0 || errors.length === 0);
     } finally {
       if (btnOne) btnOne.disabled = false;
       if (btnAll) btnAll.disabled = false;

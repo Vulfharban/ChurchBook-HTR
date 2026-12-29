@@ -2137,6 +2137,15 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             $imgToSend = $cropPath ?: (string) $page->storage_path;
 
             $examples = $repo->listFewShotExamples((int) $page->project_id, (string) $blk->entry_type, (int) $blk->id, 3);
+            $preText = trim((string) ($blk->corrected_text ?? ''));
+            if ($preText !== '' && TextMerge::hasUncertainTokens($preText)) {
+                // Supply the already-read text as context so the VLM focuses strictly on resolving uncertain tokens
+                array_unshift($examples, [
+                    'text'               => $preText,
+                    'is_partial_context' => true,
+                    'entities'           => [],
+                ]);
+            }
             $res = $chain->recognizePage(
                 $imgToSend,
                 (string) $page->language,

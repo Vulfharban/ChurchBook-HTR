@@ -75,16 +75,30 @@ final class GeminiVisionProvider implements HtrProviderInterface
             EntryTypes::fieldsFor($entryType)
         );
 
+        $contextText = '';
+        $fewShots = [];
+        foreach ($examples as $ex) {
+            if (!empty($ex['is_partial_context']) && trim((string) ($ex['text'] ?? '')) !== '') {
+                $contextText = trim((string) $ex['text']);
+            } else {
+                $fewShots[] = $ex;
+            }
+        }
+
         $exampleSection = '';
-        if ($examples !== []) {
+        if ($contextText !== '') {
+            $exampleSection .= "\nBEREITS ERKANNTER KONTEXT DIESES BLOCKS (nur unleserlich markierte Stellen wie [?], [??], ..., Wort? prüfen & ergänzen — alle bereits lesbaren Wörter exakt beibehalten!):\n"
+                . json_encode(mb_substr($contextText, 0, 800), JSON_UNESCAPED_UNICODE) . "\n";
+        }
+        if ($fewShots !== []) {
             $lines = ["\nBEISPIELE vorangegangener geprüfter Transkriptionen desselben Projekts (Lerne Stil, Abbreviaturen & Schreibweisen — KEINE fremden Namen/Daten übernehmen!):"];
-            foreach (array_slice($examples, 0, 3) as $i => $ex) {
+            foreach (array_slice($fewShots, 0, 3) as $i => $ex) {
                 $lines[] = 'Beispiel ' . ($i + 1) . ': ' . json_encode($ex['text'], JSON_UNESCAPED_UNICODE);
                 if (!empty($ex['entities'])) {
                     $lines[] = 'Entitäten ' . ($i + 1) . ': ' . json_encode($ex['entities'], JSON_UNESCAPED_UNICODE);
                 }
             }
-            $exampleSection = "\n" . implode("\n", $lines) . "\n";
+            $exampleSection .= "\n" . implode("\n", $lines) . "\n";
         }
 
         $glyphRules = 'STRENGE VORGEHENSWEISE: '

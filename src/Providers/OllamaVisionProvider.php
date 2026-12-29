@@ -85,15 +85,29 @@ final class OllamaVisionProvider implements HtrProviderInterface
         float $splitRatio = 0.5,
         array $examples = []
     ): array {
+        $contextText = '';
+        $fewShots = [];
+        foreach ($examples as $ex) {
+            if (!empty($ex['is_partial_context']) && trim((string) ($ex['text'] ?? '')) !== '') {
+                $contextText = trim((string) $ex['text']);
+            } else {
+                $fewShots[] = $ex;
+            }
+        }
+
         $exampleSection = '';
-        if ($examples !== []) {
+        if ($contextText !== '') {
+            $exampleSection .= "\nBEREITS ERKANNTER KONTEXT DIESES BLOCKS (nur unleserlich markierte Stellen wie [?], [??], ..., Wort? prüfen & ergänzen — alle bereits lesbaren Wörter exakt beibehalten!):\n"
+                . json_encode(mb_substr($contextText, 0, 800), JSON_UNESCAPED_UNICODE) . "\n";
+        }
+        if ($fewShots !== []) {
             // Keep compact for local 7B models (num_ctx=4096 holds ~1500-2200 vision tokens)
             $maxEx = $layoutType === 'single' ? 2 : 3;
             $lines = ["\nBEISPIELE vorangegangener geprüfter Transkriptionen desselben Projekts (Stil, Abbreviaturen & Schreibweisen lernen — KEINE fremden Namen/Daten übernehmen!):"];
-            foreach (array_slice($examples, 0, $maxEx) as $i => $ex) {
+            foreach (array_slice($fewShots, 0, $maxEx) as $i => $ex) {
                 $lines[] = 'Beispiel ' . ($i + 1) . ': ' . json_encode(mb_substr((string) ($ex['text'] ?? ''), 0, 320), JSON_UNESCAPED_UNICODE);
             }
-            $exampleSection = "\n" . implode("\n", $lines) . "\n";
+            $exampleSection .= "\n" . implode("\n", $lines) . "\n";
         }
 
         $glyphRules = 'STRENGE VORGEHENSWEISE: '
