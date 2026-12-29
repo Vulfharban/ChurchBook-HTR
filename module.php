@@ -2169,8 +2169,30 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             $lw = max(0.01, min(1.0 - $lx, (float) ($payload['w'] ?? $blk->w)));
             $lh = max(0.008, min(1.0 - $ly, (float) ($payload['h'] ?? 0.03)));
 
+            $baseline = isset($payload['baseline']) && is_array($payload['baseline']) ? $payload['baseline'] : [];
+            // Always derive the crop bounds from the full baseline span when present,
+            // so slanted/curved lines are NEVER clipped at the left or right end!
+            $basePts = [];
+            foreach ($baseline as $bp) {
+                if (is_array($bp) && isset($bp[0], $bp[1])) {
+                    $basePts[] = [(float) $bp[0], (float) $bp[1]];
+                }
+            }
+            if (count($basePts) >= 2) {
+                $bxs = array_column($basePts, 0);
+                $bys = array_column($basePts, 1);
+                $lx = max(0.0, min(0.99, min($bxs)));
+                $lw = max(0.01, min(1.0 - $lx, max($bxs) - $lx));
+                $lineAbove = 0.019;
+                $lineBelow = 0.008;
+                $topY = max(0.0, min($bys) - $lineAbove);
+                $botY = min(1.0, max($bys) + $lineBelow);
+                $ly = $topY;
+                $lh = max(0.014, $botY - $topY);
+            }
+
             // Add gentle padding around the line box so ascenders/descenders are preserved
-            $padY = max(0.004, $lh * 0.25);
+            $padY = max(0.003, $lh * 0.15);
             $padX = max(0.004, $lw * 0.02);
             $cx = max(0.0, $lx - $padX);
             $cy = max(0.0, $ly - $padY);
@@ -2184,9 +2206,8 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
 
             // If the user placed a slanted/curved baseline, mask out pixels outside the narrow ribbon
             // around the polyline so neighboring lines above/below are NOT read by the VLM.
-            $baseline = isset($payload['baseline']) && is_array($payload['baseline']) ? $payload['baseline'] : [];
-            if (count($baseline) >= 2 && function_exists('imagecreatefromstring') && function_exists('imagecolorallocate') && function_exists('imagefilledrectangle')) {
-                $this->maskCropToBaseline($cropPath, $cx, $cy, $cw, $ch, $baseline);
+            if (count($basePts) >= 2 && function_exists('imagecreatefromstring') && function_exists('imagecolorallocate') && function_exists('imagefilledrectangle')) {
+                $this->maskCropToBaseline($cropPath, $cx, $cy, $cw, $ch, $basePts);
             }
 
             $chain = ProviderChain::fromSettings($repo, __DIR__, $providerId);
@@ -2269,8 +2290,8 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             $white = imagecolorclosest($im, 255, 255, 255);
         }
         // Keep ~1.6 line-heights above baseline (ascenders/capitals) and ~0.55 below (descenders)
-        $ribbonAbove = max(14, (int) round(min($h * 0.48, 0.016 / max($ch, 0.001) * $h)));
-        $ribbonBelow = max(6, (int) round(min($h * 0.24, 0.007 / max($ch, 0.001) * $h)));
+        $ribbonAbove = max(14, (int) round(min($h * 0.65, 0.017 / max($ch, 0.001) * $h)));
+        $ribbonBelow = max(6, (int) round(min($h * 0.28, 0.006 / max($ch, 0.001) * $h)));
 
         $strip = max(2, (int) floor($w / 140));
         $lastIdx = count($pts) - 1;

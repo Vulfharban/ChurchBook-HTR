@@ -236,9 +236,16 @@
   function syncLineBoxFromBaseline(ln, pts) {
     const xs = pts.map((q) => Number(q[0]));
     const ys = pts.map((q) => Number(q[1]));
+    const minY = Math.min(...ys);
+    const maxY = Math.max(...ys);
+    if (!ln._baseH) {
+      ln._baseH = Math.max(0.016, Math.min(0.045, Number(ln.h || 0.022)));
+    }
+    const baseH = ln._baseH;
     ln.x = Math.min(...xs);
     ln.w = Math.max(0.02, Math.max(...xs) - ln.x);
-    ln.y = clamp(Math.min(...ys) - Number(ln.h || 0.03), 0, 1);
+    ln.y = clamp(minY - baseH, 0, 1);
+    ln.h = clamp((maxY + baseH * 0.35) - ln.y, baseH, 1 - ln.y);
   }
 
   function renderBaselines(activeBlock) {
