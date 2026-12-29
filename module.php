@@ -976,6 +976,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         }
 
         $uncertainBlocks = [];
+        $latestImports = $repo->listLatestImportsByProject($id);
         foreach ($repo->listBlocksForProject($id) as $ub) {
             $txt = trim((string) ($ub->corrected_text ?? ''));
             if ($txt === '') {
@@ -985,16 +986,31 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             if ($tokens === []) {
                 continue;
             }
+            $importXref = '';
+            $importUrl = '';
+            $impRow = $latestImports[(int) $ub->id] ?? null;
+            if ($impRow !== null && !empty($impRow->xref)) {
+                $importXref = (string) $impRow->xref;
+                if ($treeObj instanceof Tree) {
+                    $rec = Registry::individualFactory()->make($importXref, $treeObj)
+                        ?? Registry::familyFactory()->make($importXref, $treeObj);
+                    if ($rec !== null) {
+                        $importUrl = $rec->url();
+                    }
+                }
+            }
             $flat = (string) preg_replace('/\s+/u', ' ', $txt);
             $uncertainBlocks[] = (object) [
-                'block_id' => (int) $ub->id,
-                'page_id'  => (int) $ub->page_id,
-                'filename' => (string) $ub->filename,
-                'block_no' => ((int) ($ub->sort_order ?? 0)) + 1,
-                'side'     => (string) ($ub->side ?? 'full'),
-                'status'   => (string) ($ub->status ?? 'detected'),
-                'tokens'   => $tokens,
-                'excerpt'  => mb_substr($flat, 0, 140) . (mb_strlen($flat, 'UTF-8') > 140 ? '…' : ''),
+                'block_id'    => (int) $ub->id,
+                'page_id'     => (int) $ub->page_id,
+                'filename'    => (string) $ub->filename,
+                'block_no'    => ((int) ($ub->sort_order ?? 0)) + 1,
+                'side'        => (string) ($ub->side ?? 'full'),
+                'status'      => (string) ($ub->status ?? 'detected'),
+                'import_xref' => $importXref,
+                'import_url'  => $importUrl,
+                'tokens'      => $tokens,
+                'excerpt'     => mb_substr($flat, 0, 140) . (mb_strlen($flat, 'UTF-8') > 140 ? '…' : ''),
             ];
         }
 

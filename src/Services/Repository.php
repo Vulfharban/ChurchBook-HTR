@@ -539,6 +539,33 @@ final class Repository
     }
 
     /**
+     * Returns the latest Webtrees import (`xref`, `target_type`) per block_id for a project (single JOIN query).
+     *
+     * @return array<int, object>
+     */
+    public function listLatestImportsByProject(int $projectId): array
+    {
+        $rows = DB::table('htr_imports')
+            ->join('htr_blocks', 'htr_blocks.id', '=', 'htr_imports.block_id')
+            ->join('htr_pages', 'htr_pages.id', '=', 'htr_blocks.page_id')
+            ->where('htr_pages.project_id', $projectId)
+            ->orderBy('htr_imports.id')
+            ->select([
+                'htr_imports.block_id',
+                'htr_imports.xref',
+                'htr_imports.target_type',
+            ])
+            ->get()
+            ->all();
+
+        $map = [];
+        foreach ($rows as $row) {
+            $map[(int) $row->block_id] = $row;
+        }
+        return $map;
+    }
+
+    /**
      * Fetches all blocks with text for a project in a single JOIN query (used for uncertain-entry review list).
      *
      * @return array<int, object>

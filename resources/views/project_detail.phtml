@@ -289,7 +289,18 @@ $tr = $tr ?? static fn(string $k, array $p = []): string => \Genea\ChurchBookHtr
                 <tr>
                   <td><?= $e($ub->filename) ?></td>
                   <td><code>#<?= (int) $ub->block_no ?> (<?= $e($ub->side) ?>)</code></td>
-                  <td><span class="htr-badge"><?= $e($ub->status) ?></span></td>
+                  <td style="white-space:nowrap">
+                    <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap">
+                      <span class="htr-badge"><?= $e($ub->status) ?></span>
+                      <?php if (!empty($ub->import_xref)): ?>
+                        <?php if (!empty($ub->import_url)): ?>
+                          <a class="htr-badge" href="<?= $e($ub->import_url) ?>" target="_blank" rel="noopener" style="background:#dbeafe;color:#1d4ed8;text-decoration:none;font-weight:700" title="Webtrees: <?= $e($ub->import_xref) ?>"><?= $e($ub->import_xref) ?> ↗</a>
+                        <?php else: ?>
+                          <span class="htr-badge" style="background:#dbeafe;color:#1d4ed8"><?= $e($ub->import_xref) ?></span>
+                        <?php endif; ?>
+                      <?php endif; ?>
+                    </div>
+                  </td>
                   <td>
                     <div style="display:flex;gap:4px;flex-wrap:wrap">
                       <?php foreach ($ub->tokens as $tok): ?>
