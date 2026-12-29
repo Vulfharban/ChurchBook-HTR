@@ -98,11 +98,11 @@ final class OllamaVisionProvider implements HtrProviderInterface
         $exampleSection = '';
         if ($contextText !== '') {
             $exampleSection .= "\nBEREITS ERKANNTER KONTEXT DIESES BLOCKS (nur unleserlich markierte Stellen wie [?], [??], ..., Wort? prüfen & ergänzen — alle bereits lesbaren Wörter exakt beibehalten!):\n"
-                . json_encode(mb_substr($contextText, 0, 800), JSON_UNESCAPED_UNICODE) . "\n";
+                . json_encode(mb_substr($contextText, 0, 600), JSON_UNESCAPED_UNICODE) . "\n";
         }
         if ($fewShots !== []) {
             // Keep compact for local 7B models (num_ctx=4096 holds ~1500-2200 vision tokens)
-            $maxEx = $layoutType === 'single' ? 2 : 3;
+            $maxEx = $contextText !== '' ? 1 : ($layoutType === 'single' ? 2 : 3);
             $lines = ["\nBEISPIELE vorangegangener geprüfter Transkriptionen desselben Projekts (Stil, Abbreviaturen & Schreibweisen lernen — KEINE fremden Namen/Daten übernehmen!):"];
             foreach (array_slice($fewShots, 0, $maxEx) as $i => $ex) {
                 $lines[] = 'Beispiel ' . ($i + 1) . ': ' . json_encode(mb_substr((string) ($ex['text'] ?? ''), 0, 320), JSON_UNESCAPED_UNICODE);

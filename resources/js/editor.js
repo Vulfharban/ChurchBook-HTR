@@ -382,14 +382,33 @@
     bar.style.display = 'flex';
     bar.querySelector('#htr-sug-accept')?.addEventListener('click', () => saveActiveBlock());
     bar.querySelector('#htr-sug-discard')?.addEventListener('click', async () => {
-      if (typeof b.prev_text_before_suggestion === 'string') {
-        textEl.value = b.prev_text_before_suggestion;
-        b.corrected_text = b.prev_text_before_suggestion;
+      const prevSug = b.pending_suggestion;
+      const prevRepl = b.pending_replacements;
+      const prevTxtBackup = b.prev_text_before_suggestion;
+      const prevEntBackup = b.prev_entities_before_suggestion;
+      const curText = textEl.value;
+      const curEnt = b.entities;
+
+      if (typeof prevTxtBackup === 'string') {
+        textEl.value = prevTxtBackup;
+        b.corrected_text = prevTxtBackup;
       }
-      b.pending_suggestion = false;
-      b.pending_replacements = [];
-      b.prev_text_before_suggestion = null;
-      await saveActiveBlock();
+      if (Array.isArray(prevEntBackup)) {
+        b.entities = prevEntBackup;
+        renderFields(b);
+      }
+      const ok = await saveActiveBlock();
+      if (!ok) {
+        textEl.value = curText;
+        b.corrected_text = curText;
+        b.entities = curEnt;
+        b.pending_suggestion = prevSug;
+        b.pending_replacements = prevRepl;
+        b.prev_text_before_suggestion = prevTxtBackup;
+        b.prev_entities_before_suggestion = prevEntBackup;
+        renderAll();
+        return;
+      }
       renderAll();
       setStatus('Vorschlag verworfen — ursprünglicher Text wiederhergestellt.', true);
     });
@@ -1034,6 +1053,7 @@
       b.pending_suggestion = false;
       b.pending_replacements = [];
       b.prev_text_before_suggestion = null;
+      b.prev_entities_before_suggestion = null;
       renderBlockTabs();
       renderSuggestionBar(b);
     }
@@ -1501,6 +1521,7 @@
               if (wasDone && repls.length > 0) {
                 if (typeof local.prev_text_before_suggestion !== 'string' || local.prev_text_before_suggestion === '') {
                   local.prev_text_before_suggestion = prevText;
+                  local.prev_entities_before_suggestion = JSON.parse(JSON.stringify(local.entities || []));
                 }
                 local.pending_suggestion = true;
                 local.pending_replacements = repls;
