@@ -6,6 +6,7 @@
 
 - **Projekt-Teams (`Migrations.php`, `Repository.php`, `module.php`, `project_detail.phtml`, `projects.phtml`, `lang/de.php`, `lang/en.php`):** Neue Tabelle `htr_project_members`. Administratoren und Stammbaum-Manager können Webtrees-Benutzer mit Rechten auf dem Projekt-Stammbaum einem Projekt-Team hinzufügen oder entfernen (Benutzer ohne Stammbaum-Rechte werden ausgefiltert und serverseitig abgewiesen). Team-Mitglieder sehen alle Scans und Einträge des Projekts; Projekte ohne eigenes Team behalten das bisherige Rollen-Verhalten.
 - **Bearbeiter-Markierung pro Scan & Block (`Migrations.php`, `Repository.php`, `module.php`, `project_detail.phtml`, `editor.phtml`, `editor.js`):** Neue Spalten `assigned_user_id`, `assigned_user_name`, `assigned_at` auf `htr_pages` und `htr_blocks`. In der Seiten-Tabelle (`Bearbeiter/in`) sowie direkt im Editor über jedem Block (`#htr-claim-bar` + Initialen-Kürzel `[M]` im Block-Tab) lässt sich per Klick **Übernehmen** / **Freigeben** setzen — inkl. Warnung, wenn ein anderes Team-Mitglied den Block gerade bearbeitet.
+- **Eigene Team-Übersichtsseite (`team.phtml`, `module.php`, `lang/de.php`, `lang/en.php`):** Neue Topbar-Seite **Team** (`getTeamAction`) mit KPI-Karten (Benutzer, Projekte mit Team, Scans/Blöcke in Bearbeitung), Benutzer- & Statistik-Tabelle inkl. Projekt-Badges sowie Live-Liste aller aktuell übernommenen Scans und Blöcke mit Direktlink zum Editor.
 
 ## [2.0.0-alpha.11] - 2026-12-27
 

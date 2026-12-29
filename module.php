@@ -2813,6 +2813,120 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         return $this->pageResponse($html, LocaleHelper::tr('settings.title'), $tree, $request);
     }
 
+    public function getTeamAction(ServerRequestInterface $request): ResponseInterface
+    {
+        $this->requireAdmin($request);
+        $repo = $this->repo();
+        $tree = $this->resolveTreeName($request);
+        $treesAll = $this->treeService()->all();
+        $userService = Registry::container()->get(\Fisharebest\Webtrees\Services\UserService::class);
+
+        $projects = [];
+        $projectsWithTeam = 0;
+        $userMap = [];
+        $activePages = [];
+        $activeBlocks = [];
+
+        $ensureUser = static function (int $uid, string $fallbackName = '') use (&$userMap, $userService): void {
+            if ($uid <= 0 || isset($userMap[$uid])) {
+                return;
+            }
+            $uObj = $userService->find($uid);
+            $name = $uObj !== null
+                ? (trim($uObj->realName()) !== '' ? trim($uObj->realName()) : $uObj->userName())
+                : ($fallbackName !== '' ? $fallbackName : ('User #' . $uid));
+            $userMap[$uid] = (object) [
+                'user_id'       => $uid,
+                'name'          => $name,
+                'user_name'     => $uObj !== null ? $uObj->userName() : '',
+                'projects'      => [],
+                'active_pages'  => 0,
+                'active_blocks' => 0,
+            ];
+        };
+
+        foreach ($repo->listProjects() as $p) {
+            $pTreeName = (string) ($p->tree_name ?? '');
+            $pTree = $pTreeName !== '' ? $treesAll->get($pTreeName) : null;
+            if (!$this->canAccessProject($p, $pTree instanceof Tree ? $pTree : null, $repo)) {
+                continue;
+            }
+            $projects[] = $p;
+            $members = $repo->listProjectMembers((int) $p->id);
+            if ($members !== []) {
+                $projectsWithTeam++;
+                foreach ($members as $m) {
+                    $uid = (int) $m->user_id;
+                    $ensureUser($uid);
+                    if (isset($userMap[$uid])) {
+                        $userMap[$uid]->projects[] = [
+                            'id'   => (int) $p->id,
+                            'name' => (string) $p->name,
+                            'tree' => $pTreeName,
+                        ];
+                    }
+                }
+            }
+
+            foreach ($repo->listPages((int) $p->id) as $pg) {
+                $pgAssId = isset($pg->assigned_user_id) && $pg->assigned_user_id !== null ? (int) $pg->assigned_user_id : 0;
+                $pgAssName = (string) ($pg->assigned_user_name ?? '');
+                if ($pgAssId > 0) {
+                    $ensureUser($pgAssId, $pgAssName);
+                    $userMap[$pgAssId]->active_pages++;
+                    $activePages[] = (object) [
+                        'id'                 => (int) $pg->id,
+                        'filename'           => (string) $pg->filename,
+                        'project_name'       => (string) $p->name,
+                        'tree_name'          => $pTreeName,
+                        'assigned_user_name' => $pgAssName !== '' ? $pgAssName : $userMap[$pgAssId]->name,
+                        'assigned_at'        => $pg->assigned_at ?? null,
+                    ];
+                }
+
+                foreach ($repo->listBlocks((int) $pg->id) as $blk) {
+                    $bAssId = isset($blk->assigned_user_id) && $blk->assigned_user_id !== null ? (int) $blk->assigned_user_id : 0;
+                    $bAssName = (string) ($blk->assigned_user_name ?? '');
+                    if ($bAssId > 0) {
+                        $ensureUser($bAssId, $bAssName);
+                        $userMap[$bAssId]->active_blocks++;
+                        $activeBlocks[] = (object) [
+                            'id'                 => (int) $blk->id,
+                            'page_id'            => (int) $pg->id,
+                            'sort_order'         => (int) ($blk->sort_order ?? 0),
+                            'side'               => (string) ($blk->side ?? 'full'),
+                            'filename'           => (string) $pg->filename,
+                            'project_name'       => (string) $p->name,
+                            'tree_name'          => $pTreeName,
+                            'assigned_user_name' => $bAssName !== '' ? $bAssName : $userMap[$bAssId]->name,
+                            'assigned_at'        => $blk->assigned_at ?? null,
+                        ];
+                    }
+                }
+            }
+        }
+
+        $userStats = array_values($userMap);
+        usort($userStats, static fn(object $a, object $b): int => strcasecmp((string) $a->name, (string) $b->name));
+
+        $title = LocaleHelper::tr('team_page.title');
+        $html = $this->renderView('team', [
+            'title'        => $title,
+            'tree'         => $tree,
+            'userStats'    => $userStats,
+            'activePages'  => $activePages,
+            'activeBlocks' => $activeBlocks,
+            'summary'      => [
+                'members'            => count($userStats),
+                'projects_with_team' => $projectsWithTeam,
+                'projects_total'     => count($projects),
+                'active_pages'       => count($activePages),
+                'active_blocks'      => count($activeBlocks),
+            ],
+        ]);
+        return $this->pageResponse($html, $title, $tree, $request);
+    }
+
     public function getHelpAction(ServerRequestInterface $request): ResponseInterface
     {
         $this->requireAdmin($request);
