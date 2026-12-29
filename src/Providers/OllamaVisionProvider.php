@@ -117,7 +117,7 @@ final class OllamaVisionProvider implements HtrProviderInterface
             . '4) ACHTUNG: Es kann lateinische Schrift (Antiqua, oft bei Monatsnamen, Formeln oder Eigennamen) direkt mit deutscher Kurrentschrift vermischt sein! '
             . '5) GEMINATIONSSTRICH / NASALSTRICH: Ein horizontaler Querstrich über dem Buchstaben m oder n bedeutet, dass der Buchstabe DOPPELT geschrieben ist (m̄ = mm, n̄ = nn, z. B. Pom̄erenings → Pommerenings). '
             . '6) GEBOHREN vs. GETAUFT: Verwechsle NIEMALS "gebohren"/"geb." (Geburt) mit "getauft"/"getaufft"/"get." (Taufe)! Die Abkürzung "get." steht in Kirchenbüchern immer für "getauft". '
-            . '7) HISTORISCHES ÿ: Die Schreibweise "ij" am Wortende (z. B. in Martij, Maij, Junij, Julij) steht für das y mit zwei Punkten (ÿ) — gib es direkt als ÿ aus (z. B. Martÿ, Maiÿ, Junÿ, Julÿ). '
+            . '7) HISTORISCHES ÿ: Die Schreibweise "ij" am Wortende (z. B. in Martij, Maij, Junij, Julij) steht für das y mit zwei Punkten (ÿ) — gib es direkt als ÿ aus (z. B. Martÿ, Maÿ, Junÿ, Julÿ). '
             . '8) Erstelle erst IM ANSCHLUSS im Feld "summary" eine kurze kontextbasierte Zusammenfassung des Eintrags (Wer, Wann, Eltern, Ort, Paten — getrennt von der strengen Transkription!). ';
 
         $scriptHint = match ($language) {

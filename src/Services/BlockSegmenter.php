@@ -147,7 +147,9 @@ final class BlockSegmenter
                 }
                 $samples++;
             }
-            $colInk[] = $samples > 0 ? ($dark / $samples) : 0.0;
+            $density = $samples > 0 ? ($dark / $samples) : 0.0;
+            // Suppress solid-black vertical scanner borders so they never skew p85 or form fake columns
+            $colInk[] = $density > 0.72 ? 0.0 : $density;
             $colXs[] = $x;
         }
 
