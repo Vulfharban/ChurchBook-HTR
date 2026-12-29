@@ -332,13 +332,66 @@
     blocks.forEach((b, idx) => {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'htr-btn ' + (idx === activeIndex ? '' : 'htr-btn-secondary');
-      btn.textContent = `#${idx + 1}` + (b.status === 'imported' ? ' ✓' : (b.status === 'edited' ? ' •' : ''));
-      btn.title = b.status === 'imported'
-        ? 'In Webtrees importiert'
-        : (b.status === 'edited' ? 'Gespeichert / bearbeitet (noch nicht importiert)' : 'Offen / noch nicht gespeichert');
+      const isActive = idx === activeIndex;
+      btn.className = 'htr-btn ' + (isActive ? '' : 'htr-btn-secondary');
+      const hasSug = !!b.pending_suggestion;
+      const suffix = hasSug ? ' !' : (b.status === 'imported' ? ' ✓' : (b.status === 'edited' ? ' •' : ''));
+      btn.textContent = `#${idx + 1}${suffix}`;
+      if (hasSug) {
+        btn.style.background = isActive ? '#ea580c' : '#ffedd5';
+        btn.style.color = isActive ? '#ffffff' : '#9a3412';
+        btn.style.borderColor = isActive ? '#c2410c' : '#f97316';
+        btn.style.fontWeight = '700';
+        const replDesc = Array.isArray(b.pending_replacements) && b.pending_replacements.length > 0
+          ? b.pending_replacements.map((r) => `${r.from} → ${r.to}`).join(', ')
+          : 'geänderte Stelle';
+        btn.title = `Vorschlag für unleserliches Wort: ${replDesc} (bitte speichern oder verwerfen)`;
+      } else {
+        btn.title = b.status === 'imported'
+          ? 'In Webtrees importiert'
+          : (b.status === 'edited' ? 'Gespeichert / bearbeitet (noch nicht importiert)' : 'Offen / noch nicht gespeichert');
+      }
       btn.addEventListener('click', () => { activeIndex = idx; renderAll(); });
       blockListEl.appendChild(btn);
+    });
+  }
+
+  function renderSuggestionBar(b) {
+    let bar = document.getElementById('htr-suggestion-bar');
+    if (!b || !b.pending_suggestion) {
+      if (bar) bar.style.display = 'none';
+      return;
+    }
+    if (!bar && highlightEl && highlightEl.parentNode) {
+      bar = document.createElement('div');
+      bar.id = 'htr-suggestion-bar';
+      bar.style.cssText = 'margin:0 0 10px 0;padding:8px 10px;background:#ffedd5;border:1px solid #f97316;border-radius:6px;color:#9a3412;font-size:12px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;';
+      highlightEl.parentNode.insertBefore(bar, highlightEl);
+    }
+    if (!bar) return;
+    const replText = Array.isArray(b.pending_replacements) && b.pending_replacements.length > 0
+      ? b.pending_replacements.map((r) => `${escHtml(r.from)} → <strong>${escHtml(r.to)}</strong>`).join(' · ')
+      : 'Unleserliches Wort ergänzt';
+    bar.innerHTML = `
+      <span>⚠ <strong>Vorschlag:</strong> ${replText}</span>
+      <span style="display:inline-flex;gap:6px">
+        <button type="button" class="htr-btn" id="htr-sug-accept" style="padding:3px 9px;font-size:12px;background:#ea580c;border-color:#c2410c">Speichern</button>
+        <button type="button" class="htr-btn htr-btn-secondary" id="htr-sug-discard" style="padding:3px 9px;font-size:12px">Verwerfen</button>
+      </span>
+    `;
+    bar.style.display = 'flex';
+    bar.querySelector('#htr-sug-accept')?.addEventListener('click', () => saveActiveBlock());
+    bar.querySelector('#htr-sug-discard')?.addEventListener('click', async () => {
+      if (typeof b.prev_text_before_suggestion === 'string') {
+        textEl.value = b.prev_text_before_suggestion;
+        b.corrected_text = b.prev_text_before_suggestion;
+      }
+      b.pending_suggestion = false;
+      b.pending_replacements = [];
+      b.prev_text_before_suggestion = null;
+      await saveActiveBlock();
+      renderAll();
+      setStatus('Vorschlag verworfen — ursprünglicher Text wiederhergestellt.', true);
     });
   }
 
@@ -764,6 +817,7 @@
     renderBlockTabs();
     renderZoom();
     const b = blocks[activeIndex];
+    renderSuggestionBar(b);
     if (!b) {
       textEl.value = '';
       highlightEl.innerHTML = renderHighlight('', []);
@@ -977,7 +1031,11 @@
     const ok = !!data.success;
     if (ok && data.status) {
       b.status = data.status;
+      b.pending_suggestion = false;
+      b.pending_replacements = [];
+      b.prev_text_before_suggestion = null;
       renderBlockTabs();
+      renderSuggestionBar(b);
     }
     if (ok && Array.isArray(data.entities) && data.entities.length > 0) {
       b.entities = data.entities;
@@ -1437,6 +1495,16 @@
           (data.blocks || []).forEach((ub) => {
             const local = blocks.find((b) => Number(b.id) === Number(ub.id));
             if (local) {
+              const prevText = String(local.corrected_text || '');
+              const wasDone = local.status === 'imported' || (local.status === 'edited' && prevText.trim() !== '');
+              const repls = Array.isArray(ub.replacements) ? ub.replacements : [];
+              if (wasDone && repls.length > 0) {
+                if (typeof local.prev_text_before_suggestion !== 'string' || local.prev_text_before_suggestion === '') {
+                  local.prev_text_before_suggestion = prevText;
+                }
+                local.pending_suggestion = true;
+                local.pending_replacements = repls;
+              }
               local.raw_text = ub.raw_text;
               local.corrected_text = ub.corrected_text;
               local.status = ub.status;
