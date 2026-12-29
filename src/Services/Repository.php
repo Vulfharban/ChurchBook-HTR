@@ -575,8 +575,11 @@ final class Repository
         return DB::table('htr_blocks')
             ->join('htr_pages', 'htr_pages.id', '=', 'htr_blocks.page_id')
             ->where('htr_pages.project_id', $projectId)
+            ->whereNotNull('htr_blocks.corrected_text')
+            ->where('htr_blocks.corrected_text', '!=', '')
             ->orderBy('htr_pages.id')
             ->orderBy('htr_blocks.sort_order')
+            ->orderBy('htr_blocks.id')
             ->select([
                 'htr_blocks.id',
                 'htr_blocks.page_id',
