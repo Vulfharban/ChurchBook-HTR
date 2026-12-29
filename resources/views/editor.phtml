@@ -101,10 +101,9 @@ $tr = $tr ?? static fn(string $k, array $p = []): string => \Genea\ChurchBookHtr
         </select>
       </div>
 
-      <div class="htr-field" style="margin-bottom:12px">
-        <label><?= $e($tr('editor.text_label')) ?></label>
-        <textarea id="htr-block-text" rows="5"></textarea>
-        <div id="htr-raw-compare" style="display:none;margin-top:6px;padding:8px 10px;background:#f1f5f9;border:1px solid #cbd5e1;border-radius:6px;font-size:12px">
+      <div class="htr-field" style="margin-bottom:8px">
+        <textarea id="htr-block-text" rows="1" style="display:none" aria-hidden="true"></textarea>
+        <div id="htr-raw-compare" style="display:none;margin-top:4px;padding:8px 10px;background:#f1f5f9;border:1px solid #cbd5e1;border-radius:6px;font-size:12px">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
             <strong><?= $e($tr('editor.raw_label')) ?></strong>
             <button type="button" class="htr-marker-btn" id="htr-use-raw"><?= $e($tr('editor.use_raw')) ?></button>
@@ -115,24 +114,24 @@ $tr = $tr ?? static fn(string $k, array $p = []): string => \Genea\ChurchBookHtr
           <strong style="color:#1e40af"><?= $e($tr('editor.summary_label')) ?></strong>
           <div id="htr-summary-text" style="white-space:pre-wrap;color:#1e3a8a;margin-top:3px"></div>
         </div>
-        <div class="htr-marker-bar">
-          <span style="font-size:11px;color:#647084"><?= $e($tr('editor.markers_label')) ?></span>
-          <button type="button" class="htr-marker-btn" data-marker="Wort?" title="Unsichere Lesung des ganzen Wortes (z. B. Sophir?)">Wort?</button>
-          <button type="button" class="htr-marker-btn" data-marker="[?]" title="1 Zeichen unleserlich (z. B. Ha[?]s)">[?]</button>
-          <button type="button" class="htr-marker-btn" data-marker="[??]" title="Mehrere Zeichen unleserlich (z. B. M[??]ler)">[??]</button>
-          <button type="button" class="htr-marker-btn" data-marker="..." title="Ganzes Wort komplett unleserlich">...</button>
-          <button type="button" class="htr-marker-btn" data-marker="...?" title="Fraglich, ob Text vorhanden">...?</button>
-          <button type="button" class="htr-marker-btn" data-marker="[Auflösung]" title="Abbreviatur-Auflösung (z. B. Xbr [Dezember])">[Auflösung]</button>
-        </div>
       </div>
 
-      <div style="display:flex;align-items:center;justify-content:space-between;margin:10px 0 6px 0">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin:8px 0 6px 0">
         <h4 style="margin:0"><?= $e($tr('editor.lines_title')) ?></h4>
         <div style="display:flex;gap:6px">
           <button type="button" class="htr-btn htr-btn-secondary" id="htr-detect-lines" style="padding:4px 10px;font-size:12px"><?= $e($tr('editor.detect_lines')) ?></button>
           <button type="button" class="htr-btn htr-btn-secondary" id="htr-add-line" style="padding:4px 10px;font-size:12px"><?= $e($tr('editor.add_line')) ?></button>
           <button type="button" class="htr-btn htr-btn-secondary" id="htr-sync-lines" style="padding:4px 10px;font-size:12px"><?= $e($tr('editor.sync_lines')) ?></button>
         </div>
+      </div>
+      <div class="htr-marker-bar" style="margin:0 0 6px 0">
+        <span style="font-size:11px;color:#647084"><?= $e($tr('editor.markers_label')) ?></span>
+        <button type="button" class="htr-marker-btn" data-marker="Wort?" title="Unsichere Lesung des ganzen Wortes (z. B. Sophir?)">Wort?</button>
+        <button type="button" class="htr-marker-btn" data-marker="[?]" title="1 Zeichen unleserlich (z. B. Ha[?]s)">[?]</button>
+        <button type="button" class="htr-marker-btn" data-marker="[??]" title="Mehrere Zeichen unleserlich (z. B. M[??]ler)">[??]</button>
+        <button type="button" class="htr-marker-btn" data-marker="..." title="Ganzes Wort komplett unleserlich">...</button>
+        <button type="button" class="htr-marker-btn" data-marker="...?" title="Fraglich, ob Text vorhanden">...?</button>
+        <button type="button" class="htr-marker-btn" data-marker="[Auflösung]" title="Abbreviatur-Auflösung (z. B. Xbr [Dezember])">[Auflösung]</button>
       </div>
       <div id="htr-line-list" class="htr-line-list"></div>
 

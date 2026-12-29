@@ -688,12 +688,20 @@
     return { map, entities };
   }
 
+  function syncBlockTextFromLines(block) {
+    if (!block || !Array.isArray(block.lines) || block.lines.length === 0) return;
+    const joined = block.lines.map((l) => String(l.text || '').trim()).filter(Boolean).join('\n');
+    block.corrected_text = joined;
+    if (textEl) textEl.value = joined;
+    if (highlightEl) highlightEl.innerHTML = renderHighlight(joined, block.entities);
+  }
+
   function renderLines(block) {
     if (!lineListEl) return;
     lineListEl.innerHTML = '';
     const lines = block.lines || [];
     if (lines.length === 0) {
-      lineListEl.innerHTML = '<div style="font-size:12px;color:#647084">Keine einzelnen Zeilen hinterlegt. Nutze „+ Zeile“, um Zeilen anzulegen.</div>';
+      lineListEl.innerHTML = '<div style="font-size:12px;color:#647084">Keine einzelnen Zeilen hinterlegt. Nutze „+ Zeile“ oder „Zeilen erkennen“.</div>';
       return;
     }
     lines.forEach((ln, idx) => {
@@ -701,11 +709,15 @@
       row.className = 'htr-line-item';
       row.innerHTML = `<span>Z${idx + 1}</span><input type="text" value="${escHtml(ln.text || '')}" placeholder="Zeilentext"><button type="button" class="htr-btn htr-btn-secondary htr-ocr-line" title="Nur den Text DIESER Zeile lesen (Linie/Ankerpunkte bleiben erhalten)">↻</button><button type="button" class="htr-btn htr-btn-secondary htr-del-line" title="Zeile löschen">×</button>`;
       const lineInp = row.querySelector('input');
+      if (idx === 0 && (!lastFocusedTextTarget || lastFocusedTextTarget === textEl || !document.body.contains(lastFocusedTextTarget))) {
+        lastFocusedTextTarget = lineInp;
+      }
       lineInp.addEventListener('focus', () => {
         lastFocusedTextTarget = lineInp;
       });
       lineInp.addEventListener('input', (ev) => {
         ln.text = ev.target.value;
+        syncBlockTextFromLines(block);
       });
       row.querySelector('.htr-ocr-line').addEventListener('click', async () => {
         if (!cfg.recognizeLineUrl) return;
@@ -734,6 +746,7 @@
           } else {
             ln.text = data.text;
             lineInp.value = data.text;
+            syncBlockTextFromLines(block);
             setStatus(`Zeile Z${idx + 1} über „${data.provider}“ erkannt (Linie unverändert).`, true);
           }
         } catch (err) {
@@ -745,6 +758,7 @@
       row.querySelector('.htr-del-line').addEventListener('click', () => {
         if (lastFocusedTextTarget === lineInp) lastFocusedTextTarget = textEl;
         block.lines.splice(idx, 1);
+        syncBlockTextFromLines(block);
         renderAll();
       });
       lineListEl.appendChild(row);
@@ -1719,9 +1733,23 @@
     if (!b || !b.raw_text) return;
     b.corrected_text = b.raw_text;
     textEl.value = b.raw_text;
+    const rawParts = String(b.raw_text).split(/\r\n|\r|\n/).map((s) => s.trim()).filter(Boolean);
+    if (Array.isArray(b.lines) && b.lines.length === rawParts.length) {
+      b.lines.forEach((ln, i) => { ln.text = rawParts[i]; });
+    } else if (rawParts.length > 0) {
+      const step = Math.max(0.02, Number(b.h || 0.1) / rawParts.length);
+      b.lines = rawParts.map((txt, i) => ({
+        x: Number(b.x || 0.02),
+        y: Number(b.y || 0.02) + i * step,
+        w: Number(b.w || 0.9),
+        h: step * 0.85,
+        text: txt,
+        confidence: Number(b.confidence || 0.75),
+      }));
+    }
     highlightEl.innerHTML = renderHighlight(b.raw_text, b.entities);
     renderAll();
-    setStatus('KI-Vorschlag in das Textfeld übernommen (noch nicht gespeichert).', true);
+    setStatus('KI-Vorschlag in die Zeilen übernommen (noch nicht gespeichert).', true);
   });
 
   document.getElementById('htr-recognize-one')?.addEventListener('click', () => {
