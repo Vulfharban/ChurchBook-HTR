@@ -296,4 +296,6 @@ return [
     'team_page.col_project'        => 'Project',
     'team_page.col_block'          => 'Block',
     'team_page.col_since'          => 'Since',
+    'team_page.manage_title'       => 'Manage Teams per Project',
+    'team_page.manage_intro'       => 'Each project can have its own dedicated team — pick users with tree access per project and add or remove them directly here.',
 ];

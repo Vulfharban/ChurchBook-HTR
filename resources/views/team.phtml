@@ -30,6 +30,12 @@ $tr = $tr ?? static fn(string $k, array $p = []): string => \Genea\ChurchBookHtr
   </div>
 
   <div class="htr-container">
+    <?php if (!empty($error)): ?>
+      <div class="htr-toast err"><?= $e($error) ?></div>
+    <?php endif; ?>
+    <?php if (!empty($savedMsg)): ?>
+      <div class="htr-toast ok"><?= $e($savedMsg) ?></div>
+    <?php endif; ?>
     <div class="htr-card">
       <h2 style="margin-top:0">👥 <?= $e($tr('team_page.title')) ?></h2>
       <p style="color:#647084;font-size:14px;margin-top:0"><?= $e($tr('team_page.intro')) ?></p>
@@ -52,6 +58,64 @@ $tr = $tr ?? static fn(string $k, array $p = []): string => \Genea\ChurchBookHtr
         </div>
       </div>
     </div>
+
+    <?php if (!empty($projectTeams)): ?>
+      <div class="htr-card">
+        <h3 style="margin-top:0"><?= $e($tr('team_page.manage_title')) ?></h3>
+        <p style="color:#647084;font-size:13px;margin-top:0"><?= $e($tr('team_page.manage_intro')) ?></p>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px">
+          <?php foreach ($projectTeams as $pt): ?>
+            <div style="padding:12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
+                <a href="<?= $e($moduleUrl('ProjectDetail', ['id' => $pt->id, 'tree' => $pt->tree_name !== '' ? $pt->tree_name : $tree])) ?>" style="font-weight:700;color:#0f172a;text-decoration:none"><?= $e($pt->name) ?></a>
+                <?php if ($pt->tree_name !== ''): ?>
+                  <span class="htr-badge" style="font-size:11px"><?= $e($pt->tree_name) ?></span>
+                <?php endif; ?>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:<?= !empty($pt->can_manage) ? '8px' : '0' ?>">
+                <?php if (empty($pt->members)): ?>
+                  <span style="font-size:12px;color:#647084"><?= $e($tr('team.empty')) ?></span>
+                <?php else: ?>
+                  <?php foreach ($pt->members as $pm): ?>
+                    <span class="htr-badge" style="display:inline-flex;align-items:center;gap:4px;background:#ede9fe;color:#5b21b6">
+                      <?= $e($pm->name) ?>
+                      <?php if (!empty($pt->can_manage)): ?>
+                        <form method="post" action="<?= $e($moduleUrl('RemoveTeamMember', ['tree' => $pt->tree_name !== '' ? $pt->tree_name : $tree])) ?>" style="display:inline;margin:0">
+                          <?= $csrf ?>
+                          <input type="hidden" name="project_id" value="<?= (int) $pt->id ?>">
+                          <input type="hidden" name="user_id" value="<?= (int) $pm->user_id ?>">
+                          <input type="hidden" name="tree" value="<?= $e($pt->tree_name !== '' ? $pt->tree_name : $tree) ?>">
+                          <input type="hidden" name="return_to" value="team">
+                          <button type="submit" style="background:none;border:none;color:inherit;cursor:pointer;font-weight:700;padding:0 2px" title="<?= $e($tr('team.remove_btn')) ?>">×</button>
+                        </form>
+                      <?php endif; ?>
+                    </span>
+                  <?php endforeach; ?>
+                <?php endif; ?>
+              </div>
+              <?php if (!empty($pt->can_manage)): ?>
+                <?php if (!empty($pt->available_users)): ?>
+                  <form method="post" action="<?= $e($moduleUrl('AddTeamMember', ['tree' => $pt->tree_name !== '' ? $pt->tree_name : $tree])) ?>" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:0">
+                    <?= $csrf ?>
+                    <input type="hidden" name="project_id" value="<?= (int) $pt->id ?>">
+                    <input type="hidden" name="tree" value="<?= $e($pt->tree_name !== '' ? $pt->tree_name : $tree) ?>">
+                    <input type="hidden" name="return_to" value="team">
+                    <select name="user_id" style="flex:1;min-width:140px;padding:4px 6px;border:1px solid #d9dee7;border-radius:5px;font-size:12px">
+                      <?php foreach ($pt->available_users as $au): ?>
+                        <option value="<?= (int) $au->user_id ?>"><?= $e($au->name) ?> (<?= $e($au->user_name) ?>)</option>
+                      <?php endforeach; ?>
+                    </select>
+                    <button type="submit" class="htr-btn htr-btn-secondary" style="padding:4px 9px;font-size:12px">+ <?= $e($tr('team.add_btn')) ?></button>
+                  </form>
+                <?php else: ?>
+                  <span style="font-size:11px;color:#647084"><?= $e($tr('team.no_more_users')) ?></span>
+                <?php endif; ?>
+              <?php endif; ?>
+            </div>
+          <?php endforeach; ?>
+        </div>
+      </div>
+    <?php endif; ?>
 
     <div class="htr-card">
       <h3 style="margin-top:0"><?= $e($tr('team_page.users_title')) ?></h3>

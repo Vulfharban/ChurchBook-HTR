@@ -1018,7 +1018,11 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         }
         $repo->addProjectMember($projectId, $userId, Auth::user()->id());
         $label = trim($cand->realName()) !== '' ? $cand->realName() : $cand->userName();
-        return redirect($this->moduleUrl('ProjectDetail', ['id' => $projectId, 'tree' => $effectiveTree, 'saved_msg' => LocaleHelper::tr('team.member_added', ['name' => $label])]));
+        $msg = LocaleHelper::tr('team.member_added', ['name' => $label]);
+        if ((string) ($body['return_to'] ?? '') === 'team') {
+            return redirect($this->moduleUrl('Team', ['tree' => $effectiveTree, 'saved_msg' => $msg]));
+        }
+        return redirect($this->moduleUrl('ProjectDetail', ['id' => $projectId, 'tree' => $effectiveTree, 'saved_msg' => $msg]));
     }
 
     public function postRemoveTeamMemberAction(ServerRequestInterface $request): ResponseInterface
@@ -1034,7 +1038,11 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         if ($projectId > 0 && $userId > 0) {
             $repo->removeProjectMember($projectId, $userId);
         }
-        return redirect($this->moduleUrl('ProjectDetail', ['id' => $projectId, 'tree' => $effectiveTree, 'saved_msg' => LocaleHelper::tr('team.member_removed')]));
+        $msg = LocaleHelper::tr('team.member_removed');
+        if ((string) ($body['return_to'] ?? '') === 'team') {
+            return redirect($this->moduleUrl('Team', ['tree' => $effectiveTree, 'saved_msg' => $msg]));
+        }
+        return redirect($this->moduleUrl('ProjectDetail', ['id' => $projectId, 'tree' => $effectiveTree, 'saved_msg' => $msg]));
     }
 
     public function postClaimPageAction(ServerRequestInterface $request): ResponseInterface
@@ -2854,6 +2862,9 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             ];
         };
 
+        $projectTeams = [];
+        $allUsers = $userService->all()->all();
+
         foreach ($repo->listProjects() as $p) {
             $pTreeName = (string) ($p->tree_name ?? '');
             $pTree = $pTreeName !== '' ? $treesAll->get($pTreeName) : null;
@@ -2862,10 +2873,13 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             }
             $projects[] = $p;
             $members = $repo->listProjectMembers((int) $p->id);
+            $memberIdSet = [];
+            $projMemberList = [];
             if ($members !== []) {
                 $projectsWithTeam++;
                 foreach ($members as $m) {
                     $uid = (int) $m->user_id;
+                    $memberIdSet[$uid] = true;
                     $ensureUser($uid);
                     if (isset($userMap[$uid])) {
                         $userMap[$uid]->projects[] = [
@@ -2873,9 +2887,36 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
                             'name' => (string) $p->name,
                             'tree' => $pTreeName,
                         ];
+                        $projMemberList[] = (object) [
+                            'user_id' => $uid,
+                            'name'    => $userMap[$uid]->name,
+                        ];
                     }
                 }
             }
+
+            $canManageProj = Auth::isAdmin() || ($pTree instanceof Tree && Auth::isManager($pTree));
+            $availForProj = [];
+            if ($canManageProj && $pTree instanceof Tree) {
+                foreach ($allUsers as $cand) {
+                    if (isset($memberIdSet[$cand->id()]) || !$this->userHasTreeAccess($pTree, $cand)) {
+                        continue;
+                    }
+                    $availForProj[] = (object) [
+                        'user_id'   => $cand->id(),
+                        'name'      => trim($cand->realName()) !== '' ? trim($cand->realName()) : $cand->userName(),
+                        'user_name' => $cand->userName(),
+                    ];
+                }
+            }
+            $projectTeams[] = (object) [
+                'id'              => (int) $p->id,
+                'name'            => (string) $p->name,
+                'tree_name'       => $pTreeName,
+                'members'         => $projMemberList,
+                'available_users' => $availForProj,
+                'can_manage'      => $canManageProj,
+            ];
 
             foreach ($repo->listPages((int) $p->id) as $pg) {
                 $pgAssId = isset($pg->assigned_user_id) && $pg->assigned_user_id !== null ? (int) $pg->assigned_user_id : 0;
@@ -2923,8 +2964,11 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             'title'        => $title,
             'tree'         => $tree,
             'userStats'    => $userStats,
+            'projectTeams' => $projectTeams,
             'activePages'  => $activePages,
             'activeBlocks' => $activeBlocks,
+            'savedMsg'     => Validator::queryParams($request)->string('saved_msg', ''),
+            'error'        => Validator::queryParams($request)->string('error', ''),
             'summary'      => [
                 'members'            => count($userStats),
                 'projects_with_team' => $projectsWithTeam,

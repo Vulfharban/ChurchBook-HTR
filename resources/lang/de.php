@@ -296,4 +296,6 @@ return [
     'team_page.col_project'        => 'Projekt',
     'team_page.col_block'          => 'Block',
     'team_page.col_since'          => 'Seit',
+    'team_page.manage_title'       => 'Teams pro Projekt verwalten',
+    'team_page.manage_intro'       => 'Jedes Projekt kann ein eigenes Team haben — wähle pro Projekt die Benutzer mit Stammbaum-Rechten aus und füge sie direkt hinzu oder entferne sie.',
 ];
