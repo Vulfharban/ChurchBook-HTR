@@ -34,8 +34,69 @@
   const helpModal = document.getElementById('htr-help-modal');
   let zoomOpen = false;
   let zoomScale = 1.0;
+  let pageZoom = 1.0;
   let lastFocusedTextTarget = textEl;
   textEl?.addEventListener('focus', () => { lastFocusedTextTarget = textEl; });
+
+  // Main church-book scan pane mouse-wheel zoom (100% - 500%, anchored at cursor)
+  if (paneLeft && canvasWrap && scanImg) {
+    const pageZoomBar = document.createElement('div');
+    pageZoomBar.className = 'htr-page-zoom-bar';
+    pageZoomBar.innerHTML = `
+      <button type="button" id="htr-pz-out" title="Verkleinern">−</button>
+      <span id="htr-pz-pct" title="Klicken für 100 %">100%</span>
+      <button type="button" id="htr-pz-in" title="Vergrößern">+</button>
+    `;
+    paneLeft.insertBefore(pageZoomBar, paneLeft.firstChild);
+    const pzPct = pageZoomBar.querySelector('#htr-pz-pct');
+
+    function applyPageZoom(nextZoom, clientX, clientY) {
+      const clamped = Math.max(1.0, Math.min(5.0, Math.round(nextZoom * 20) / 20));
+      if (clamped === pageZoom && nextZoom !== 1.0) return;
+
+      const paneRect = paneLeft.getBoundingClientRect();
+      const wrapRect = canvasWrap.getBoundingClientRect();
+      const anchorX = typeof clientX === 'number' ? clientX : (paneRect.left + paneRect.width / 2);
+      const anchorY = typeof clientY === 'number' ? clientY : (paneRect.top + paneRect.height / 2);
+      const relX = wrapRect.width > 0 ? (anchorX - wrapRect.left) / wrapRect.width : 0.5;
+      const relY = wrapRect.height > 0 ? (anchorY - wrapRect.top) / wrapRect.height : 0.5;
+
+      pageZoom = clamped;
+      if (pageZoom <= 1.001) {
+        pageZoom = 1.0;
+        canvasWrap.style.width = '';
+        canvasWrap.style.maxWidth = '100%';
+        scanImg.style.width = '';
+        scanImg.style.maxWidth = '100%';
+      } else {
+        canvasWrap.style.maxWidth = 'none';
+        canvasWrap.style.width = (pageZoom * 100) + '%';
+        scanImg.style.maxWidth = 'none';
+        scanImg.style.width = '100%';
+      }
+      if (pzPct) pzPct.textContent = Math.round(pageZoom * 100) + '%';
+
+      // Keep the point under the cursor anchored after resizing
+      const newWrapRect = canvasWrap.getBoundingClientRect();
+      if (pageZoom > 1.0) {
+        paneLeft.scrollLeft += (newWrapRect.left + relX * newWrapRect.width) - anchorX;
+        paneLeft.scrollTop += (newWrapRect.top + relY * newWrapRect.height) - anchorY;
+      } else {
+        paneLeft.scrollLeft = 0;
+        paneLeft.scrollTop = 0;
+      }
+    }
+
+    canvasWrap.addEventListener('wheel', (ev) => {
+      ev.preventDefault();
+      const factor = ev.deltaY < 0 ? 1.18 : (1 / 1.18);
+      applyPageZoom(pageZoom * factor, ev.clientX, ev.clientY);
+    }, { passive: false });
+
+    pageZoomBar.querySelector('#htr-pz-in')?.addEventListener('click', () => applyPageZoom(pageZoom * 1.25));
+    pageZoomBar.querySelector('#htr-pz-out')?.addEventListener('click', () => applyPageZoom(pageZoom / 1.25));
+    pzPct?.addEventListener('click', () => applyPageZoom(1.0));
+  }
 
   function escHtml(s) {
     return String(s ?? '').replace(/[&<>"']/g, (c) => ({
