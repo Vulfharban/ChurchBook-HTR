@@ -312,10 +312,15 @@ $tr = $tr ?? static fn(string $k, array $p = []): string => \Genea\ChurchBookHtr
 
       <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px">
         <button type="button" class="htr-btn" id="htr-test-ollama"><?= $e($tr('settings.test_ollama')) ?></button>
+        <button type="button" class="htr-btn htr-btn-secondary" id="htr-pull-ollama-model"><?= $e($tr('settings.pull_ollama')) ?></button>
         <button type="button" class="htr-btn htr-btn-secondary" id="htr-preset-local"><?= $e($tr('settings.preset_local')) ?> (<code>http://localhost:11434</code>)</button>
         <button type="button" class="htr-btn htr-btn-secondary" id="htr-preset-cloud"><?= $e($tr('settings.preset_cloud')) ?> (<code>https://ollama.com</code>)</button>
         <a class="htr-btn htr-btn-secondary" href="<?= $e($moduleUrl('Help', ['tree' => $tree])) ?>"><?= $e($tr('settings.ollama_open_guide')) ?></a>
       </div>
+      <p style="font-size:12px;color:#647084;margin:0 0 8px 0">
+        <?= $e($tr('settings.ollama_scripts_hint')) ?>
+        <code>setup/start_ollama.ps1</code> (Windows) · <code>setup/start_ollama.sh</code> (Linux)
+      </p>
       <div id="htr-ollama-test-status" class="htr-toast" style="display:none"></div>
       <div id="htr-ollama-models" style="display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 4px 0"></div>
     </div>
@@ -363,6 +368,7 @@ $tr = $tr ?? static fn(string $k, array $p = []): string => \Genea\ChurchBookHtr
     const statusBox = document.getElementById('htr-ollama-test-status');
     const modelsBox = document.getElementById('htr-ollama-models');
     const testUrl = <?= json_encode($moduleUrl('TestOllama', ['tree' => $tree])) ?>;
+    const pullUrl = <?= json_encode($moduleUrl('PullOllamaModel', ['tree' => $tree])) ?>;
     const csrfToken = <?= json_encode(csrf_token()) ?>;
 
     function showTest(msg, ok) {
@@ -409,6 +415,38 @@ $tr = $tr ?? static fn(string $k, array $p = []): string => \Genea\ChurchBookHtr
       modelInput.value = 'gemma4:31b';
       syncModelPresetHighlight();
       showTest('Cloud-Vorlage gesetzt (benötigt API-Key & Guthaben auf ollama.com).', true);
+    });
+
+    document.getElementById('htr-pull-ollama-model')?.addEventListener('click', async () => {
+      const m = (modelInput?.value || '').trim();
+      const u = (urlInput?.value || '').trim();
+      if (!m) {
+        showTest('Bitte zuerst ein Ollama-Modell eingeben oder per Schnellwahl auswählen.', false);
+        return;
+      }
+      if (!confirm(`Modell „${m}“ jetzt auf ${u || 'dem Ollama-Server'} herunterladen?\n(Je nach Modell ca. 3–7 GB Download, kann einige Minuten dauern.)`)) {
+        return;
+      }
+      const btn = document.getElementById('htr-pull-ollama-model');
+      if (btn) btn.disabled = true;
+      showTest(`Lade Modell „${m}“ auf dem Ollama-Server herunter… bitte warten.`, true);
+      try {
+        const res = await fetch(pullUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken },
+          body: JSON.stringify({ _csrf: csrfToken, ollama_url: u, ollama_model: m }),
+        });
+        const data = await res.json();
+        if (!data.success) {
+          showTest(data.error || 'Modell-Download fehlgeschlagen.', false);
+        } else {
+          showTest(`Modell „${data.model}“ wurde erfolgreich geladen (${data.status}).`, true);
+        }
+      } catch (e) {
+        showTest('Netzwerkfehler / Timeout: ' + (e && e.message ? e.message : String(e)), false);
+      } finally {
+        if (btn) btn.disabled = false;
+      }
     });
 
     document.getElementById('htr-test-ollama')?.addEventListener('click', async () => {

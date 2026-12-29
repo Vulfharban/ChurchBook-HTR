@@ -174,6 +174,8 @@ return [
     'settings.ollama_model_hint' => 'Free choice: click a preset or type any Ollama model name. Details & VRAM comparison in the guide.',
     'settings.ollama_open_guide' => 'Open full setup guide & model comparison →',
     'settings.test_ollama'     => 'Test connection & load models',
+    'settings.pull_ollama'     => 'Pull model on server',
+    'settings.ollama_scripts_hint' => '1-click startup scripts (no API key):',
     'settings.preset_local'    => 'Preset: Local',
     'settings.preset_cloud'    => 'Preset: Ollama Cloud',
     'settings.updates_title'   => 'Version & Git Updates',

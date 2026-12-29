@@ -2720,6 +2720,71 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             'models'  => $models,
         ], JSON_UNESCAPED_UNICODE), 200, ['Content-Type' => 'application/json']);
     }
+
+    /**
+     * Downloads (pulls) a Vision/OCR model directly onto a local/Tailscale Ollama server
+     * via HTTP `/api/pull` — no API key and no manual CLI command required.
+     */
+    public function postPullOllamaModelAction(ServerRequestInterface $request): ResponseInterface
+    {
+        @set_time_limit(600);
+        $this->requireManagerOrAdmin($request);
+        $repo = $this->repo();
+        $payload = json_decode((string) $request->getBody(), true) ?: (array) ($request->getParsedBody() ?? []);
+        $url = rtrim(trim((string) ($payload['ollama_url'] ?? '')), '/');
+        if ($url === '') {
+            $url = rtrim($repo->getSetting('ollama_url', 'http://localhost:11434'), '/');
+        }
+        $model = trim((string) ($payload['ollama_model'] ?? ''));
+        if ($model === '') {
+            $model = trim($repo->getSetting('ollama_model', 'gemma4'));
+        }
+        if (str_contains(strtolower($url), 'ollama.com')) {
+            return response(json_encode([
+                'success' => false,
+                'error'   => 'Modelle können nur auf einem lokalen/Tailscale Ollama-Server geladen werden (nicht auf Ollama Cloud).',
+            ], JSON_UNESCAPED_UNICODE), 400, ['Content-Type' => 'application/json']);
+        }
+        if (!preg_match('/^[a-zA-Z0-9._:\/-]{1,120}$/', $model)) {
+            return response(json_encode([
+                'success' => false,
+                'error'   => 'Ungültiger Modellname.',
+            ], JSON_UNESCAPED_UNICODE), 400, ['Content-Type' => 'application/json']);
+        }
+
+        $res = HttpClient::postJson(
+            $url . '/api/pull',
+            (string) json_encode(['name' => $model, 'stream' => false], JSON_UNESCAPED_UNICODE),
+            ['Accept: application/json'],
+            600
+        );
+        if ($res['error'] !== '') {
+            return response(json_encode([
+                'success' => false,
+                'error'   => "Modell-Download fehlgeschlagen ({$url}): {$res['error']}",
+            ], JSON_UNESCAPED_UNICODE), 200, ['Content-Type' => 'application/json']);
+        }
+        if ($res['status'] >= 400) {
+            return response(json_encode([
+                'success' => false,
+                'error'   => "HTTP {$res['status']} beim Laden von „{$model}“: " . mb_substr($res['body'], 0, 220),
+            ], JSON_UNESCAPED_UNICODE), 200, ['Content-Type' => 'application/json']);
+        }
+
+        $json = json_decode($res['body'], true);
+        if (is_array($json) && !empty($json['error'])) {
+            return response(json_encode([
+                'success' => false,
+                'error'   => (string) $json['error'],
+            ], JSON_UNESCAPED_UNICODE), 200, ['Content-Type' => 'application/json']);
+        }
+
+        return response(json_encode([
+            'success' => true,
+            'model'   => $model,
+            'status'  => (string) ($json['status'] ?? 'success'),
+        ], JSON_UNESCAPED_UNICODE), 200, ['Content-Type' => 'application/json']);
+    }
 }
 
 return new ChurchBookHtrModule();

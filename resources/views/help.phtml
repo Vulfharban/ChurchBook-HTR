@@ -105,10 +105,15 @@ ollama ps</pre>
 
     <div class="htr-card" id="htr-help-local">
       <h3 style="margin-top:0"><?= $e($tr('help.sec_local_title')) ?></h3>
-      <pre style="background:#0f172a;color:#e2e8f0;padding:10px 12px;border-radius:6px;font-size:12px;overflow:auto;margin:0"># Modell einmalig laden (Alternative z. B. qwen3.5:4b, qwen2.5vl:7b, frob/unlimited-ocr)
-ollama pull gemma4
+      <pre style="background:#0f172a;color:#e2e8f0;padding:10px 12px;border-radius:6px;font-size:12px;overflow:auto;margin:0"># Windows (1-Klick-Skript im Plugin-Ordner):
+.\setup\start_ollama.ps1 -Model gemma4
 
-# Für Zugriff aus dem Tailscale-VPN (eigene GPU vom Online-Server nutzen):
+# Linux (1-Klick-Skript im Plugin-Ordner):
+chmod +x setup/start_ollama.sh
+./setup/start_ollama.sh gemma4
+
+# Oder manuell (PowerShell):
+ollama pull gemma4
 $env:OLLAMA_HOST="0.0.0.0:11434"
 ollama serve
 

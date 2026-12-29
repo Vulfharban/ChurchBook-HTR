@@ -174,6 +174,8 @@ return [
     'settings.ollama_model_hint' => 'Frei wählbar: Klicke ein Modell an oder tippe einen beliebigen Ollama-Modellnamen ein. Details & VRAM-Vergleich in der Anleitung.',
     'settings.ollama_open_guide' => 'Vollständige Anleitung & Modellvergleich öffnen →',
     'settings.test_ollama'     => 'Verbindung testen & Modelle laden',
+    'settings.pull_ollama'     => 'Modell auf Server laden',
+    'settings.ollama_scripts_hint' => '1-Klick-Startskripte (ohne API-Key):',
     'settings.preset_local'    => 'Vorlage: Lokal',
     'settings.preset_cloud'    => 'Vorlage: Ollama Cloud',
     'settings.updates_title'   => 'Version & Git-Updates',
