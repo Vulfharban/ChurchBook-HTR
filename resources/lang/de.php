@@ -89,6 +89,7 @@ return [
     'detail.unc_col_block'     => 'Block',
     'detail.unc_col_tokens'    => 'Markierte Stellen',
     'detail.unc_col_excerpt'   => 'Textauszug',
+    'detail.unc_per_page'      => 'Pro Seite:',
 
     // Layout confirm (layout_confirm.phtml)
     'layout.title'             => 'Seitenaufteilung bestätigen oder anpassen',

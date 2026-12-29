@@ -89,6 +89,7 @@ return [
     'detail.unc_col_block'     => 'Block',
     'detail.unc_col_tokens'    => 'Marked tokens',
     'detail.unc_col_excerpt'   => 'Excerpt',
+    'detail.unc_per_page'      => 'Per page:',
 
     // Layout confirm (layout_confirm.phtml)
     'layout.title'             => 'Confirm or adjust page layout',

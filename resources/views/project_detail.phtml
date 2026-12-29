@@ -284,9 +284,9 @@ $tr = $tr ?? static fn(string $k, array $p = []): string => \Genea\ChurchBookHtr
                 <th><?= $e($tr('detail.col_action')) ?></th>
               </tr>
             </thead>
-            <tbody>
+            <tbody id="htr-unc-tbody">
               <?php foreach ($uncertainBlocks as $ub): ?>
-                <tr>
+                <tr class="htr-unc-row">
                   <td><?= $e($ub->filename) ?></td>
                   <td><code>#<?= (int) $ub->block_no ?> (<?= $e($ub->side) ?>)</code></td>
                   <td style="white-space:nowrap">
@@ -316,6 +316,19 @@ $tr = $tr ?? static fn(string $k, array $p = []): string => \Genea\ChurchBookHtr
               <?php endforeach; ?>
             </tbody>
           </table>
+        </div>
+        <div id="htr-unc-pagination" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px;padding-top:10px;border-top:1px solid #e2e8f0">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+            <div id="htr-unc-pages" style="display:flex;gap:4px;flex-wrap:wrap;align-items:center"></div>
+            <span id="htr-unc-range" style="font-size:12px;color:#647084;margin-left:4px"></span>
+          </div>
+          <div style="display:flex;align-items:center;gap:4px">
+            <span style="font-size:12px;color:#647084;margin-right:4px"><?= $e($tr('detail.unc_per_page')) ?></span>
+            <button type="button" class="htr-btn htr-btn-secondary htr-unc-size" data-size="10" style="padding:3px 8px;font-size:12px">10</button>
+            <button type="button" class="htr-btn htr-btn-secondary htr-unc-size" data-size="20" style="padding:3px 8px;font-size:12px">20</button>
+            <button type="button" class="htr-btn htr-btn-secondary htr-unc-size" data-size="50" style="padding:3px 8px;font-size:12px">50</button>
+            <button type="button" class="htr-btn htr-btn-secondary htr-unc-size" data-size="100" style="padding:3px 8px;font-size:12px">100</button>
+          </div>
         </div>
       <?php endif; ?>
     </div>
@@ -482,6 +495,76 @@ $tr = $tr ?? static fn(string $k, array $p = []): string => \Genea\ChurchBookHtr
           submitBtn.disabled = false;
         }
       });
+    })();
+
+    (() => {
+      const rows = Array.from(document.querySelectorAll('#htr-unc-tbody .htr-unc-row'));
+      const pagesEl = document.getElementById('htr-unc-pages');
+      const rangeEl = document.getElementById('htr-unc-range');
+      const sizeBtns = Array.from(document.querySelectorAll('.htr-unc-size'));
+      if (!rows.length || !pagesEl || !sizeBtns.length) return;
+
+      let pageSize = 10;
+      let curPage = 1;
+
+      function render() {
+        const total = rows.length;
+        const totalPages = Math.max(1, Math.ceil(total / pageSize));
+        if (curPage > totalPages) curPage = totalPages;
+        if (curPage < 1) curPage = 1;
+
+        const start = (curPage - 1) * pageSize;
+        const end = Math.min(total, start + pageSize);
+        rows.forEach((tr, idx) => {
+          tr.style.display = (idx >= start && idx < end) ? '' : 'none';
+        });
+
+        pagesEl.innerHTML = '';
+        const makeBtn = (label, targetPage, disabled, active) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'htr-btn ' + (active ? '' : 'htr-btn-secondary');
+          b.textContent = label;
+          b.disabled = disabled;
+          b.style.padding = '3px 8px';
+          b.style.fontSize = '12px';
+          if (!disabled && !active) {
+            b.addEventListener('click', () => {
+              curPage = targetPage;
+              render();
+            });
+          }
+          return b;
+        };
+
+        pagesEl.appendChild(makeBtn('‹', curPage - 1, curPage <= 1, false));
+        for (let p = 1; p <= totalPages; p++) {
+          pagesEl.appendChild(makeBtn(String(p), p, false, p === curPage));
+        }
+        pagesEl.appendChild(makeBtn('›', curPage + 1, curPage >= totalPages, false));
+
+        if (rangeEl) {
+          rangeEl.textContent = `${start + 1}–${end} / ${total}`;
+        }
+
+        sizeBtns.forEach((sb) => {
+          const active = Number(sb.dataset.size) === pageSize;
+          sb.className = 'htr-btn htr-unc-size ' + (active ? '' : 'htr-btn-secondary');
+        });
+      }
+
+      sizeBtns.forEach((sb) => {
+        sb.addEventListener('click', () => {
+          const sz = Number(sb.dataset.size);
+          if ([10, 20, 50, 100].includes(sz)) {
+            pageSize = sz;
+            curPage = 1;
+            render();
+          }
+        });
+      });
+
+      render();
     })();
   </script>
 </body>
