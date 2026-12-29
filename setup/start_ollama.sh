@@ -45,7 +45,7 @@ else
 fi
 
 echo "Pruefe / lade Modell '$MODEL' (kann beim ersten Mal einige Minuten dauern)..."
-ollama pull "$MODEL"
+OLLAMA_HOST="127.0.0.1:11434" ollama pull "$MODEL"
 
 TS_IP=""
 if command -v tailscale >/dev/null 2>&1; then

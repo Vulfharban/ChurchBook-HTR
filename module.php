@@ -2745,7 +2745,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
                 'error'   => 'Modelle können nur auf einem lokalen/Tailscale Ollama-Server geladen werden (nicht auf Ollama Cloud).',
             ], JSON_UNESCAPED_UNICODE), 400, ['Content-Type' => 'application/json']);
         }
-        if (!preg_match('/^[a-zA-Z0-9._:\/-]{1,120}$/', $model)) {
+        if (str_contains($model, '..') || !preg_match('/^[a-zA-Z0-9._:\/-]{1,120}$/', $model)) {
             return response(json_encode([
                 'success' => false,
                 'error'   => 'Ungültiger Modellname.',

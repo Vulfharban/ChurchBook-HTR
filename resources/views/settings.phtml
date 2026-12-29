@@ -436,14 +436,19 @@ $tr = $tr ?? static fn(string $k, array $p = []): string => \Genea\ChurchBookHtr
           headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken },
           body: JSON.stringify({ _csrf: csrfToken, ollama_url: u, ollama_model: m }),
         });
-        const data = await res.json();
-        if (!data.success) {
-          showTest(data.error || 'Modell-Download fehlgeschlagen.', false);
+        const raw = await res.text();
+        let data = {};
+        try { data = JSON.parse(raw); } catch (_) { data = {}; }
+        if (res.status === 504 || res.status === 524) {
+          showTest(`Proxy-Timeout (HTTP ${res.status}): Ollama lädt „${m}“ vermutlich im Hintergrund weiter. Nach 1–2 Minuten auf „Verbindung testen & Modelle laden“ klicken.`, true);
+        } else if (!res.ok || !data.success) {
+          showTest(data.error || `HTTP ${res.status}: Modell-Download fehlgeschlagen.`, false);
         } else {
-          showTest(`Modell „${data.model}“ wurde erfolgreich geladen (${data.status}).`, true);
+          showTest(`Modell „${data.model}“ wurde erfolgreich geladen (${data.status}). Aktualisiere Modellliste…`, true);
+          document.getElementById('htr-test-ollama')?.click();
         }
       } catch (e) {
-        showTest('Netzwerkfehler / Timeout: ' + (e && e.message ? e.message : String(e)), false);
+        showTest(`Verbindung unterbrochen / Timeout — falls „${m}“ groß ist (3–7 GB), lädt Ollama im Hintergrund weiter. Kurz warten und „Verbindung testen & Modelle laden“ klicken.`, true);
       } finally {
         if (btn) btn.disabled = false;
       }
