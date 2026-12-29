@@ -1029,10 +1029,12 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         $projectId = (int) ($body['project_id'] ?? 0);
         $userId = (int) ($body['user_id'] ?? 0);
         $tree = (string) ($body['tree'] ?? '');
+        $project = $projectId > 0 ? $repo->getProject($projectId) : null;
+        $effectiveTree = ($project && !empty($project->tree_name)) ? (string) $project->tree_name : $tree;
         if ($projectId > 0 && $userId > 0) {
             $repo->removeProjectMember($projectId, $userId);
         }
-        return redirect($this->moduleUrl('ProjectDetail', ['id' => $projectId, 'tree' => $tree, 'saved_msg' => LocaleHelper::tr('team.member_removed')]));
+        return redirect($this->moduleUrl('ProjectDetail', ['id' => $projectId, 'tree' => $effectiveTree, 'saved_msg' => LocaleHelper::tr('team.member_removed')]));
     }
 
     public function postClaimPageAction(ServerRequestInterface $request): ResponseInterface
@@ -1054,10 +1056,17 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             return redirect($this->moduleUrl('Projects', ['tree' => $tree, 'error' => LocaleHelper::tr('team.no_access')]));
         }
 
+        $curUserId = Auth::user()->id();
+        $isMgrOrAdmin = Auth::isAdmin() || ($treeObj instanceof Tree && Auth::isManager($treeObj));
+        $curAssId = isset($page->assigned_user_id) && $page->assigned_user_id !== null ? (int) $page->assigned_user_id : 0;
+
         if ($mode === 'release') {
+            if ($curAssId > 0 && $curAssId !== $curUserId && !$isMgrOrAdmin) {
+                return redirect($this->moduleUrl('ProjectDetail', ['id' => (int) $page->project_id, 'tree' => $effectiveTree, 'error' => LocaleHelper::tr('team.no_access')]));
+            }
             $repo->setPageAssignment($pageId, null, null);
         } else {
-            $repo->setPageAssignment($pageId, Auth::user()->id(), $this->currentUserDisplayName());
+            $repo->setPageAssignment($pageId, $curUserId, $this->currentUserDisplayName());
         }
         return redirect($this->moduleUrl('ProjectDetail', ['id' => (int) $page->project_id, 'tree' => $effectiveTree]));
     }
@@ -2883,25 +2892,25 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
                         'assigned_at'        => $pg->assigned_at ?? null,
                     ];
                 }
+            }
 
-                foreach ($repo->listBlocks((int) $pg->id) as $blk) {
-                    $bAssId = isset($blk->assigned_user_id) && $blk->assigned_user_id !== null ? (int) $blk->assigned_user_id : 0;
-                    $bAssName = (string) ($blk->assigned_user_name ?? '');
-                    if ($bAssId > 0) {
-                        $ensureUser($bAssId, $bAssName);
-                        $userMap[$bAssId]->active_blocks++;
-                        $activeBlocks[] = (object) [
-                            'id'                 => (int) $blk->id,
-                            'page_id'            => (int) $pg->id,
-                            'sort_order'         => (int) ($blk->sort_order ?? 0),
-                            'side'               => (string) ($blk->side ?? 'full'),
-                            'filename'           => (string) $pg->filename,
-                            'project_name'       => (string) $p->name,
-                            'tree_name'          => $pTreeName,
-                            'assigned_user_name' => $bAssName !== '' ? $bAssName : $userMap[$bAssId]->name,
-                            'assigned_at'        => $blk->assigned_at ?? null,
-                        ];
-                    }
+            foreach ($repo->listAssignedBlocksForProject((int) $p->id) as $blk) {
+                $bAssId = (int) ($blk->assigned_user_id ?? 0);
+                $bAssName = (string) ($blk->assigned_user_name ?? '');
+                if ($bAssId > 0) {
+                    $ensureUser($bAssId, $bAssName);
+                    $userMap[$bAssId]->active_blocks++;
+                    $activeBlocks[] = (object) [
+                        'id'                 => (int) $blk->id,
+                        'page_id'            => (int) $blk->page_id,
+                        'sort_order'         => (int) ($blk->sort_order ?? 0),
+                        'side'               => (string) ($blk->side ?? 'full'),
+                        'filename'           => (string) $blk->filename,
+                        'project_name'       => (string) $p->name,
+                        'tree_name'          => $pTreeName,
+                        'assigned_user_name' => $bAssName !== '' ? $bAssName : $userMap[$bAssId]->name,
+                        'assigned_at'        => $blk->assigned_at ?? null,
+                    ];
                 }
             }
         }

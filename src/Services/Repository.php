@@ -500,4 +500,34 @@ final class Repository
             'updated_at'         => date('Y-m-d H:i:s'),
         ]);
     }
+
+    /**
+     * Fetches all currently assigned blocks for a project in a single JOIN query (avoids N+1 in getTeamAction).
+     *
+     * @return array<int, object>
+     */
+    public function listAssignedBlocksForProject(int $projectId): array
+    {
+        if (!DB::schema()->hasColumn('htr_blocks', 'assigned_user_id')) {
+            return [];
+        }
+        return DB::table('htr_blocks')
+            ->join('htr_pages', 'htr_pages.id', '=', 'htr_blocks.page_id')
+            ->where('htr_pages.project_id', $projectId)
+            ->whereNotNull('htr_blocks.assigned_user_id')
+            ->orderBy('htr_pages.id')
+            ->orderBy('htr_blocks.sort_order')
+            ->select([
+                'htr_blocks.id',
+                'htr_blocks.page_id',
+                'htr_blocks.sort_order',
+                'htr_blocks.side',
+                'htr_blocks.assigned_user_id',
+                'htr_blocks.assigned_user_name',
+                'htr_blocks.assigned_at',
+                'htr_pages.filename',
+            ])
+            ->get()
+            ->all();
+    }
 }
