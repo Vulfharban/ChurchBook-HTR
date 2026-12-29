@@ -127,67 +127,67 @@ $tr = $tr ?? static fn(string $k, array $p = []): string => \Genea\ChurchBookHtr
       </div>
 
       <div style="display:flex;align-items:center;justify-content:space-between;margin:10px 0 6px 0">
-        <h4 style="margin:0">Zeilen im Block</h4>
+        <h4 style="margin:0"><?= $e($tr('editor.lines_title')) ?></h4>
         <div style="display:flex;gap:6px">
-          <button type="button" class="htr-btn htr-btn-secondary" id="htr-detect-lines" style="padding:4px 10px;font-size:12px">Zeilen erkennen</button>
-          <button type="button" class="htr-btn htr-btn-secondary" id="htr-add-line" style="padding:4px 10px;font-size:12px">+ Zeile</button>
-          <button type="button" class="htr-btn htr-btn-secondary" id="htr-sync-lines" style="padding:4px 10px;font-size:12px">Text übernehmen</button>
+          <button type="button" class="htr-btn htr-btn-secondary" id="htr-detect-lines" style="padding:4px 10px;font-size:12px"><?= $e($tr('editor.detect_lines')) ?></button>
+          <button type="button" class="htr-btn htr-btn-secondary" id="htr-add-line" style="padding:4px 10px;font-size:12px"><?= $e($tr('editor.add_line')) ?></button>
+          <button type="button" class="htr-btn htr-btn-secondary" id="htr-sync-lines" style="padding:4px 10px;font-size:12px"><?= $e($tr('editor.sync_lines')) ?></button>
         </div>
       </div>
       <div id="htr-line-list" class="htr-line-list"></div>
 
       <div style="display:flex;align-items:center;justify-content:space-between;margin:12px 0 8px 0">
-        <h4 style="margin:0">Erkannte Felder (inkl. Ort, Beruf, Paten/Zeugen)</h4>
-        <button type="button" class="htr-btn htr-btn-secondary" id="htr-extract-entities" style="padding:4px 10px;font-size:12px">Felder aus Text erkennen</button>
+        <h4 style="margin:0"><?= $e($tr('editor.fields_title')) ?></h4>
+        <button type="button" class="htr-btn htr-btn-secondary" id="htr-extract-entities" style="padding:4px 10px;font-size:12px"><?= $e($tr('editor.extract_fields')) ?></button>
       </div>
       <div id="htr-structured-fields" class="htr-grid" style="grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px"></div>
 
       <div class="htr-card" style="background:#f8fafc;margin-bottom:0">
         <div class="htr-row" style="margin-bottom:10px">
           <div class="htr-field" style="max-width:110px">
-            <label>Buchseite</label>
+            <label><?= $e($tr('editor.book_page')) ?></label>
             <input type="text" id="htr-book-page" placeholder="z. B. 69">
           </div>
           <div class="htr-field" style="max-width:95px">
-            <label>Jahr</label>
+            <label><?= $e($tr('editor.year')) ?></label>
             <input type="text" id="htr-entry-year" placeholder="z. B. 1676" maxlength="4">
           </div>
           <div class="htr-field" style="max-width:115px">
-            <label>Eintrag Nr.<span class="htr-info-dot" title="Optional: Falls im Kirchenbuch keine gedruckte Eintragsnummer vorhanden ist, kann hier manuell die laufende Nummer auf der aktuellen Seite oder im aktuellen Jahr eingetragen werden.&#10;Leer lassen, wenn keine Nummer vergeben werden soll.">?</span></label>
-            <input type="text" id="htr-entry-no" placeholder="z. B. 1 (opt.)" title="Optional: gedruckte oder gezählte Nummer (Seite/Jahr)">
+            <label><?= $e($tr('editor.entry_no')) ?><span class="htr-info-dot" title="<?= $e($tr('editor.entry_no_tip')) ?>">?</span></label>
+            <input type="text" id="htr-entry-no" placeholder="z. B. 1 (opt.)" title="<?= $e($tr('editor.entry_no_tip')) ?>">
           </div>
           <div class="htr-field" style="max-width:150px">
-            <label>Qualität</label>
+            <label><?= $e($tr('editor.quality')) ?></label>
             <select id="htr-quality">
-              <option value="gut lesbar">gut lesbar</option>
-              <option value="mäßig lesbar" selected>mäßig lesbar</option>
-              <option value="schwer lesbar">schwer lesbar</option>
+              <option value="gut lesbar"><?= $e($tr('editor.q_good')) ?></option>
+              <option value="mäßig lesbar" selected><?= $e($tr('editor.q_medium')) ?></option>
+              <option value="schwer lesbar"><?= $e($tr('editor.q_hard')) ?></option>
             </select>
           </div>
           <div class="htr-field" style="max-width:140px">
-            <label>Quelle XREF<span class="htr-info-dot" title="Webtrees-ID einer vorhandenen Quelle (z. B. S1, ohne @).&#10;Zu finden unter: Listen → Quellen → URL .../source/S1.&#10;• Mit XREF: 2 SOUR @S1@&#10;• Leer: Projekt-/Dateiname als Text-Quelle.">?</span></label>
-            <input type="text" id="htr-source-xref" value="<?= $e($project->source_xref ?? '') ?>" placeholder="z. B. S1" title="Webtrees-Quellen-ID aus Listen → Quellen (z. B. S1).">
+            <label><?= $e($tr('editor.source_xref')) ?><span class="htr-info-dot" title="<?= $e($tr('projects.source_xref_tip')) ?>">?</span></label>
+            <input type="text" id="htr-source-xref" value="<?= $e($project->source_xref ?? '') ?>" placeholder="z. B. S1" title="<?= $e($tr('projects.source_xref_tip')) ?>">
           </div>
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">
           <div class="htr-field" style="margin-bottom:0">
-            <label>Optional: Bestehende Person (XREF)<span class="htr-info-dot" title="ID einer bereits existierenden Person (z. B. I12).&#10;Vorhandene Daten (BIRT, CHR, DEAT, CONF) werden NIEMALS überschrieben — es wird nur eine weitere Quelle (und ggf. fehlende Fakten wie CAL-Geburtsjahr) ergänzt.">?</span></label>
-            <input type="text" id="htr-person-xref" placeholder="z. B. I12" title="ID aus der Personen-URL (.../individual/I12). Bestehende Daten bleiben geschützt.">
+            <label><?= $e($tr('editor.person_xref')) ?><span class="htr-info-dot" title="<?= $e($tr('editor.person_xref_tip')) ?>">?</span></label>
+            <input type="text" id="htr-person-xref" placeholder="z. B. I12" title="<?= $e($tr('editor.person_xref_tip')) ?>">
           </div>
           <div class="htr-field" style="margin-bottom:0">
-            <label>Optional: Bestehende Familie (XREF)<span class="htr-info-dot" title="ID einer bereits existierenden Familie (z. B. F12).&#10;Bei Taufe/Konfirmation wird das Kind angehängt; bei Heirat/Allegata wird eine Quelle ergänzt (vorhandenes MARR wird nicht überschrieben).">?</span></label>
-            <input type="text" id="htr-family-xref" placeholder="z. B. F12" title="ID aus der Familien-URL (.../family/F12).">
+            <label><?= $e($tr('editor.family_xref')) ?><span class="htr-info-dot" title="<?= $e($tr('editor.family_xref_tip')) ?>">?</span></label>
+            <input type="text" id="htr-family-xref" placeholder="z. B. F12" title="<?= $e($tr('editor.family_xref_tip')) ?>">
           </div>
         </div>
         <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
-          <button type="button" class="htr-btn htr-btn-secondary" id="htr-save-block">Block speichern</button>
-          <button type="button" class="htr-btn htr-btn-secondary" id="htr-check-duplicates" title="Prüft vor der Anlage, ob gleiche Personen oder Eltern-Familien schon existieren">Personen / Eltern prüfen</button>
+          <button type="button" class="htr-btn htr-btn-secondary" id="htr-save-block"><?= $e($tr('editor.save_block')) ?></button>
+          <button type="button" class="htr-btn htr-btn-secondary" id="htr-check-duplicates" title="Prüft vor der Anlage, ob gleiche Personen oder Eltern-Familien schon existieren"><?= $e($tr('editor.check_dups')) ?></button>
           <?php if (!isset($canImport) || $canImport): ?>
-            <button type="button" class="htr-btn htr-btn-success" id="htr-import-block">In Webtrees einfügen</button>
+            <button type="button" class="htr-btn htr-btn-success" id="htr-import-block"><?= $e($tr('editor.import_btn')) ?></button>
           <?php else: ?>
-            <button type="button" class="htr-btn htr-btn-secondary" id="htr-import-block" disabled title="Nur für Verwalter (Manager) oder Administratoren">In Webtrees einfügen (nur Manager)</button>
+            <button type="button" class="htr-btn htr-btn-secondary" id="htr-import-block" disabled title="Nur für Verwalter (Manager) oder Administratoren"><?= $e($tr('editor.import_mgr_only')) ?></button>
           <?php endif; ?>
-          <span style="font-size:12px;color:#647084;margin-left:auto">Ziel-Stammbaum: <strong><?= $e($tree ?: '-') ?></strong></span>
+          <span style="font-size:12px;color:#647084;margin-left:auto"><?= $e($tr('nav.target_tree')) ?>: <strong><?= $e($tree ?: '-') ?></strong></span>
         </div>
         <div id="htr-dup-box" style="display:none;margin-top:10px;padding:10px 12px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:6px;font-size:12px"></div>
         <div id="htr-import-status" class="htr-toast" style="display:none;margin-top:10px"></div>
@@ -198,7 +198,7 @@ $tr = $tr ?? static fn(string $k, array $p = []): string => \Genea\ChurchBookHtr
   <div class="htr-modal-backdrop" id="htr-help-modal">
     <div class="htr-modal" role="dialog" aria-modal="true" aria-labelledby="htr-help-title">
       <div class="htr-modal-head">
-        <h3 id="htr-help-title">Transkriptions-Hilfe & Platzhalter</h3>
+        <h3 id="htr-help-title"><?= $e($tr('editor.help_title')) ?></h3>
         <button type="button" class="htr-modal-close" id="htr-help-close">×</button>
       </div>
       <p style="font-size:13px;color:#475569;margin-top:0">
