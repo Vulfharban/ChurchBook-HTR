@@ -649,7 +649,11 @@
       }
       if (f.key === 'sex') {
         const normVal = String(val || '').trim().toUpperCase();
-        const selVal = (normVal === 'W') ? 'F' : (['M', 'F', 'U'].includes(normVal) ? normVal : '');
+        const selVal = ['M', 'MÄNNLICH', 'MAENNLICH', 'MALE', 'SOHN', 'JUNGE', 'KNABE', 'FILIUS'].includes(normVal)
+          ? 'M'
+          : (['F', 'W', 'WEIBLICH', 'FEMALE', 'TOCHTER', 'MÄDCHEN', 'MAEDCHEN', 'FILIA'].includes(normVal)
+            ? 'F'
+            : (['U', 'UNBEKANNT', 'UNKNOWN'].includes(normVal) ? 'U' : ''));
         wrap.innerHTML = `<label>${escHtml(f.label)}</label><select data-key="${escHtml(f.key)}" data-etype="${escHtml(f.entity_type)}" data-role="${escHtml(f.role)}" style="width:100%;padding:7px 8px;border:1px solid #d9dee7;border-radius:6px;font-size:13px"><option value=""${selVal === '' ? ' selected' : ''}>— nicht angegeben —</option><option value="M"${selVal === 'M' ? ' selected' : ''}>Männlich (M)</option><option value="F"${selVal === 'F' ? ' selected' : ''}>Weiblich (F)</option><option value="U"${selVal === 'U' ? ' selected' : ''}>Unbekannt (U)</option></select>`;
         fieldsEl.appendChild(wrap);
         return;

@@ -1,5 +1,12 @@
 # Changelog – ChurchBook HTR Plugin (Webtrees)
 
+## [Unreleased]
+
+### Geschlecht bei Taufen (`1 SEX`)
+
+- **Taufe-Schema & Editor (`EntryTypes.php`, `editor.js`):** Neues Auswahlfeld **`Geschlecht`** (`— nicht angegeben —`, `Männlich (M)`, `Weiblich (F)`, `Unbekannt (U)`) direkt unter `Täufling`. `collectFieldsFromUI()` erfasst jetzt auch `select[data-key]`, und die JS-Vorauswahl nutzt dasselbe DE/EN/Latein-Mapping wie das PHP-Backend (`M`/`W`/`F`/`U`, `Sohn`/`Tochter`, `filius`/`filia`, `unbekannt`).
+- **GEDCOM-Import (`BaptismImporter.php`, `BaptismImporterTest.php`):** Neue Hilfsmethode `normalizeSex()` und automatische Ausgabe von `1 SEX M|F|U` beim Anlegen neuer Tauf-Personen (inkl. Unit-Test).
+
 ## [0.5.1] - 2026-12-30
 
 ### Bugfixes, Editor-Ergonomie, Team-Pagination & Duplikat-Schutz
