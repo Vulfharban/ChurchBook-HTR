@@ -3181,7 +3181,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
                 }
             }
 
-            foreach ($repo->listRecentActivityForProject((int) $p->id, 25, $sinceSql, $filterUserId > 0 ? $filterUserId : null) as $act) {
+            foreach ($repo->listRecentActivityForProject((int) $p->id, 100, $sinceSql, $filterUserId > 0 ? $filterUserId : null) as $act) {
                 $actUid = isset($act->user_id) ? (int) $act->user_id : 0;
                 $actName = (string) ($act->user_name ?? '');
                 if ($actUid > 0) {
@@ -3210,7 +3210,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         }
 
         usort($recentActivity, static fn(object $a, object $b): int => strcmp((string) $b->imported_at, (string) $a->imported_at));
-        $recentActivity = array_slice($recentActivity, 0, 40);
+        $recentActivity = array_slice($recentActivity, 0, 200);
 
         $allUserStats = array_values($userMap);
         usort($allUserStats, static fn(object $a, object $b): int => strcasecmp((string) $a->name, (string) $b->name));

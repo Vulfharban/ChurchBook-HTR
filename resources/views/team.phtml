@@ -245,7 +245,18 @@ $tr = $tr ?? static fn(string $k, array $p = []): string => \Genea\ChurchBookHtr
                   <td><?= $e($ap->filename) ?></td>
                   <td><span class="htr-badge" style="background:#fef3c7;color:#92400e">👤 <?= $e($ap->assigned_user_name) ?></span></td>
                   <td style="font-size:12px;color:#647084"><?= $e($ap->assigned_at ? substr((string) $ap->assigned_at, 0, 16) : '-') ?></td>
-                  <td><a class="htr-btn" style="padding:4px 9px;font-size:12px" href="<?= $e($moduleUrl('Editor', ['page_id' => $ap->id, 'tree' => $ap->tree_name !== '' ? $ap->tree_name : $tree])) ?>"><?= $e($tr('detail.btn_editor')) ?></a></td>
+                  <td style="white-space:nowrap">
+                    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+                      <a class="htr-btn" style="padding:4px 9px;font-size:12px" href="<?= $e($moduleUrl('Editor', ['page_id' => $ap->id, 'tree' => $ap->tree_name !== '' ? $ap->tree_name : $tree])) ?>"><?= $e($tr('detail.btn_editor')) ?></a>
+                      <form method="post" action="<?= $e($moduleUrl('ClaimPage', ['tree' => $ap->tree_name !== '' ? $ap->tree_name : $tree])) ?>" style="display:inline;margin:0">
+                        <?= $csrf ?>
+                        <input type="hidden" name="page_id" value="<?= (int) $ap->id ?>">
+                        <input type="hidden" name="tree" value="<?= $e($ap->tree_name !== '' ? $ap->tree_name : $tree) ?>">
+                        <input type="hidden" name="mode" value="release">
+                        <button type="submit" class="htr-btn htr-btn-secondary" style="padding:4px 8px;font-size:12px"><?= $e($tr('team.release_btn')) ?></button>
+                      </form>
+                    </div>
+                  </td>
                 </tr>
               <?php endforeach; ?>
             </tbody>
@@ -283,7 +294,7 @@ $tr = $tr ?? static fn(string $k, array $p = []): string => \Genea\ChurchBookHtr
     </div>
 
     <div class="htr-card">
-      <h3 style="margin-top:0">📜 Letzte Aktivitäten (Import-Protokoll)</h3>
+      <h3 style="margin-top:0">📜 Letzte Aktivitäten (Import-Protokoll) (<?= count($recentActivity ?? []) ?>)</h3>
       <?php if (empty($recentActivity)): ?>
         <p style="color:#647084;font-size:13px;margin:0">Keine Aktivitäten im gewählten Filter gefunden.</p>
       <?php else: ?>
@@ -299,9 +310,9 @@ $tr = $tr ?? static fn(string $k, array $p = []): string => \Genea\ChurchBookHtr
                 <th>Benutzer</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody id="htr-act-tbody">
               <?php foreach ($recentActivity as $act): ?>
-                <tr>
+                <tr class="htr-act-row">
                   <td style="font-size:12px;color:#647084;white-space:nowrap"><?= $e($act->imported_at ? substr((string) $act->imported_at, 0, 16) : '-') ?></td>
                   <td><?= $e($act->project_name) ?></td>
                   <td style="font-size:12px">
@@ -321,8 +332,111 @@ $tr = $tr ?? static fn(string $k, array $p = []): string => \Genea\ChurchBookHtr
             </tbody>
           </table>
         </div>
+        <div id="htr-act-pager" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+            <span id="htr-act-range" style="font-size:12px;color:#647084"></span>
+            <div id="htr-act-pages" style="display:flex;gap:4px;align-items:center;flex-wrap:wrap"></div>
+          </div>
+          <div style="display:flex;align-items:center;gap:4px">
+            <span style="font-size:12px;color:#647084;margin-right:2px">Je Seite:</span>
+            <button type="button" class="htr-btn htr-act-size" data-size="10" style="padding:3px 8px;font-size:12px">10</button>
+            <button type="button" class="htr-btn htr-btn-secondary htr-act-size" data-size="20" style="padding:3px 8px;font-size:12px">20</button>
+            <button type="button" class="htr-btn htr-btn-secondary htr-act-size" data-size="50" style="padding:3px 8px;font-size:12px">50</button>
+            <button type="button" class="htr-btn htr-btn-secondary htr-act-size" data-size="100" style="padding:3px 8px;font-size:12px">100</button>
+          </div>
+        </div>
       <?php endif; ?>
     </div>
   </div>
+  <script>
+    (() => {
+      const rows = Array.from(document.querySelectorAll('#htr-act-tbody .htr-act-row'));
+      const pagesEl = document.getElementById('htr-act-pages');
+      const rangeEl = document.getElementById('htr-act-range');
+      const sizeBtns = Array.from(document.querySelectorAll('.htr-act-size'));
+      if (!rows.length || !pagesEl || !sizeBtns.length) return;
+
+      let pageSize = 10;
+      let curPage = 1;
+
+      function render() {
+        const total = rows.length;
+        const totalPages = Math.max(1, Math.ceil(total / pageSize));
+        if (curPage > totalPages) curPage = totalPages;
+        if (curPage < 1) curPage = 1;
+
+        const start = (curPage - 1) * pageSize;
+        const end = Math.min(total, start + pageSize);
+        rows.forEach((tr, idx) => {
+          tr.style.display = (idx >= start && idx < end) ? '' : 'none';
+        });
+
+        pagesEl.innerHTML = '';
+        const makeBtn = (label, targetPage, disabled, active) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'htr-btn ' + (active ? '' : 'htr-btn-secondary');
+          b.textContent = label;
+          b.disabled = disabled;
+          b.style.padding = '3px 8px';
+          b.style.fontSize = '12px';
+          if (!disabled && !active) {
+            b.addEventListener('click', () => {
+              curPage = targetPage;
+              render();
+            });
+          }
+          return b;
+        };
+
+        pagesEl.appendChild(makeBtn('‹', curPage - 1, curPage <= 1, false));
+        const pageNums = [];
+        if (totalPages <= 9) {
+          for (let p = 1; p <= totalPages; p++) pageNums.push(p);
+        } else {
+          pageNums.push(1);
+          const winStart = Math.max(2, curPage - 2);
+          const winEnd = Math.min(totalPages - 1, curPage + 2);
+          if (winStart > 2) pageNums.push('...');
+          for (let p = winStart; p <= winEnd; p++) pageNums.push(p);
+          if (winEnd < totalPages - 1) pageNums.push('...');
+          pageNums.push(totalPages);
+        }
+        pageNums.forEach((item) => {
+          if (item === '...') {
+            const ell = document.createElement('span');
+            ell.textContent = '…';
+            ell.style.cssText = 'font-size:12px;color:#647084;padding:0 3px';
+            pagesEl.appendChild(ell);
+          } else {
+            pagesEl.appendChild(makeBtn(String(item), item, false, item === curPage));
+          }
+        });
+        pagesEl.appendChild(makeBtn('›', curPage + 1, curPage >= totalPages, false));
+
+        if (rangeEl) {
+          rangeEl.textContent = `${start + 1}–${end} / ${total}`;
+        }
+
+        sizeBtns.forEach((sb) => {
+          const active = Number(sb.dataset.size) === pageSize;
+          sb.className = 'htr-btn htr-act-size ' + (active ? '' : 'htr-btn-secondary');
+        });
+      }
+
+      sizeBtns.forEach((sb) => {
+        sb.addEventListener('click', () => {
+          const sz = Number(sb.dataset.size);
+          if ([10, 20, 50, 100].includes(sz)) {
+            pageSize = sz;
+            curPage = 1;
+            render();
+          }
+        });
+      });
+
+      render();
+    })();
+  </script>
 </body>
 </html>
