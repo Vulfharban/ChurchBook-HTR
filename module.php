@@ -1829,6 +1829,29 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         $blocks = $repo->listBlocks($pageId);
         $enriched = [];
         foreach ($blocks as $b) {
+            $blockImports = [];
+            foreach ($repo->listImports((int) $b->id) as $imp) {
+                $xref = trim((string) ($imp->xref ?? ''));
+                $tType = (string) ($imp->target_type ?? 'individual');
+                $impUrl = '';
+                if ($xref !== '' && $treeObj instanceof Tree) {
+                    if ($tType === 'family') {
+                        $rec = Registry::familyFactory()->make($xref, $treeObj);
+                    } else {
+                        $rec = Registry::individualFactory()->make($xref, $treeObj);
+                    }
+                    if ($rec !== null) {
+                        $impUrl = $rec->url();
+                    }
+                }
+                $blockImports[] = [
+                    'target_type' => $tType,
+                    'xref'        => $xref,
+                    'action'      => (string) ($imp->action ?? ''),
+                    'imported_at' => (string) ($imp->imported_at ?? ''),
+                    'url'         => $impUrl,
+                ];
+            }
             $enriched[] = [
                 'id'                 => (int) $b->id,
                 'side'               => (string) $b->side,
@@ -1848,7 +1871,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
                 'assigned_at'        => $b->assigned_at ?? null,
                 'lines'              => $this->decodeLines($repo->listLines((int) $b->id)),
                 'entities'           => $repo->listEntities((int) $b->id),
-                'imports'            => $repo->listImports((int) $b->id),
+                'imports'            => $blockImports,
             ];
         }
 

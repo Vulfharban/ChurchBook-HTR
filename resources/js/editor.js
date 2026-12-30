@@ -1007,12 +1007,60 @@
     bar.querySelector('#htr-claim-release')?.addEventListener('click', () => sendClaim('release'));
   }
 
+  function getLatestImport(b) {
+    if (!b || !Array.isArray(b.imports) || b.imports.length === 0) return null;
+    for (let i = b.imports.length - 1; i >= 0; i--) {
+      const imp = b.imports[i];
+      if (imp && String(imp.xref || '').trim() !== '') return imp;
+    }
+    return null;
+  }
+
+  function renderImportedBar(b) {
+    let bar = document.getElementById('htr-imported-bar');
+    const latest = getLatestImport(b);
+    if (!latest) {
+      if (bar) bar.style.display = 'none';
+      return;
+    }
+    if (!bar && highlightEl && highlightEl.parentNode) {
+      bar = document.createElement('div');
+      bar.id = 'htr-imported-bar';
+      bar.style.cssText = 'margin:0 0 8px 0;padding:7px 10px;border-radius:6px;background:#eff6ff;border:1px solid #93c5fd;color:#1e3a8a;font-size:12px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;';
+      highlightEl.parentNode.insertBefore(bar, highlightEl);
+    }
+    if (!bar) return;
+    const xref = String(latest.xref || '').trim();
+    const isFam = String(latest.target_type || '') === 'family';
+    const label = isFam ? 'Familie' : 'Person';
+    const url = String(latest.url || '').trim();
+    const linkHtml = url
+      ? `<a href="${escHtml(url)}" target="_blank" rel="noopener" class="htr-btn htr-btn-secondary" style="padding:2px 8px;font-size:11px;text-decoration:none;white-space:nowrap">${label} öffnen ↗</a>`
+      : '';
+    bar.innerHTML = `<span>✅ Bereits als <code>@${escHtml(xref)}@</code> in Webtrees importiert · Erneuter Import hängt nur eine Quelle an (kein Duplikat).</span>${linkHtml}`;
+    bar.style.display = 'flex';
+  }
+
+  function prefillImportedXref(b) {
+    const latest = getLatestImport(b);
+    if (!latest) return;
+    const xref = String(latest.xref || '').trim();
+    if (!xref) return;
+    const isFam = String(latest.target_type || '') === 'family';
+    if (isFam) {
+      if (familyEl && !familyEl.value.trim()) familyEl.value = xref;
+    } else {
+      if (personEl && !personEl.value.trim()) personEl.value = xref;
+    }
+  }
+
   function renderAll() {
     renderOverlay();
     renderBlockTabs();
     renderZoom();
     const b = blocks[activeIndex];
     renderClaimBar(b);
+    renderImportedBar(b);
     renderSuggestionBar(b);
     if (!b) {
       textEl.value = '';
@@ -1042,6 +1090,7 @@
     renderFields(b);
     if (Number(b.id) !== Number(lastRenderedBlockId)) {
       restoreBlockMeta(b);
+      prefillImportedXref(b);
       lastRenderedBlockId = b.id;
     }
   }
@@ -1424,6 +1473,16 @@
       try { data = JSON.parse(rawText); } catch (_) { data = {}; }
       if (res.ok && data.success) {
         b.status = 'imported';
+        if (data.xref) {
+          if (!Array.isArray(b.imports)) b.imports = [];
+          b.imports.push({
+            target_type: data.target_type || (familyEl && familyEl.value.trim() && !(personEl && personEl.value.trim()) ? 'family' : 'individual'),
+            xref: String(data.xref),
+            action: String(data.action || 'created'),
+            url: String(data.url || ''),
+          });
+          prefillImportedXref(b);
+        }
         // Keep THIS block's exact metadata intact (so reopening #1 shows its real entry_no/links),
         // and advance sticky defaults (page, year, entry_no + 1) for future untouched blocks.
         saveCurrentBlockMeta();
@@ -1435,6 +1494,7 @@
           }
         } catch (_) {}
         renderBlockTabs();
+        renderImportedBar(b);
         showImportStatus(data.message || 'In Webtrees eingefügt.', true, data.xref || '', data.url || '');
       } else {
         const msg = data.error || (`HTTP ${res.status}: ${rawText.slice(0, 220) || 'Import fehlgeschlagen.'}`);
