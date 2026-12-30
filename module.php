@@ -87,7 +87,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         return 'Vulfharban';
     }
 
-    public const CUSTOM_VERSION = '0.5.0';
+    public const CUSTOM_VERSION = '0.5.1';
 
     public function customModuleVersion(): string
     {
@@ -1149,11 +1149,17 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
 
         if ($mode === 'release') {
             if ($curAssId > 0 && $curAssId !== $curUserId && !$isMgrOrAdmin) {
+                if ((string) ($body['return_to'] ?? '') === 'team') {
+                    return redirect($this->moduleUrl('Team', ['tree' => $effectiveTree, 'error' => LocaleHelper::tr('team.no_access')]));
+                }
                 return redirect($this->moduleUrl('ProjectDetail', ['id' => (int) $page->project_id, 'tree' => $effectiveTree, 'error' => LocaleHelper::tr('team.no_access')]));
             }
             $repo->setPageAssignment($pageId, null, null);
         } else {
             $repo->setPageAssignment($pageId, $curUserId, $this->currentUserDisplayName());
+        }
+        if ((string) ($body['return_to'] ?? '') === 'team') {
+            return redirect($this->moduleUrl('Team', ['tree' => $effectiveTree]));
         }
         return redirect($this->moduleUrl('ProjectDetail', ['id' => (int) $page->project_id, 'tree' => $effectiveTree]));
     }

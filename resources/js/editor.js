@@ -1567,7 +1567,6 @@
     zoomOpen = false;
     renderZoom();
   });
-  scanImg?.addEventListener('load', () => { if (zoomOpen) renderZoom(); });
 
   document.getElementById('htr-zoom-in')?.addEventListener('click', () => {
     zoomScale = Math.min(4.0, +(zoomScale + 0.25).toFixed(2));

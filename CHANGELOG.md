@@ -1,5 +1,16 @@
 # Changelog – ChurchBook HTR Plugin (Webtrees)
 
+## [0.5.1] - 2026-12-30
+
+### Bugfixes, Editor-Ergonomie, Team-Pagination & Duplikat-Schutz
+
+- **Zeilenerkennung — Rand-Anschnitte gefiltert (`module.php`):** `postDetectLinesAction()` erhöht die Mindesthöhe auf `6 %` (min. `8 px`) und verwirft bei mehreren erkannten Bändern angeschnittene Nachbarzeilen-Fragmente am oberen/unteren Bildrand (`<= 3 %`), wenn sie deutlich niedriger, blasser oder schmaler als die Hauptzeile sind.
+- **Block-Zoom standardmäßig offen & volle Breite (`editor.js`):** `zoomOpen` startet jetzt auf `true` (inkl. `scanImg.load`-Trigger ohne doppelten Listener) und zeigt den Block direkt bei `100 %` auf voller Textlänge (`scrollLeft = 0`, `height: auto`).
+- **Bereits-importiert-Banner & XREF-Vorbelegung (`module.php`, `editor.js`):** `getEditorAction()` liefert für jeden Eintrag in `block.imports` die direkte Webtrees-`url` mit. Der Editor zeigt bei bereits importierten Blöcken ein Hinweis-Banner inkl. Direktlink (`Person öffnen ↗` / `Familie öffnen ↗`) und füllt `Person XREF` bzw. `Familie XREF` automatisch vor, um Duplikate beim erneuten Import zu verhindern.
+- **Team-Seite — Pagination & Seiten-Freigabe (`team.phtml`, `module.php`):** *„Letzte Aktivitäten (Import-Protokoll)“* ist jetzt seitenweise aufgeteilt (`1..n`, Standard `10`, wählbar `10 / 20 / 50 / 100`; Abfrage-Limit auf `200` erhöht). Übernommene Scans lassen sich direkt über **„Freigeben“** auf der Team-Seite freigeben (`return_to=team` bleibt auf der Team-Seite).
+- **Layout-Bestätigung — Zoom & Seitenschutz (`layout_confirm.phtml`):** `Abschnitte links/rechts` löschen die jeweils andere Seite nicht mehr; neue Toolbar mit `Links 200%`, `Rechts 200%`, Mausrad-Zoom (`100–400 %`), `+ Schnell zeichnen` und `Entf`.
+- **Rust-Test-Fix (`rust_engine/src/inference.rs`):** `test_inference()` nutzt `transcribe_batch()` statt des entfernten `transcribe_line()`.
+
 ## [2.0.0-alpha.12] - 2026-12-29
 
 ### Projekt-Teams & Bearbeiter-Markierung (Dokument & Block)

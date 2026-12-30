@@ -253,6 +253,7 @@ $tr = $tr ?? static fn(string $k, array $p = []): string => \Genea\ChurchBookHtr
                         <input type="hidden" name="page_id" value="<?= (int) $ap->id ?>">
                         <input type="hidden" name="tree" value="<?= $e($ap->tree_name !== '' ? $ap->tree_name : $tree) ?>">
                         <input type="hidden" name="mode" value="release">
+                        <input type="hidden" name="return_to" value="team">
                         <button type="submit" class="htr-btn htr-btn-secondary" style="padding:4px 8px;font-size:12px"><?= $e($tr('team.release_btn')) ?></button>
                       </form>
                     </div>
