@@ -69,6 +69,53 @@ $tr = $tr ?? static fn(string $k, array $p = []): string => \Genea\ChurchBookHtr
       right: -5px; bottom: -5px; width: 11px; height: 11px;
       background: #f97316; border: 2px solid #fff; border-radius: 2px; cursor: nwse-resize;
     }
+    .htr-layout-toolbar {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      margin-bottom: 8px;
+      padding: 6px 10px;
+      background: #1e293b;
+      border-radius: 6px;
+      color: #e2e8f0;
+      font-size: 12px;
+    }
+    .htr-layout-toolbar button {
+      background: #334155;
+      color: #f8fafc;
+      border: 1px solid #475569;
+      border-radius: 4px;
+      padding: 4px 10px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .htr-layout-toolbar button:hover {
+      background: #475569;
+    }
+    .htr-layout-toolbar button.active {
+      background: #2563eb;
+      border-color: #3b82f6;
+      color: #fff;
+    }
+    .htr-layout-viewport {
+      overflow: auto;
+      max-height: 76vh;
+      width: 100%;
+      text-align: center;
+      border-radius: 4px;
+    }
+    #htr-preview-wrap.htr-draw-mode {
+      cursor: crosshair;
+    }
+    .htr-ldraw-preview {
+      position: absolute;
+      border: 2px dashed #f97316;
+      background: rgba(249, 115, 22, 0.18);
+      pointer-events: none;
+      z-index: 9;
+    }
   </style>
 </head>
 <body class="htr-v2">
@@ -146,12 +193,28 @@ $tr = $tr ?? static fn(string $k, array $p = []): string => \Genea\ChurchBookHtr
       </form>
     </div>
 
-    <div class="htr-card" style="text-align:center;background:#111827;padding:12px">
-      <div id="htr-preview-wrap" style="position:relative;display:inline-block;max-width:100%;user-select:none">
-        <img src="<?= $e($imageUrl) ?>" alt="Scan" style="max-width:100%;max-height:74vh;display:block;pointer-events:none">
-        <div id="htr-blocks-preview" style="position:absolute;inset:0"></div>
-        <div id="htr-split-line" title="Ziehen, um den Buchfalz einzustellen"
-             style="position:absolute;top:0;bottom:0;left:<?= ((float) $page->split_ratio) * 100 ?>%;width:4px;margin-left:-2px;background:#f97316;cursor:ew-resize;z-index:8;box-shadow:0 0 0 1px rgba(0,0,0,.6)"></div>
+    <div class="htr-card" style="background:#111827;padding:12px">
+      <div class="htr-layout-toolbar">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+          <button type="button" id="htr-lzoom-out" title="Verkleinern">−</button>
+          <span id="htr-lzoom-pct" style="min-width:44px;text-align:center;font-weight:700">100%</span>
+          <button type="button" id="htr-lzoom-in" title="Vergrößern">+</button>
+          <button type="button" id="htr-lzoom-fit" class="active">Ganze Seite</button>
+          <button type="button" id="htr-lzoom-left">Links 200%</button>
+          <button type="button" id="htr-lzoom-right">Rechts 200%</button>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <button type="button" id="htr-ldraw-toggle">+ Schnell zeichnen</button>
+          <span style="color:#94a3b8;font-size:11px">Mausrad = Zoom · Entf = markierten Block löschen</span>
+        </div>
+      </div>
+      <div class="htr-layout-viewport" id="htr-layout-viewport">
+        <div id="htr-preview-wrap" style="position:relative;display:inline-block;width:100%;max-width:100%;user-select:none">
+          <img src="<?= $e($imageUrl) ?>" id="htr-layout-img" alt="Scan" style="width:100%;display:block;pointer-events:none">
+          <div id="htr-blocks-preview" style="position:absolute;inset:0"></div>
+          <div id="htr-split-line" title="Ziehen, um den Buchfalz einzustellen"
+               style="position:absolute;top:0;bottom:0;left:<?= ((float) $page->split_ratio) * 100 ?>%;width:4px;margin-left:-2px;background:#f97316;cursor:ew-resize;z-index:8;box-shadow:0 0 0 1px rgba(0,0,0,.6)"></div>
+        </div>
       </div>
     </div>
   </div>
@@ -314,6 +377,7 @@ $tr = $tr ?? static fn(string $k, array $p = []): string => \Genea\ChurchBookHtr
         `;
 
         d.addEventListener('mousedown', (ev) => {
+          if (layoutDrawMode) return;
           if (ev.target.classList.contains('htr-pblock-del')) return;
           const mode = ev.target.dataset && ev.target.dataset.mode ? ev.target.dataset.mode : 'move';
           startInteract(ev, idx, mode);
@@ -330,6 +394,15 @@ $tr = $tr ?? static fn(string $k, array $p = []): string => \Genea\ChurchBookHtr
       });
 
       countEl.textContent = `${previewBlocks.length} Abschnitt${previewBlocks.length === 1 ? '' : 'e'} aktiv`;
+      // Keep the left/right count inputs in sync with real blocks so stale values never wipe the other side
+      if (document.activeElement !== secL && document.activeElement !== secR) {
+        if (sel.value === 'double_lr') {
+          secL.value = String(lc);
+          secR.value = String(rc);
+        } else {
+          secL.value = String(fc);
+        }
+      }
       jsonOut.value = JSON.stringify(previewBlocks);
     }
 
@@ -346,9 +419,65 @@ $tr = $tr ?? static fn(string $k, array $p = []): string => \Genea\ChurchBookHtr
       renderBlocks();
     }
 
+    // Safe per-side count update: NEVER wipes blocks on the opposite side!
+    function adjustSideCount(side) {
+      const { isDouble, split, ml, mr } = syncSplitUI();
+      const targetSide = isDouble ? side : 'full';
+      const inputEl = targetSide === 'right' ? secR : secL;
+      const desired = Math.max(0, Math.min(30, parseInt(inputEl.value, 10) || 0));
+      const sameSide = previewBlocks.filter((b) => b.side === targetSide);
+      const otherSide = previewBlocks.filter((b) => b.side !== targetSide);
+
+      if (desired === sameSide.length) return;
+
+      // Only ask before wiping existing manual/saved blocks when shrinking to 0 or replacing a side
+      const hasProtected = sameSide.some((b) => b.manual || b.locked || (b.id && Number(b.id) > 0));
+      if (desired === 0) {
+        if (hasProtected && !confirm(`Alle ${sameSide.length} Abschnitte auf der ${targetSide === 'left' ? 'linken' : (targetSide === 'right' ? 'rechten' : '')} Seite wirklich entfernen?`)) {
+          inputEl.value = String(sameSide.length);
+          return;
+        }
+        previewBlocks = otherSide;
+      } else if (desired > sameSide.length) {
+        // Non-destructive: keep all existing blocks and append the missing ones below
+        const x = targetSide === 'right' ? Math.min(split + 0.01, 1 - mr - 0.12) : ml;
+        const w = targetSide === 'right'
+          ? Math.max(0.1, (1 - mr) - x)
+          : (targetSide === 'left' ? Math.max(0.1, split - ml - 0.01) : Math.max(0.15, 1 - ml - mr));
+        const toAdd = desired - sameSide.length;
+        const sortedSame = sameSide.slice().sort((a, b) => a.y - b.y);
+        let curY = sortedSame.length > 0 ? sortedSame[sortedSame.length - 1].y + sortedSame[sortedSame.length - 1].h + 0.008 : 0.03;
+        const newBlocks = [];
+        for (let i = 0; i < toAdd; i++) {
+          newBlocks.push({ side: targetSide, x, y: clamp(curY, 0.02, 0.92), w, h: 0.06, manual: true });
+          curY += 0.068;
+        }
+        previewBlocks = otherSide.concat(sameSide, newBlocks);
+      } else {
+        // Shrinking by count: remove only from the END of this side, keeping the other side untouched
+        const sortedSame = sameSide.slice().sort((a, b) => a.y - b.y);
+        const kept = sortedSame.slice(0, desired);
+        previewBlocks = otherSide.concat(kept);
+      }
+      previewBlocks.sort((a, b) => {
+        if (a.side !== b.side) return a.side === 'left' ? -1 : 1;
+        return a.y - b.y;
+      });
+      selectedIdx = Math.min(selectedIdx, previewBlocks.length - 1);
+      renderBlocks();
+    }
+
+    function confirmGenerateGrid() {
+      const hasProtected = previewBlocks.some((b) => b.manual || b.locked || (b.id && Number(b.id) > 0));
+      if (hasProtected && !confirm('Alle bestehenden/manuellen Abschnitte durch ein neues gleichmäßiges Raster ersetzen?')) {
+        return;
+      }
+      generateGrid();
+    }
+
     addLeftBtn.addEventListener('click', () => addBlock('left'));
     addRightBtn.addEventListener('click', () => addBlock('right'));
-    resetBtn.addEventListener('click', generateGrid);
+    resetBtn.addEventListener('click', confirmGenerateGrid);
 
     // Drag the orange split line directly on the image
     let draggingSplit = false;
@@ -389,12 +518,148 @@ $tr = $tr ?? static fn(string $k, array $p = []): string => \Genea\ChurchBookHtr
       renderBlocks();
     }
 
-    sel.addEventListener('change', generateGrid);
-    secL.addEventListener('input', generateGrid);
-    secR.addEventListener('input', generateGrid);
+    sel.addEventListener('change', confirmGenerateGrid);
+    secL.addEventListener('change', () => adjustSideCount('left'));
+    secR.addEventListener('change', () => adjustSideCount('right'));
     mLPct.addEventListener('input', applyMargins);
     mRPct.addEventListener('input', applyMargins);
     rng.addEventListener('input', syncSplitUI);
+
+    // --- Zoom & quick side-half focus + continuous rapid block drawing ---
+    const lViewport = document.getElementById('htr-layout-viewport');
+    const lZoomPct = document.getElementById('htr-lzoom-pct');
+    const lZoomFit = document.getElementById('htr-lzoom-fit');
+    const lZoomLeft = document.getElementById('htr-lzoom-left');
+    const lZoomRight = document.getElementById('htr-lzoom-right');
+    const lDrawToggle = document.getElementById('htr-ldraw-toggle');
+    let layoutZoom = 1.0;
+    let layoutDrawMode = false;
+
+    function updateZoomButtons(focus) {
+      [lZoomFit, lZoomLeft, lZoomRight].forEach((btn) => btn?.classList.remove('active'));
+      if (focus === 'fit' || layoutZoom <= 1.01) lZoomFit?.classList.add('active');
+      else if (focus === 'left') lZoomLeft?.classList.add('active');
+      else if (focus === 'right') lZoomRight?.classList.add('active');
+    }
+
+    function applyLayoutZoom(nextZoom, focus, clientX, clientY) {
+      if (!lViewport || !wrap) return;
+      const clamped = Math.max(1.0, Math.min(4.0, Math.round(nextZoom * 20) / 20));
+      const vpRect = lViewport.getBoundingClientRect();
+      const wrapRect = wrap.getBoundingClientRect();
+      const anchorX = typeof clientX === 'number' ? clientX : (vpRect.left + vpRect.width / 2);
+      const anchorY = typeof clientY === 'number' ? clientY : (vpRect.top + vpRect.height / 2);
+      const relX = wrapRect.width > 0 ? (anchorX - wrapRect.left) / wrapRect.width : 0.5;
+      const relY = wrapRect.height > 0 ? (anchorY - wrapRect.top) / wrapRect.height : 0.5;
+
+      layoutZoom = clamped;
+      if (layoutZoom <= 1.01) {
+        layoutZoom = 1.0;
+        wrap.style.maxWidth = '100%';
+        wrap.style.width = '100%';
+      } else {
+        wrap.style.maxWidth = 'none';
+        wrap.style.width = (layoutZoom * 100) + '%';
+      }
+      if (lZoomPct) lZoomPct.textContent = Math.round(layoutZoom * 100) + '%';
+
+      const newRect = wrap.getBoundingClientRect();
+      if (focus === 'left') {
+        lViewport.scrollLeft = 0;
+        lViewport.scrollTop = 0;
+      } else if (focus === 'right') {
+        lViewport.scrollLeft = Math.max(0, newRect.width - vpRect.width);
+        lViewport.scrollTop = 0;
+      } else if (layoutZoom > 1.0) {
+        lViewport.scrollLeft += (newRect.left + relX * newRect.width) - anchorX;
+        lViewport.scrollTop += (newRect.top + relY * newRect.height) - anchorY;
+      } else {
+        lViewport.scrollLeft = 0;
+        lViewport.scrollTop = 0;
+      }
+      updateZoomButtons(focus);
+    }
+
+    document.getElementById('htr-lzoom-in')?.addEventListener('click', () => applyLayoutZoom(layoutZoom * 1.25));
+    document.getElementById('htr-lzoom-out')?.addEventListener('click', () => applyLayoutZoom(layoutZoom / 1.25));
+    lZoomFit?.addEventListener('click', () => applyLayoutZoom(1.0, 'fit'));
+    lZoomLeft?.addEventListener('click', () => applyLayoutZoom(2.0, 'left'));
+    lZoomRight?.addEventListener('click', () => applyLayoutZoom(2.0, 'right'));
+    lZoomPct?.addEventListener('click', () => applyLayoutZoom(1.0, 'fit'));
+
+    wrap.addEventListener('wheel', (ev) => {
+      ev.preventDefault();
+      const factor = ev.deltaY < 0 ? 1.18 : (1 / 1.18);
+      applyLayoutZoom(layoutZoom * factor, null, ev.clientX, ev.clientY);
+    }, { passive: false });
+
+    function setLayoutDrawMode(on) {
+      layoutDrawMode = !!on;
+      wrap.classList.toggle('htr-draw-mode', layoutDrawMode);
+      if (lDrawToggle) {
+        lDrawToggle.classList.toggle('active', layoutDrawMode);
+        lDrawToggle.textContent = layoutDrawMode ? 'Zeichnen beenden (Esc)' : '+ Schnell zeichnen';
+      }
+    }
+    lDrawToggle?.addEventListener('click', () => setLayoutDrawMode(!layoutDrawMode));
+
+    window.addEventListener('keydown', (ev) => {
+      const tag = (ev.target && ev.target.tagName ? ev.target.tagName : '').toLowerCase();
+      if (ev.key === 'Escape' && layoutDrawMode) {
+        setLayoutDrawMode(false);
+        return;
+      }
+      if ((ev.key === 'Delete' || ev.key === 'Backspace') && tag !== 'input' && tag !== 'textarea' && tag !== 'select') {
+        if (selectedIdx >= 0 && selectedIdx < previewBlocks.length) {
+          ev.preventDefault();
+          previewBlocks.splice(selectedIdx, 1);
+          selectedIdx = Math.min(selectedIdx, previewBlocks.length - 1);
+          renderBlocks();
+        }
+      }
+    });
+
+    wrap.addEventListener('mousedown', (ev) => {
+      if (!layoutDrawMode || ev.button !== 0) return;
+      if (ev.target.closest('.htr-pblock-del') || ev.target.id === 'htr-split-line') return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      const r = wrap.getBoundingClientRect();
+      const sx = clamp((ev.clientX - r.left) / Math.max(r.width, 1), 0, 1);
+      const sy = clamp((ev.clientY - r.top) / Math.max(r.height, 1), 0, 1);
+      const prev = document.createElement('div');
+      prev.className = 'htr-ldraw-preview';
+      blocksPrev.appendChild(prev);
+      let box = { x: sx, y: sy, w: 0, h: 0 };
+
+      function onMove(mv) {
+        const px = clamp((mv.clientX - r.left) / Math.max(r.width, 1), 0, 1);
+        const py = clamp((mv.clientY - r.top) / Math.max(r.height, 1), 0, 1);
+        box = {
+          x: Math.min(sx, px),
+          y: Math.min(sy, py),
+          w: Math.abs(px - sx),
+          h: Math.abs(py - sy),
+        };
+        prev.style.left = (box.x * 100) + '%';
+        prev.style.top = (box.y * 100) + '%';
+        prev.style.width = (box.w * 100) + '%';
+        prev.style.height = (box.h * 100) + '%';
+      }
+      function onUp() {
+        window.removeEventListener('mousemove', onMove);
+        window.removeEventListener('mouseup', onUp);
+        prev.remove();
+        if (box.w < 0.025 || box.h < 0.012) return;
+        const { isDouble, split } = syncSplitUI();
+        const side = isDouble ? ((box.x + box.w / 2) < split ? 'left' : 'right') : 'full';
+        previewBlocks.push({ side, x: box.x, y: box.y, w: box.w, h: box.h, manual: true });
+        selectedIdx = previewBlocks.length - 1;
+        renderBlocks();
+      }
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onUp);
+    });
 
     function verticalOverlapRatio(a, b) {
       if (a.side !== b.side) return 0;
