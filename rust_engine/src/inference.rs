@@ -110,9 +110,11 @@ mod tests {
     fn test_inference() {
         let test_image = Path::new("../test_data/sample_line.jpg");
         if test_image.exists() {
-            let result = transcribe_line(test_image, None, None).unwrap();
-            println!("Transcription: {}", result.text);
-            println!("Confidence: {}", result.confidence);
+            let results = transcribe_batch(&[test_image.to_path_buf()], None, None).unwrap();
+            if let Some(result) = results.first() {
+                println!("Transcription: {}", result.text);
+                println!("Confidence: {}", result.confidence);
+            }
         }
     }
 }
