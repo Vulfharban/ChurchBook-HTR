@@ -21,7 +21,9 @@ Thumbs.db
 # HTR training cache / local datasets & private GEDCOM files
 /training/cache/
 /training/datasets/
+/training/training_data/
 /training/*.ged
+/training/*.json
 /models/
 
 # Uploaded church book scans (v2)
