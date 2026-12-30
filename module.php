@@ -87,19 +87,61 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         return 'Vulfharban';
     }
 
+    public const CUSTOM_VERSION = '0.5.0';
+
     public function customModuleVersion(): string
     {
-        return '0.5.0';
+        $versionFile = __DIR__ . '/latest-version.txt';
+        if (is_file($versionFile)) {
+            $ver = trim((string) @file_get_contents($versionFile));
+            if ($ver !== '') {
+                return $ver;
+            }
+        }
+
+        return self::CUSTOM_VERSION;
     }
 
     public function customModuleLatestVersionUrl(): string
     {
-        return '';
+        return 'https://github.com/Vulfharban/ChurchBook-HTR/releases';
+    }
+
+    public function customModuleLatestVersion(): string
+    {
+        $url = 'https://raw.githubusercontent.com/Vulfharban/ChurchBook-HTR/main/latest-version.txt';
+        $cacheFile = sys_get_temp_dir() . '/churchbook_htr_ver_' . substr(md5(__DIR__), 0, 8) . '.txt';
+
+        // Cache for 1 hour so Webtrees admin module list stays fast
+        if (is_file($cacheFile) && (time() - (int) @filemtime($cacheFile) < 3600)) {
+            $cached = trim((string) @file_get_contents($cacheFile));
+            if ($cached !== '') {
+                return $cached;
+            }
+        }
+
+        try {
+            $ctx = stream_context_create([
+                'http' => [
+                    'timeout' => 3,
+                    'header'  => 'User-Agent: ChurchBook-HTR/' . $this->customModuleVersion() . "\r\n",
+                ],
+            ]);
+            $latest = trim((string) @file_get_contents($url, false, $ctx));
+            if ($latest !== '' && preg_match('/^\d+\.\d+\.\d+(?:[-+][A-Za-z0-9.\-]+)?$/', $latest) === 1) {
+                @file_put_contents($cacheFile, $latest);
+                return $latest;
+            }
+        } catch (\Throwable) {
+            // Ignore network errors and fall back to installed version
+        }
+
+        return $this->customModuleVersion();
     }
 
     public function customModuleSupportUrl(): string
     {
-        return '';
+        return 'https://github.com/Vulfharban/ChurchBook-HTR/issues';
     }
 
     public function defaultMenuOrder(): int
