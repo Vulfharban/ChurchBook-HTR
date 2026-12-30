@@ -18,12 +18,8 @@ Thumbs.db
 *.tmp
 /tmp/
 
-# HTR training cache / local datasets & private GEDCOM files
-/training/cache/
-/training/datasets/
-/training/training_data/
-/training/*.ged
-/training/*.json
+# HTR training scripts / local datasets & private GEDCOM files
+/training/
 /gedcom/
 /models/
 /rust_engine/scan_test.png
