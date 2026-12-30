@@ -18,14 +18,14 @@ Ziel von **Version `0.5.0`** ist der Wechsel von der frühen Alpha-Phase in ein 
 - [ ] **Eigenes lokales HTR-Basismodell (`webtrees-htr-base-v1`):**
   - Erstes trainiertes TrOCR-Basismodell aus exportierten, geprüften Zeilen (ohne externen Cloud-Dienst nutzbar).
   - Projekt-Fine-Tuning (`webtrees-htr-<projekt>-v1`) für einzelne Pfarrer-Handschriften.
-- [ ] **Editor & Ergonomie:**
-  - Optionale Tastaturkürzel im Editor (z. B. `Strg+S` Block speichern, Nächster/Vorheriger Block, `↻` aktive Zeile erkennen).
-  - Live-Anzeige von `Verbindungsstatus` des Ollama-Servers direkt in der Editor-Topbar.
-- [ ] **Team- & Projektverwaltung:**
-  - Aktivitätsprotokoll pro Projekt (wer hat welchen Block/Scan wann geändert/importiert).
-  - Filter auf der Team-Seite (nach Projekt / Zeitraum / Benutzer).
-- [ ] **Qualitätssicherung & Paketierung:**
-  - Automatisierte PHPUnit-Tests für `EntityExtractor`, `PlausibilityChecker`, `TextMerge` und `CitationFormatter`.
+- [x] **Editor & Ergonomie:**
+  - [x] Optionale Tastaturkürzel im Editor (`Strg+S` Block speichern, `Alt+↑/↓` Nächster/Vorheriger Block, `Alt+R` aktive Zeile `↻` erkennen).
+  - [x] Live-Anzeige von `Verbindungsstatus` des Ollama-Servers direkt in der Editor-Topbar.
+- [x] **Team- & Projektverwaltung:**
+  - [x] Aktivitätsprotokoll pro Projekt (wer hat welchen Block/Scan wann importiert).
+  - [x] Filter auf der Team-Seite (nach Projekt / Zeitraum / Benutzer).
+- [x] **Qualitätssicherung & Paketierung:**
+  - [x] Automatisierte Tests für `EntityExtractor`, `PlausibilityChecker`, `TextMerge` und `CitationFormatter` (`php tests/run.php` + `phpunit.xml.dist`).
   - [x] GitHub-Release-Workflow (automatisches Erstellen der Installations-ZIP pro Tag).
   - [x] Saubere Trennung & Entfernung von Legacy-/Test-Dateien vor dem stabilen Release.
 
@@ -52,13 +52,13 @@ The goal of **version `0.5.0`** is moving from early alpha to a stable, daily-dr
 - [ ] **Custom local HTR baseline model (`webtrees-htr-base-v1`):**
   - First trained TrOCR baseline model built from verified exported lines (runs locally without cloud APIs).
   - Per-project fine-tuning (`webtrees-htr-<project>-v1`) for individual handwriting styles.
-- [ ] **Editor ergonomics:**
-  - Optional keyboard shortcuts (`Ctrl+S` save block, next/previous block, `↻` active line OCR).
-  - Compact Ollama connectivity indicator in the editor topbar.
-- [ ] **Team & project management:**
-  - Per-project activity feed (who edited/imported which scan or block and when).
-  - Filters on the Team page (by project / time range / user).
-- [ ] **Quality assurance & packaging:**
-  - Automated PHPUnit tests for `EntityExtractor`, `PlausibilityChecker`, `TextMerge`, and `CitationFormatter`.
+- [x] **Editor ergonomics:**
+  - [x] Optional keyboard shortcuts (`Ctrl+S` save block, `Alt+↑/↓` next/previous block, `Alt+R` active line `↻` OCR).
+  - [x] Compact Ollama connectivity indicator in the editor topbar.
+- [x] **Team & project management:**
+  - [x] Per-project activity feed (who imported which scan or block and when).
+  - [x] Filters on the Team page (by project / time range / user).
+- [x] **Quality assurance & packaging:**
+  - [x] Automated unit tests for `EntityExtractor`, `PlausibilityChecker`, `TextMerge`, and `CitationFormatter` (`php tests/run.php` + `phpunit.xml.dist`).
   - [x] GitHub Release workflow (auto-built install ZIP on tags).
   - [x] Cleanup of legacy/scratch files prior to the stable release.

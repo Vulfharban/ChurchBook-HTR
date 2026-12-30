@@ -2973,11 +2973,22 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         $treesAll = $this->treeService()->all();
         $userService = Registry::container()->get(\Fisharebest\Webtrees\Services\UserService::class);
 
+        $qp = Validator::queryParams($request);
+        $filterProjectId = $qp->integer('project_id', 0);
+        $filterDays      = $qp->integer('days', 0);
+        if (!in_array($filterDays, [0, 7, 30, 90], true)) {
+            $filterDays = 0;
+        }
+        $filterUserId    = $qp->integer('user_id', 0);
+        $sinceSql        = $filterDays > 0 ? date('Y-m-d H:i:s', time() - ($filterDays * 86400)) : null;
+
         $projects = [];
+        $allProjectsForFilter = [];
         $projectsWithTeam = 0;
         $userMap = [];
         $activePages = [];
         $activeBlocks = [];
+        $recentActivity = [];
 
         $ensureUser = static function (int $uid, string $fallbackName = '') use (&$userMap, $userService): void {
             if ($uid <= 0 || isset($userMap[$uid])) {
@@ -3006,6 +3017,10 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             $pTreeName = (string) ($p->tree_name ?? '');
             $pTree = $pTreeName !== '' ? $treesAll->get($pTreeName) : null;
             if (!$this->canAccessProject($p, $pTree instanceof Tree ? $pTree : null, $repo)) {
+                continue;
+            }
+            $allProjectsForFilter[] = $p;
+            if ($filterProjectId > 0 && (int) $p->id !== $filterProjectId) {
                 continue;
             }
             $projects[] = $p;
@@ -3092,7 +3107,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
                 }
             }
 
-            foreach ($repo->listImportStatsForProject((int) $p->id) as $imp) {
+            foreach ($repo->listImportStatsForProject((int) $p->id, $sinceSql) as $imp) {
                 $impUid = (int) ($imp->user_id ?? 0);
                 $impUname = (string) ($imp->user_name ?? '');
                 $impCnt = max(1, (int) ($imp->cnt ?? 1));
@@ -3105,10 +3120,48 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
                     }
                 }
             }
+
+            foreach ($repo->listRecentActivityForProject((int) $p->id, 25, $sinceSql, $filterUserId > 0 ? $filterUserId : null) as $act) {
+                $actUid = isset($act->user_id) ? (int) $act->user_id : 0;
+                $actName = (string) ($act->user_name ?? '');
+                if ($actUid > 0) {
+                    $ensureUser($actUid, $actName);
+                    if ($actName === '' && isset($userMap[$actUid])) {
+                        $actName = $userMap[$actUid]->name;
+                    }
+                }
+                $recentActivity[] = (object) [
+                    'project_id'   => (int) $p->id,
+                    'project_name' => (string) $p->name,
+                    'tree_name'    => $pTreeName,
+                    'page_id'      => (int) $act->page_id,
+                    'block_id'     => (int) $act->block_id,
+                    'sort_order'   => (int) ($act->sort_order ?? 0),
+                    'side'         => (string) ($act->side ?? 'full'),
+                    'filename'     => (string) $act->filename,
+                    'target_type'  => (string) ($act->target_type ?? 'individual'),
+                    'xref'         => (string) ($act->xref ?? ''),
+                    'action'       => (string) ($act->action ?? ''),
+                    'imported_at'  => (string) ($act->imported_at ?? ''),
+                    'user_id'      => $actUid,
+                    'user_name'    => $actName !== '' ? $actName : '-',
+                ];
+            }
         }
 
-        $userStats = array_values($userMap);
-        usort($userStats, static fn(object $a, object $b): int => strcasecmp((string) $a->name, (string) $b->name));
+        usort($recentActivity, static fn(object $a, object $b): int => strcmp((string) $b->imported_at, (string) $a->imported_at));
+        $recentActivity = array_slice($recentActivity, 0, 40);
+
+        $allUserStats = array_values($userMap);
+        usort($allUserStats, static fn(object $a, object $b): int => strcasecmp((string) $a->name, (string) $b->name));
+        $userStats = $filterUserId > 0
+            ? array_values(array_filter($allUserStats, static fn(object $u): bool => (int) $u->user_id === $filterUserId))
+            : $allUserStats;
+        if ($filterUserId > 0) {
+            $activeUserName = $userStats[0]->name ?? '';
+            $activePages = array_values(array_filter($activePages, static fn(object $ap): bool => $activeUserName !== '' && strcasecmp($ap->assigned_user_name, $activeUserName) === 0));
+            $activeBlocks = array_values(array_filter($activeBlocks, static fn(object $ab): bool => $activeUserName !== '' && strcasecmp($ab->assigned_user_name, $activeUserName) === 0));
+        }
 
         $title = LocaleHelper::tr('team_page.title');
         $schemaReady = \Illuminate\Database\Capsule\Manager::schema()->hasColumn('htr_pages', 'assigned_user_id')
@@ -3117,15 +3170,21 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             && \Illuminate\Database\Capsule\Manager::schema()->hasTable('htr_project_members');
 
         $html = $this->renderView('team', [
-            'title'         => $title,
-            'tree'          => $tree,
-            'userStats'     => $userStats,
-            'projectTeams'  => $projectTeams,
-            'activePages'   => $activePages,
-            'activeBlocks'  => $activeBlocks,
-            'schemaMissing' => !$schemaReady,
-            'savedMsg'      => Validator::queryParams($request)->string('saved_msg', ''),
-            'error'         => Validator::queryParams($request)->string('error', ''),
+            'title'                => $title,
+            'tree'                 => $tree,
+            'userStats'            => $userStats,
+            'allUsersFilter'       => $allUserStats,
+            'allProjectsFilter'    => $allProjectsForFilter,
+            'filterProjectId'      => $filterProjectId,
+            'filterDays'           => $filterDays,
+            'filterUserId'         => $filterUserId,
+            'projectTeams'         => $projectTeams,
+            'activePages'          => $activePages,
+            'activeBlocks'         => $activeBlocks,
+            'recentActivity'       => $recentActivity,
+            'schemaMissing'        => !$schemaReady,
+            'savedMsg'             => $qp->string('saved_msg', ''),
+            'error'                => $qp->string('error', ''),
             'summary'       => [
                 'members'            => count($userStats),
                 'projects_with_team' => $projectsWithTeam,

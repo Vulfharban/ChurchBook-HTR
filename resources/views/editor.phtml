@@ -24,8 +24,14 @@ $tr = $tr ?? static fn(string $k, array $p = []): string => \Genea\ChurchBookHtr
       <a href="<?= $e($moduleUrl('ProjectDetail', ['id' => $page->project_id, 'tree' => $tree])) ?>">← <?= $e($project->name ?? $tr('nav.projects')) ?></a>
       <a href="<?= $e($moduleUrl('LayoutConfirm', ['page_id' => $page->id, 'tree' => $tree])) ?>"><?= $e($tr('nav.change_layout')) ?></a>
     </div>
-    <div style="font-size:13px;color:#cbd5e1;display:flex;align-items:center;gap:10px">
+    <div style="font-size:13px;color:#cbd5e1;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
       <span><?= $e($page->filename) ?> · Provider: <strong id="htr-provider-label"><?= $e($page->provider_used ?: '-') ?></strong></span>
+      <?php if (!isset($canImport) || $canImport): ?>
+        <span id="htr-ollama-dot" title="Ollama-Verbindungsstatus (klicken zum Prüfen)" style="cursor:pointer;font-size:11px;padding:2px 8px;border-radius:999px;background:#334155;color:#cbd5e1;user-select:none">⚪ Ollama</span>
+      <?php endif; ?>
+      <label style="font-size:11px;color:#cbd5e1;display:inline-flex;align-items:center;gap:4px;cursor:pointer" title="Tastaturkürzel: Strg+S = Block speichern · Alt+↑/↓ = Block wechseln · Alt+R = aktive Zeile erkennen (kollisionsfrei)">
+        <input type="checkbox" id="htr-shortcuts-toggle" checked> ⌨️
+      </label>
       <button type="button" class="htr-btn htr-btn-secondary" id="htr-zoom-toggle" style="padding:4px 10px;font-size:12px">🔍 <?= $e($tr('editor.zoom_btn')) ?></button>
       <button type="button" class="htr-btn htr-btn-secondary" id="htr-help-open" style="padding:4px 10px;font-size:12px"><?= $e($tr('btn.help')) ?></button>
     </div>
@@ -243,6 +249,8 @@ $tr = $tr ?? static fn(string $k, array $p = []): string => \Genea\ChurchBookHtr
       searchPlacesUrl: <?= json_encode($moduleUrl('SearchPlaces', ['tree' => $tree])) ?>,
       importUrl: <?= json_encode($moduleUrl('ImportBlock', ['tree' => $tree])) ?>,
       claimBlockUrl: <?= json_encode($moduleUrl('ClaimBlock', ['tree' => $tree])) ?>,
+      testOllamaUrl: <?= json_encode($moduleUrl('TestOllama', ['tree' => $tree])) ?>,
+      canManage: <?= json_encode(!isset($canImport) || $canImport) ?>,
       currentUserId: <?= (int) ($currentUserId ?? 0) ?>,
       currentUserName: <?= json_encode((string) ($currentUserName ?? '')) ?>,
       csrfToken: <?= json_encode(csrf_token()) ?>

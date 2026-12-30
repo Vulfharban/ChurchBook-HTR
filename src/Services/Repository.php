@@ -408,16 +408,20 @@ final class Repository
      *
      * @return array<int, object>
      */
-    public function listImportStatsForProject(int $projectId): array
+    public function listImportStatsForProject(int $projectId, ?string $since = null): array
     {
         if (!DB::schema()->hasColumn('htr_imports', 'user_id')) {
             return [];
         }
-        return DB::table('htr_imports')
+        $q = DB::table('htr_imports')
             ->join('htr_blocks', 'htr_blocks.id', '=', 'htr_imports.block_id')
             ->join('htr_pages', 'htr_pages.id', '=', 'htr_blocks.page_id')
             ->where('htr_pages.project_id', $projectId)
-            ->whereNotNull('htr_imports.user_id')
+            ->whereNotNull('htr_imports.user_id');
+        if ($since !== null && $since !== '') {
+            $q->where('htr_imports.imported_at', '>=', $since);
+        }
+        return $q
             ->groupBy('htr_imports.user_id', 'htr_imports.user_name', 'htr_imports.action')
             ->select([
                 'htr_imports.user_id',
@@ -425,6 +429,49 @@ final class Repository
                 'htr_imports.action',
                 DB::raw('COUNT(*) AS cnt'),
             ])
+            ->get()
+            ->all();
+    }
+
+    /**
+     * Recent import activity feed for a project (no schema migration required).
+     *
+     * @return array<int, object>
+     */
+    public function listRecentActivityForProject(int $projectId, int $limit = 25, ?string $since = null, ?int $userId = null): array
+    {
+        $hasUser = DB::schema()->hasColumn('htr_imports', 'user_id');
+        $q = DB::table('htr_imports')
+            ->join('htr_blocks', 'htr_blocks.id', '=', 'htr_imports.block_id')
+            ->join('htr_pages', 'htr_pages.id', '=', 'htr_blocks.page_id')
+            ->where('htr_pages.project_id', $projectId);
+        if ($since !== null && $since !== '') {
+            $q->where('htr_imports.imported_at', '>=', $since);
+        }
+        if ($hasUser && $userId !== null && $userId > 0) {
+            $q->where('htr_imports.user_id', $userId);
+        }
+        $cols = [
+            'htr_imports.id',
+            'htr_imports.block_id',
+            'htr_imports.target_type',
+            'htr_imports.xref',
+            'htr_imports.action',
+            'htr_imports.imported_at',
+            'htr_blocks.page_id',
+            'htr_blocks.sort_order',
+            'htr_blocks.side',
+            'htr_pages.filename',
+        ];
+        if ($hasUser) {
+            $cols[] = 'htr_imports.user_id';
+            $cols[] = 'htr_imports.user_name';
+        }
+        return $q
+            ->orderByDesc('htr_imports.imported_at')
+            ->orderByDesc('htr_imports.id')
+            ->limit(max(1, min(100, $limit)))
+            ->select($cols)
             ->get()
             ->all();
     }

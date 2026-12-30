@@ -1788,5 +1788,99 @@
 
   document.getElementById('htr-recognize-all')?.addEventListener('click', () => recognizeBlocks(0));
 
+  // --- Live Ollama connectivity indicator in editor topbar ---
+  const ollamaDot = document.getElementById('htr-ollama-dot');
+  async function checkOllamaStatus() {
+    if (!ollamaDot || !cfg.canManage || !cfg.testOllamaUrl) return;
+    ollamaDot.textContent = '⏳ Ollama';
+    ollamaDot.style.background = '#334155';
+    ollamaDot.style.color = '#e2e8f0';
+    try {
+      const res = await fetch(cfg.testOllamaUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': cfg.csrfToken || '' },
+        body: JSON.stringify({ _csrf: cfg.csrfToken || '' }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
+        const count = Array.isArray(data.models) ? data.models.length : 0;
+        ollamaDot.textContent = `🟢 Ollama${count > 0 ? ' (' + count + ')' : ''}`;
+        ollamaDot.style.background = '#14532d';
+        ollamaDot.style.color = '#bbf7d0';
+        ollamaDot.title = `Ollama erreichbar (${count} Modell${count === 1 ? '' : 'e'}) — klicken zum Neuprüfen`;
+      } else {
+        ollamaDot.textContent = '🔴 Ollama';
+        ollamaDot.style.background = '#7f1d1d';
+        ollamaDot.style.color = '#fecaca';
+        ollamaDot.title = `Ollama nicht erreichbar: ${data.error || ('HTTP ' + res.status)} — klicken zum Neuprüfen`;
+      }
+    } catch (_) {
+      ollamaDot.textContent = '🔴 Ollama';
+      ollamaDot.style.background = '#7f1d1d';
+      ollamaDot.style.color = '#fecaca';
+      ollamaDot.title = 'Ollama-Statusprüfung fehlgeschlagen — klicken zum Neuprüfen';
+    }
+  }
+  if (ollamaDot) {
+    ollamaDot.addEventListener('click', checkOllamaStatus);
+    setTimeout(checkOllamaStatus, 400);
+  }
+
+  // --- Optional collision-free editor keyboard shortcuts ---
+  const shortcutsToggle = document.getElementById('htr-shortcuts-toggle');
+  const SHORTCUT_PREF_KEY = 'htr_shortcuts_enabled';
+  if (shortcutsToggle) {
+    try {
+      const saved = localStorage.getItem(SHORTCUT_PREF_KEY);
+      if (saved === '0') shortcutsToggle.checked = false;
+    } catch (_) {}
+    shortcutsToggle.addEventListener('change', () => {
+      try { localStorage.setItem(SHORTCUT_PREF_KEY, shortcutsToggle.checked ? '1' : '0'); } catch (_) {}
+    });
+  }
+
+  document.addEventListener('keydown', (ev) => {
+    if (shortcutsToggle && !shortcutsToggle.checked) return;
+    const tag = (ev.target && ev.target.tagName ? ev.target.tagName : '').toLowerCase();
+
+    // Ctrl+S / Cmd+S: save active block (intentionally overrides browser "Save Page As")
+    if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && !ev.shiftKey && ev.key.toLowerCase() === 's') {
+      ev.preventDefault();
+      document.getElementById('htr-save-block')?.click();
+      return;
+    }
+
+    // Alt+ArrowDown / Alt+ArrowUp: switch next / previous block (no browser Back/Forward conflict)
+    if (ev.altKey && !ev.ctrlKey && !ev.metaKey && !ev.shiftKey && tag !== 'select') {
+      if (ev.key === 'ArrowDown' && blocks.length > 0) {
+        ev.preventDefault();
+        activeIndex = (activeIndex + 1) % blocks.length;
+        renderAll();
+        return;
+      }
+      if (ev.key === 'ArrowUp' && blocks.length > 0) {
+        ev.preventDefault();
+        activeIndex = (activeIndex - 1 + blocks.length) % blocks.length;
+        renderAll();
+        return;
+      }
+      // Alt+R: recognize active focused line (↻), or active block if no line is focused
+      if (ev.key.toLowerCase() === 'r') {
+        ev.preventDefault();
+        const focusedRow = lastFocusedTextTarget && typeof lastFocusedTextTarget.closest === 'function'
+          ? lastFocusedTextTarget.closest('.htr-line-row')
+          : null;
+        const lineBtn = focusedRow
+          ? focusedRow.querySelector('button[title*="Zeile"], button[data-action="ocr"], button')
+          : null;
+        if (lineBtn && !lineBtn.disabled) {
+          lineBtn.click();
+        } else {
+          document.getElementById('htr-recognize-one')?.click();
+        }
+      }
+    }
+  });
+
   renderAll();
 })();

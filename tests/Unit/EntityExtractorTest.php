@@ -1,0 +1,33 @@
+<?php
+
+declare(strict_types=1);
+
+use Genea\ChurchBookHtr\Services\EntityExtractor;
+
+return [
+    'normalizeDate handles German month and historical ij/ÿ' => static function (): void {
+        $r1 = EntityExtractor::normalizeDate('18. Junij', '1679', '');
+        Assert::same('18 JUN 1679', $r1['gedcom']);
+
+        $r2 = EntityExtractor::normalizeDate('29. dito', '1679', 'JUN');
+        Assert::same('29 JUN 1679', $r2['gedcom']);
+
+        $r3 = EntityExtractor::normalizeDate('4. Maÿ 1681', '', '');
+        Assert::same('4 MAY 1681', $r3['gedcom']);
+    },
+
+    'applyYearRollover rolls DEC birth to JAN baptism' => static function (): void {
+        $rolled = EntityExtractor::applyYearRollover('DEC', '1679', '2. Jan.', 'JAN', '1679');
+        Assert::same('1680', $rolled);
+
+        $unchanged = EntityExtractor::applyYearRollover('JUN', '1679', '22. dito', 'JUN', '1679');
+        Assert::same('1679', $unchanged);
+    },
+
+    'extract returns birth and baptism dates for taufe entry' => static function (): void {
+        $ext = new EntityExtractor();
+        $ents = $ext->extract('d. 18. Junij zu Bantzkau Peter Albrecht, getauft d. 22. dito.', 'taufe', '1679');
+        $roles = array_map(static fn(array $e): string => (string) ($e['role'] ?? ''), $ents);
+        Assert::true(in_array('birth', $roles, true) || in_array('baptism', $roles, true), 'Expected date role in extracted entities');
+    },
+];
