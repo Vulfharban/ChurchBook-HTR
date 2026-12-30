@@ -168,15 +168,6 @@ final class LocalModelRegistry
         ];
     }
 
-    /**
-     * Resolves which local model name should be used for a given language.
-     */
-    public static function resolveModelForLanguage(Repository $repo, string $language): string
-    {
-        $cfg = self::loadConfiguredModels($repo);
-        return $cfg['by_language'][$language] ?? $cfg['default'];
-    }
-
     private function dirSizeMb(string $dir): float
     {
         $bytes = 0;

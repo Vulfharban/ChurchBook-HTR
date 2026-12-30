@@ -24,7 +24,9 @@ Thumbs.db
 /training/training_data/
 /training/*.ged
 /training/*.json
+/gedcom/
 /models/
+/rust_engine/scan_test.png
 
 # Uploaded church book scans (v2)
 /storage/

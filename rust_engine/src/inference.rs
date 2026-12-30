@@ -101,28 +101,6 @@ pub fn transcribe_batch(
     Ok(batch.results)
 }
 
-/// Run HTR inference on a single line image using the Python TrOCR model
-///
-/// # Arguments
-/// * `image_path` - Path to the line image to process
-/// * `model_name` - Model identifier (e.g., "kurrent", "suetterlin", "polish")
-/// * `model_dir` - Optional path to local model directory (uses HuggingFace if None)
-///
-/// # Returns
-/// The transcribed text and confidence score
-#[allow(dead_code)] // Kept for backward compatibility, use transcribe_batch for better performance
-pub fn transcribe_line(
-    image_path: &Path,
-    model_name: Option<&str>,
-    model_dir: Option<&Path>,
-) -> Result<InferenceResult> {
-    let results = transcribe_batch(&[image_path.to_path_buf()], model_name, model_dir)?;
-    results
-        .into_iter()
-        .next()
-        .context("No results returned from HTR inference")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

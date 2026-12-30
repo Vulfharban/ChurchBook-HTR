@@ -18,7 +18,6 @@ spl_autoload_register(static function (string $class): void {
 
 use Fisharebest\Webtrees\Auth;
 use Fisharebest\Webtrees\Http\RequestHandlers\TreePage;
-use Fisharebest\Webtrees\I18N;
 use Fisharebest\Webtrees\Menu;
 use Fisharebest\Webtrees\Module\AbstractModule;
 use Fisharebest\Webtrees\Module\ModuleConfigInterface;
@@ -39,7 +38,6 @@ use Genea\ChurchBookHtr\Domain\Languages;
 use Genea\ChurchBookHtr\Domain\LayoutTypes;
 use Genea\ChurchBookHtr\Helpers\LocaleHelper;
 use Genea\ChurchBookHtr\Providers\ProviderChain;
-use Genea\ChurchBookHtr\Services\BaptismImporter;
 use Genea\ChurchBookHtr\Services\BlockMediaAttachment;
 use Genea\ChurchBookHtr\Services\BlockSegmenter;
 use Genea\ChurchBookHtr\Services\CitationFormatter;
@@ -376,8 +374,6 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         $data['moduleName']  = $this->name();
         $data['moduleUrl']   = fn(string $action, array $params = []): string => $this->moduleUrl($action, $params);
         $data['webtreesUrl'] = $this->treeUrl($treeObj);
-        $data['cssUrl']      = $this->moduleUrl('Asset', ['file' => 'css/htr-v2.css']);
-        $data['jsUrl']       = $this->moduleUrl('Asset', ['file' => 'js/editor.js']);
         $data['inlineCss']   = (string) @file_get_contents(__DIR__ . '/resources/css/htr-v2.css');
         $data['inlineJs']    = (string) @file_get_contents(__DIR__ . '/resources/js/editor.js');
         $data['csrf']        = csrf_field();
@@ -2419,7 +2415,6 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         $pageId = (int) ($payload['page_id'] ?? 0);
         $onlyBlockId = isset($payload['block_id']) && (int) $payload['block_id'] > 0 ? (int) $payload['block_id'] : 0;
         $onlyProvider = trim((string) ($payload['provider'] ?? ''));
-        $keepManual = !empty($payload['keep_manual']);
 
         $page = $repo->getPage($pageId);
         if (!$page || !is_file((string) $page->storage_path)) {

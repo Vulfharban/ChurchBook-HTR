@@ -40,16 +40,6 @@ final class LocaleHelper
         return 'en';
     }
 
-    public static function isGerman(): bool
-    {
-        return self::current() === 'de';
-    }
-
-    public static function t(string $de, string $en): string
-    {
-        return self::isGerman() ? $de : $en;
-    }
-
     /**
      * Translates a message key using `resources/lang/{de,en}.php`.
      * Fallback chain: current locale -> en -> de -> $key.

@@ -142,7 +142,6 @@ fn main() -> Result<()> {
                 }
             }
             println!("Batch processing complete. Processed {} files.", count);
-            println!("Batch processing complete. Processed {} files.", count);
         }
         Commands::Regions {
             image,
