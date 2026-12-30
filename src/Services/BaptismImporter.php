@@ -132,6 +132,10 @@ final class BaptismImporter
         if ($nameParts['surname'] !== '') {
             $lines[] = '2 SURN ' . $nameParts['surname'];
         }
+        $sex = self::normalizeSex((string) ($fields['sex'] ?? ''));
+        if ($sex !== '') {
+            $lines[] = '1 SEX ' . $sex;
+        }
 
         // 1 BIRT with full source citation + TRANSKRIPTION + METADATEN
         $lines[] = '1 BIRT';
@@ -232,6 +236,20 @@ final class BaptismImporter
         } catch (\Throwable $e) {
             return ['success' => false, 'error' => 'Webtrees-Import fehlgeschlagen: ' . $e->getMessage()];
         }
+    }
+
+    /**
+     * Normalizes user or AI sex values to valid GEDCOM SEX codes (`M`, `F`, `U`, or empty).
+     */
+    public static function normalizeSex(string $raw): string
+    {
+        $v = mb_strtoupper(trim($raw), 'UTF-8');
+        return match ($v) {
+            'M', 'MÄNNLICH', 'MAENNLICH', 'MALE', 'SOHN', 'JUNGE', 'KNABE', 'FILIUS' => 'M',
+            'F', 'W', 'WEIBLICH', 'FEMALE', 'TOCHTER', 'MÄDCHEN', 'MAEDCHEN', 'FILIA' => 'F',
+            'U', 'UNBEKANNT', 'UNKNOWN' => 'U',
+            default => '',
+        };
     }
 
     /**

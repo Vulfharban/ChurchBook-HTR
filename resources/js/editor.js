@@ -647,6 +647,13 @@
       if (f.key === 'bapt_place' && val.trim() === '' && savedBaptPlace !== '') {
         val = savedBaptPlace;
       }
+      if (f.key === 'sex') {
+        const normVal = String(val || '').trim().toUpperCase();
+        const selVal = (normVal === 'W') ? 'F' : (['M', 'F', 'U'].includes(normVal) ? normVal : '');
+        wrap.innerHTML = `<label>${escHtml(f.label)}</label><select data-key="${escHtml(f.key)}" data-etype="${escHtml(f.entity_type)}" data-role="${escHtml(f.role)}" style="width:100%;padding:7px 8px;border:1px solid #d9dee7;border-radius:6px;font-size:13px"><option value=""${selVal === '' ? ' selected' : ''}>— nicht angegeben —</option><option value="M"${selVal === 'M' ? ' selected' : ''}>Männlich (M)</option><option value="F"${selVal === 'F' ? ' selected' : ''}>Weiblich (F)</option><option value="U"${selVal === 'U' ? ' selected' : ''}>Unbekannt (U)</option></select>`;
+        fieldsEl.appendChild(wrap);
+        return;
+      }
       const listAttr = f.entity_type === 'place' ? ' list="htr-places-datalist"' : '';
       wrap.innerHTML = `<label>${escHtml(f.label)}</label><input type="text" data-key="${escHtml(f.key)}" data-etype="${escHtml(f.entity_type)}" data-role="${escHtml(f.role)}" value="${escHtml(val)}"${listAttr}>`;
       const inp = wrap.querySelector('input');
@@ -668,7 +675,7 @@
     const map = {};
     const entities = [];
     const schemaPairs = new Set();
-    fieldsEl.querySelectorAll('input[data-key]').forEach((inp) => {
+    fieldsEl.querySelectorAll('input[data-key], select[data-key]').forEach((inp) => {
       const val = inp.value.trim();
       const etype = inp.dataset.etype;
       const role = inp.dataset.role;
