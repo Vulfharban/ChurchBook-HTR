@@ -2984,6 +2984,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
 
         $projects = [];
         $allProjectsForFilter = [];
+        $allUsersForFilterMap = [];
         $projectsWithTeam = 0;
         $userMap = [];
         $activePages = [];
@@ -3020,6 +3021,16 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
                 continue;
             }
             $allProjectsForFilter[] = $p;
+            foreach ($repo->listProjectMembers((int) $p->id) as $fm) {
+                $fUid = (int) $fm->user_id;
+                if ($fUid > 0 && !isset($allUsersForFilterMap[$fUid])) {
+                    $fuObj = $userService->find($fUid);
+                    $fName = $fuObj !== null
+                        ? (trim($fuObj->realName()) !== '' ? trim($fuObj->realName()) : $fuObj->userName())
+                        : ('User #' . $fUid);
+                    $allUsersForFilterMap[$fUid] = (object) ['user_id' => $fUid, 'name' => $fName];
+                }
+            }
             if ($filterProjectId > 0 && (int) $p->id !== $filterProjectId) {
                 continue;
             }
@@ -3081,6 +3092,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
                         'filename'           => (string) $pg->filename,
                         'project_name'       => (string) $p->name,
                         'tree_name'          => $pTreeName,
+                        'assigned_user_id'   => $pgAssId,
                         'assigned_user_name' => $pgAssName !== '' ? $pgAssName : $userMap[$pgAssId]->name,
                         'assigned_at'        => $pg->assigned_at ?? null,
                     ];
@@ -3101,6 +3113,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
                         'filename'           => (string) $blk->filename,
                         'project_name'       => (string) $p->name,
                         'tree_name'          => $pTreeName,
+                        'assigned_user_id'   => $bAssId,
                         'assigned_user_name' => $bAssName !== '' ? $bAssName : $userMap[$bAssId]->name,
                         'assigned_at'        => $blk->assigned_at ?? null,
                     ];
@@ -3154,13 +3167,21 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
 
         $allUserStats = array_values($userMap);
         usort($allUserStats, static fn(object $a, object $b): int => strcasecmp((string) $a->name, (string) $b->name));
+        foreach ($allUserStats as $uItem) {
+            $uId = (int) $uItem->user_id;
+            if (!isset($allUsersForFilterMap[$uId])) {
+                $allUsersForFilterMap[$uId] = (object) ['user_id' => $uId, 'name' => (string) $uItem->name];
+            }
+        }
+        $allUsersFilter = array_values($allUsersForFilterMap);
+        usort($allUsersFilter, static fn(object $a, object $b): int => strcasecmp((string) $a->name, (string) $b->name));
+
         $userStats = $filterUserId > 0
             ? array_values(array_filter($allUserStats, static fn(object $u): bool => (int) $u->user_id === $filterUserId))
             : $allUserStats;
         if ($filterUserId > 0) {
-            $activeUserName = $userStats[0]->name ?? '';
-            $activePages = array_values(array_filter($activePages, static fn(object $ap): bool => $activeUserName !== '' && strcasecmp($ap->assigned_user_name, $activeUserName) === 0));
-            $activeBlocks = array_values(array_filter($activeBlocks, static fn(object $ab): bool => $activeUserName !== '' && strcasecmp($ab->assigned_user_name, $activeUserName) === 0));
+            $activePages = array_values(array_filter($activePages, static fn(object $ap): bool => (int) ($ap->assigned_user_id ?? 0) === $filterUserId));
+            $activeBlocks = array_values(array_filter($activeBlocks, static fn(object $ab): bool => (int) ($ab->assigned_user_id ?? 0) === $filterUserId));
         }
 
         $title = LocaleHelper::tr('team_page.title');
@@ -3173,7 +3194,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             'title'                => $title,
             'tree'                 => $tree,
             'userStats'            => $userStats,
-            'allUsersFilter'       => $allUserStats,
+            'allUsersFilter'       => $allUsersFilter,
             'allProjectsFilter'    => $allProjectsForFilter,
             'filterProjectId'      => $filterProjectId,
             'filterDays'           => $filterDays,

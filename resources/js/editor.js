@@ -1868,11 +1868,9 @@
       if (ev.key.toLowerCase() === 'r') {
         ev.preventDefault();
         const focusedRow = lastFocusedTextTarget && typeof lastFocusedTextTarget.closest === 'function'
-          ? lastFocusedTextTarget.closest('.htr-line-row')
+          ? lastFocusedTextTarget.closest('.htr-line-item')
           : null;
-        const lineBtn = focusedRow
-          ? focusedRow.querySelector('button[title*="Zeile"], button[data-action="ocr"], button')
-          : null;
+        const lineBtn = focusedRow ? focusedRow.querySelector('.htr-ocr-line') : null;
         if (lineBtn && !lineBtn.disabled) {
           lineBtn.click();
         } else {

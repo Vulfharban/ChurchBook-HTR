@@ -125,8 +125,11 @@ $tr = $tr ?? static fn(string $k, array $p = []): string => \Genea\ChurchBookHtr
     <?php endif; ?>
 
     <div class="htr-card">
-      <form method="get" action="" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
-        <input type="hidden" name="route" value="/module/<?= $e($moduleName ?? 'webtrees_htr_plugin') ?>/Team">
+      <?php $teamBaseUrl = $moduleUrl('Team', ['tree' => $tree]); ?>
+      <form method="get" action="<?= $e(strtok($teamBaseUrl, '?') ?: $teamBaseUrl) ?>" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+        <?php if (str_contains($teamBaseUrl, '?')): ?>
+          <input type="hidden" name="route" value="/module/<?= $e($moduleName ?? 'webtrees_htr_plugin') ?>/Team">
+        <?php endif; ?>
         <input type="hidden" name="tree" value="<?= $e($tree) ?>">
         <div class="htr-field" style="margin:0;min-width:190px">
           <label style="font-size:12px">Projekt</label>
