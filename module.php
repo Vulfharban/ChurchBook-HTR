@@ -91,7 +91,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
 
     public function customModuleVersion(): string
     {
-        return '2.0.0-alpha.12';
+        return '0.5.0';
     }
 
     public function customModuleLatestVersionUrl(): string
