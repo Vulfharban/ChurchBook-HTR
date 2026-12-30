@@ -36,7 +36,7 @@
   const zoomToggleBtn = document.getElementById('htr-zoom-toggle');
   const providerLabel = document.getElementById('htr-provider-label');
   const helpModal = document.getElementById('htr-help-modal');
-  let zoomOpen = false;
+  let zoomOpen = true;
   let zoomScale = 1.0;
   let pageZoom = 1.0;
   let lastFocusedTextTarget = textEl;
@@ -911,14 +911,23 @@
     zoomCanvas.width = outW;
     zoomCanvas.height = outH;
     zoomCanvas.style.width = '100%';
+    zoomCanvas.style.height = 'auto';
     if (zoomStage) {
       zoomStage.style.width = (zoomScale * 100) + '%';
+    }
+    const zoomVp = document.getElementById('htr-zoom-viewport');
+    if (zoomVp && zoomScale <= 1.01) {
+      zoomVp.scrollLeft = 0;
     }
     const ctx = zoomCanvas.getContext('2d');
     ctx.clearRect(0, 0, outW, outH);
     ctx.drawImage(scanImg, sx, sy, sw, sh, 0, 0, outW, outH);
     renderZoomBaselines(b);
   }
+
+  scanImg?.addEventListener('load', () => {
+    if (zoomOpen) renderZoom();
+  });
 
   function renderClaimBar(b) {
     if (!cfg.claimBlockUrl) return;

@@ -2130,7 +2130,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         $p90 = $sortedSmooth[(int) floor($ch * 0.90)];
         $spread = max(0.0, $p90 - $p25);
         $threshold = max(0.020, min(0.16, $p25 + $spread * 0.22));
-        $minBandH = max(6, (int) ($ch * 0.03));
+        $minBandH = max(8, (int) ($ch * 0.06));
 
         $bands = [];
         $inBand = false;
@@ -2148,6 +2148,53 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         }
         if ($inBand && ($ch - $startY) >= $minBandH) {
             $bands[] = [$startY, $ch];
+        }
+
+        // Suppress clipped neighbor-line bleed peeking in at the very top or bottom edge of the block crop
+        if (count($bands) > 1) {
+            $edgeMargin = max(2, (int) round($ch * 0.03));
+            $bandMeta = [];
+            $maxBandH = 1;
+            $maxBandInk = 0.0001;
+            foreach ($bands as [$by0, $by1]) {
+                $bh = max(1, $by1 - $by0);
+                $inkSum = 0.0;
+                $fx = $cw;
+                $lx = 0;
+                for ($yy = $by0; $yy < $by1; $yy++) {
+                    $inkSum += $smooth[$yy];
+                    if ($rowFirstX[$yy] >= 0 && $rowFirstX[$yy] < $fx) {
+                        $fx = $rowFirstX[$yy];
+                    }
+                    if ($rowLastX[$yy] > $lx) {
+                        $lx = $rowLastX[$yy];
+                    }
+                }
+                $avgInk = $inkSum / $bh;
+                $span = $lx > $fx ? ($lx - $fx) : 0;
+                $bandMeta[] = ['y0' => $by0, 'y1' => $by1, 'h' => $bh, 'ink' => $avgInk, 'span' => $span];
+                if ($bh > $maxBandH) {
+                    $maxBandH = $bh;
+                }
+                if ($avgInk > $maxBandInk) {
+                    $maxBandInk = $avgInk;
+                }
+            }
+            $filtered = [];
+            foreach ($bandMeta as $bm) {
+                $touchesEdge = ($bm['y0'] <= $edgeMargin) || ($bm['y1'] >= ($ch - $edgeMargin));
+                $isClippedFragment = $touchesEdge && (
+                    $bm['h'] < ($maxBandH * 0.62)
+                    || $bm['ink'] < ($maxBandInk * 0.55)
+                    || ($bm['span'] > 0 && $bm['span'] < ($cw * 0.45))
+                );
+                if (!$isClippedFragment) {
+                    $filtered[] = [$bm['y0'], $bm['y1']];
+                }
+            }
+            if ($filtered !== []) {
+                $bands = $filtered;
+            }
         }
 
         // Preserve any existing line texts in order if the user already typed some
