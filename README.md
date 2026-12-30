@@ -1,6 +1,6 @@
 # ChurchBook HTR (Webtrees Plugin)
 
-**Author:** Vulfharban · **License:** [MIT](LICENSE) · **Webtrees:** 2.2+
+**Author:** Vulfharban · **License:** [GPL-3.0](LICENSE) · **Webtrees:** 2.2+
 
 [Deutsch](#-deutsch) | [English](#-english)
 
