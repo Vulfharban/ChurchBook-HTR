@@ -26,8 +26,8 @@ Ziel von **Version `0.5.0`** ist der Wechsel von der frühen Alpha-Phase in ein 
   - Filter auf der Team-Seite (nach Projekt / Zeitraum / Benutzer).
 - [ ] **Qualitätssicherung & Paketierung:**
   - Automatisierte PHPUnit-Tests für `EntityExtractor`, `PlausibilityChecker`, `TextMerge` und `CitationFormatter`.
-  - GitHub-Release-Workflow (automatisches Erstellen der Installations-ZIP pro Tag).
-  - Saubere Trennung & Entfernung von Legacy-/Test-Dateien vor dem stabilen Release.
+  - [x] GitHub-Release-Workflow (automatisches Erstellen der Installations-ZIP pro Tag).
+  - [x] Saubere Trennung & Entfernung von Legacy-/Test-Dateien vor dem stabilen Release.
 
 ### Bereits umgesetzt (Stand Basis vor `0.5.0`)
 - Projekte, Teams (mit Stammbaum-Rechteprüfung), zentrale Team-Übersichtsseite & Import-Audit (`created`/`updated`).
@@ -60,5 +60,5 @@ The goal of **version `0.5.0`** is moving from early alpha to a stable, daily-dr
   - Filters on the Team page (by project / time range / user).
 - [ ] **Quality assurance & packaging:**
   - Automated PHPUnit tests for `EntityExtractor`, `PlausibilityChecker`, `TextMerge`, and `CitationFormatter`.
-  - GitHub Release workflow (auto-built install ZIP on tags).
-  - Cleanup of legacy/scratch files prior to the stable release.
+  - [x] GitHub Release workflow (auto-built install ZIP on tags).
+  - [x] Cleanup of legacy/scratch files prior to the stable release.
