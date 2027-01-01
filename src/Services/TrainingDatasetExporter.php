@@ -231,7 +231,15 @@ final class TrainingDatasetExporter
         bool $includeDrafts = false,
         bool $includeUncertain = false
     ): array {
-        $datasetsRoot = $this->pluginRoot . DIRECTORY_SEPARATOR . 'training' . DIRECTORY_SEPARATOR . 'datasets';
+        $preferredRoot = $this->pluginRoot . DIRECTORY_SEPARATOR . 'training' . DIRECTORY_SEPARATOR . 'datasets';
+        if (is_dir($preferredRoot) && is_writable($preferredRoot)) {
+            $datasetsRoot = $preferredRoot;
+        } elseif (is_dir($this->pluginRoot . DIRECTORY_SEPARATOR . 'training') && is_writable($this->pluginRoot . DIRECTORY_SEPARATOR . 'training')) {
+            $datasetsRoot = $preferredRoot;
+        } else {
+            // On Linux servers, usually only storage/ is writable by www-data.
+            $datasetsRoot = $this->pluginRoot . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . 'training' . DIRECTORY_SEPARATOR . 'datasets';
+        }
 
         $rows = DB::table('htr_blocks')
             ->join('htr_pages', 'htr_pages.id', '=', 'htr_blocks.page_id')
@@ -478,7 +486,13 @@ final class TrainingDatasetExporter
         foreach ($byId as $rec) {
             $out .= json_encode($rec, JSON_UNESCAPED_UNICODE) . "\n";
         }
-        file_put_contents($path, $out);
+        $dir = dirname($path);
+        if (!is_dir($dir) && !@mkdir($dir, 0775, true) && !is_dir($dir)) {
+            throw new \RuntimeException('Trainingsdaten-Ordner konnte nicht angelegt werden: ' . $dir);
+        }
+        if (@file_put_contents($path, $out) === false) {
+            throw new \RuntimeException('Trainingsdaten-Datei konnte nicht geschrieben werden: ' . $path);
+        }
     }
 
     /**
