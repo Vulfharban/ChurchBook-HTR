@@ -1,6 +1,6 @@
 # Changelog – ChurchBook HTR Plugin (Webtrees)
 
-## [Unreleased]
+## [0.5.2] - 2027-01-01
 
 ### Keine fremden Few-Shot-Texte mehr bei Block-Erkennung
 

@@ -87,7 +87,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         return 'Vulfharban';
     }
 
-    public const CUSTOM_VERSION = '0.5.1';
+    public const CUSTOM_VERSION = '0.5.2';
 
     public function customModuleVersion(): string
     {
