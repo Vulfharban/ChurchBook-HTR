@@ -133,9 +133,16 @@ final class BaptismImporter
             $lines[] = '2 SURN ' . $nameParts['surname'];
         }
         $sex = self::normalizeSex((string) ($fields['sex'] ?? ''));
-        if ($sex !== '') {
-            $lines[] = '1 SEX ' . $sex;
+        if ($sex === '' && trim($rawText) !== '') {
+            $sex = EntityExtractor::detectSex($rawText, 'taufe');
         }
+        if ($sex === '') {
+            return [
+                'success' => false,
+                'error'   => 'Bitte das Pflichtfeld „Geschlecht“ auswählen (Männlich, Weiblich oder Unbekannt).',
+            ];
+        }
+        $lines[] = '1 SEX ' . $sex;
 
         // 1 BIRT with full source citation + TRANSKRIPTION + METADATEN
         $lines[] = '1 BIRT';

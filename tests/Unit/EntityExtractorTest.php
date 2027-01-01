@@ -43,4 +43,18 @@ return [
         Assert::same('6 JUL 1683', $dates['birth'] ?? '');
         Assert::same('11 JUL 1683', $dates['baptism'] ?? '');
     },
+
+    'detectSex identifies German and Latin kinship/occupation terms safely' => static function (): void {
+        // Baptism: child keywords win; godparent/parent descriptors do NOT leak into child sex
+        Assert::same('F', EntityExtractor::detectSex('ein Töchterlein des Pächters Peter Müller', 'taufe'));
+        Assert::same('M', EntityExtractor::detectSex('Sohn der Gretjen Meiers, Tochter des Hans', 'taufe'));
+        Assert::same('F', EntityExtractor::detectSex('Enkelin des Kolonisten Hans Schmidt', 'taufe'));
+        Assert::same('M', EntityExtractor::detectSex('Enkel des Kolonisten Hans Schmidt', 'taufe'));
+        Assert::same('', EntityExtractor::detectSex('d. 12. Mai ein Kind zu Plate, Paten: Hans, Sohn des Müllers', 'taufe'));
+        Assert::same('', EntityExtractor::detectSex('d 6. Juli zu Plate Joham Mißfeldt, get: d 11. dito.', 'taufe'));
+
+        // Non-baptism single-person entries: titles & occupations apply too
+        Assert::same('F', EntityExtractor::detectSex('gestorben Frau Anna, Pächterin zu Plate', 'beerdigung'));
+        Assert::same('M', EntityExtractor::detectSex('begraben Herr Johann, Kolonist aus Banzkow', 'beerdigung'));
+    },
 ];

@@ -164,6 +164,63 @@ final class EntityExtractor
     }
 
     /**
+     * Automatically detects grammatical sex ('M', 'F', or '') from German/Latin church book text.
+     *
+     * For 'taufe' entries, ONLY explicit child-related indicators BEFORE any godparent/witness
+     * marker are checked so that a parent's or godparent's role/occupation never overrides the child's sex.
+     */
+    public static function detectSex(string $text, string $entryType = 'taufe'): string
+    {
+        $flat = trim((string) preg_replace('/\s+/', ' ', $text));
+        if ($flat === '') {
+            return '';
+        }
+
+        $scanText = $flat;
+        if ($entryType === 'taufe') {
+            $cut = preg_split('/\b(?:Taufpat(?:h)?en?|Gefattern?|Gevattern?|Pat(?:h)?en?|Compatres|Taufzeugen?|Trauzeugen?|Zeugen?|Testes)\b/iu', $flat, 2);
+            if (is_array($cut) && isset($cut[0])) {
+                $scanText = trim($cut[0]);
+            }
+        }
+
+        // Priority 1: Child / grandchild kinship terms (safe for both taufe and beerdigung/konfirmation)
+        $childFemale = '/\b(?:Töchterlein|Toechterlein|Tochter|Mägdlein|Maegdlein|Mädchen|Maedchen|Mägdchen|Enkelin|Urenkelin|filia|puella|geborene)\b/iu';
+        $childMale   = '/\b(?:Söhnlein|Soehnlein|Sohn|Knabe|Junge|Enkel|Urenkel|filius|puer|geborener)\b/iu';
+        $hit = self::matchEarliestGender($scanText, $childFemale, $childMale);
+        if ($hit !== '' || $entryType === 'taufe') {
+            return $hit;
+        }
+
+        // Priority 2 (non-baptism single-person entries): titles, marital status & gendered occupations
+        $personFemale = '/\b(?:Frau|Ehefrau|Hausfrau|Witwe|Wittwe|Mutter|Schwester|Braut|Jungfrau|Jgfr\.?|Magd|Magdt|Dienstmagd|Pächterin|Paechterin|Kolonistin|Bäuerin|Baeuerin|Büdnerin|Buednerin|Einliegerin|Tagelöhnerin|Tageloehnerin|Schäferin|Schaeferin|Müllerin|Muellerin|Schusterin|Schneiderin|Schmiedin|Krügerin|Kruegerin|Weberin|Wirtin|uxor|ux\.|vidua|vid\.|mater|soror|sponsa|virgo)\b/iu';
+        $personMale   = '/\b(?:Herr|Ehemann|Witwer|Wittwer|Vater|Bruder|Bräutigam|Braeutigam|Junggesell|Knecht|Pächter|Paechter|Kolonist|Bauer|Büdner|Buedner|Einlieger|Tagelöhner|Tageloehner|Schäfer|Schaefer|Müller|Mueller|Schuster|Schneider|Schmied|Krüger|Krueger|Weber|Zimmermann|Tischler|Wirt|Pastor|Prediger|Küster|Kuester|Schulmeister|Soldat|Reiter|Hausmann|maritus|viduus|pater|frater|sponsus|juvenis)\b/iu';
+
+        return self::matchEarliestGender($scanText, $personFemale, $personMale);
+    }
+
+    /**
+     * Returns 'F' or 'M' depending on which pattern matches earliest in $text (or '' if neither).
+     */
+    private static function matchEarliestGender(string $text, string $femalePattern, string $malePattern): string
+    {
+        $mf = [];
+        $mm = [];
+        $hasF = preg_match($femalePattern, $text, $mf, PREG_OFFSET_CAPTURE) === 1;
+        $hasM = preg_match($malePattern, $text, $mm, PREG_OFFSET_CAPTURE) === 1;
+        if ($hasF && !$hasM) {
+            return 'F';
+        }
+        if ($hasM && !$hasF) {
+            return 'M';
+        }
+        if ($hasF && $hasM) {
+            return ($mf[0][1] ?? PHP_INT_MAX) < ($mm[0][1] ?? PHP_INT_MAX) ? 'F' : 'M';
+        }
+        return '';
+    }
+
+    /**
      * @return array<int, array{entity_type:string, role:string, value:string, normalized_value?:string}>
      */
     public function extract(string $text, string $entryType = 'taufe', string $fallbackYear = ''): array
@@ -309,6 +366,23 @@ final class EntityExtractor
                 if ($conf !== '') {
                     $entities[] = ['entity_type' => 'person', 'role' => 'confirmand', 'value' => $conf];
                 }
+            }
+        }
+
+        // 4b) Automatic sex detection (child/deceased/confirmand)
+        if (in_array($entryType, ['taufe', 'beerdigung', 'konfirmation'], true)) {
+            $detectedSex = self::detectSex($flat, $entryType);
+            if ($detectedSex !== '') {
+                $sexRole = match ($entryType) {
+                    'beerdigung'   => 'deceased',
+                    'konfirmation' => 'confirmand',
+                    default        => 'child',
+                };
+                $entities[] = [
+                    'entity_type' => 'sex',
+                    'role'        => $sexRole,
+                    'value'       => $detectedSex,
+                ];
             }
         }
 

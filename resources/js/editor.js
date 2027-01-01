@@ -649,12 +649,46 @@
       }
       if (f.key === 'sex') {
         const normVal = String(val || '').trim().toUpperCase();
-        const selVal = ['M', 'MÄNNLICH', 'MAENNLICH', 'MALE', 'SOHN', 'JUNGE', 'KNABE', 'FILIUS'].includes(normVal)
+        let selVal = ['M', 'MÄNNLICH', 'MAENNLICH', 'MALE', 'SOHN', 'SÖHNLEIN', 'JUNGE', 'KNABE', 'ENKEL', 'FILIUS', 'HERR', 'PÄCHTER', 'KOLONIST'].includes(normVal)
           ? 'M'
-          : (['F', 'W', 'WEIBLICH', 'FEMALE', 'TOCHTER', 'MÄDCHEN', 'MAEDCHEN', 'FILIA'].includes(normVal)
+          : (['F', 'W', 'WEIBLICH', 'FEMALE', 'TOCHTER', 'TÖCHTERLEIN', 'MÄDCHEN', 'MAEDCHEN', 'ENKELIN', 'FILIA', 'FRAU', 'PÄCHTERIN', 'KOLONISTIN'].includes(normVal)
             ? 'F'
             : (['U', 'UNBEKANNT', 'UNKNOWN'].includes(normVal) ? 'U' : ''));
-        wrap.innerHTML = `<label>${escHtml(f.label)}</label><select data-key="${escHtml(f.key)}" data-etype="${escHtml(f.entity_type)}" data-role="${escHtml(f.role)}" style="width:100%;padding:7px 8px;border:1px solid #d9dee7;border-radius:6px;font-size:13px"><option value=""${selVal === '' ? ' selected' : ''}>— nicht angegeben —</option><option value="M"${selVal === 'M' ? ' selected' : ''}>Männlich (M)</option><option value="F"${selVal === 'F' ? ' selected' : ''}>Weiblich (F)</option><option value="U"${selVal === 'U' ? ' selected' : ''}>Unbekannt (U)</option></select>`;
+        if (selVal === '') {
+          const srcTxt = String((block && (block.corrected_text || block.raw_text)) || '');
+          const isTaufe = !block || !block.entry_type || block.entry_type === 'taufe';
+          const scanTxt = isTaufe
+            ? srcTxt.split(/\b(?:Taufpat(?:h)?en?|Gefattern?|Gevattern?|Pat(?:h)?en?|Compatres|Taufzeugen?|Trauzeugen?|Zeugen?|Testes)\b/i)[0]
+            : srcTxt;
+          const pickEarliest = (txt, reF, reM) => {
+            const mf = reF.exec(txt);
+            const mm = reM.exec(txt);
+            if (mf && !mm) return 'F';
+            if (mm && !mf) return 'M';
+            if (mf && mm) return mf.index < mm.index ? 'F' : 'M';
+            return '';
+          };
+          selVal = pickEarliest(
+            scanTxt,
+            /\b(?:Töchterlein|Toechterlein|Tochter|Mägdlein|Maegdlein|Mädchen|Maedchen|Mägdchen|Enkelin|Urenkelin|filia|puella|geborene)\b/i,
+            /\b(?:Söhnlein|Soehnlein|Sohn|Knabe|Junge|Enkel|Urenkel|filius|puer|geborener)\b/i
+          );
+          if (selVal === '' && !isTaufe) {
+            selVal = pickEarliest(
+              scanTxt,
+              /\b(?:Frau|Ehefrau|Hausfrau|Witwe|Wittwe|Mutter|Schwester|Braut|Jungfrau|Magd|Magdt|Pächterin|Paechterin|Kolonistin|Bäuerin|Büdnerin|Tagelöhnerin|uxor|vidua|mater|sponsa)\b/i,
+              /\b(?:Herr|Ehemann|Witwer|Wittwer|Vater|Bruder|Bräutigam|Junggesell|Knecht|Pächter|Paechter|Kolonist|Bauer|Büdner|Tagelöhner|Schmied|Müller|Schneider|Schuster|maritus|viduus|pater|sponsus)\b/i
+            );
+          }
+        }
+        const reqBorder = selVal === '' ? '#dc3545' : '#d9dee7';
+        wrap.innerHTML = `<label style="font-weight:600">${escHtml(f.label)} <span style="color:#dc3545;font-size:11px">(Pflichtfeld)</span></label><select data-key="${escHtml(f.key)}" data-etype="${escHtml(f.entity_type)}" data-role="${escHtml(f.role)}" required style="width:100%;padding:7px 8px;border:1.5px solid ${reqBorder};border-radius:6px;font-size:13px"><option value=""${selVal === '' ? ' selected' : ''}>— bitte auswählen (Pflicht) —</option><option value="M"${selVal === 'M' ? ' selected' : ''}>Männlich (M)</option><option value="F"${selVal === 'F' ? ' selected' : ''}>Weiblich (F)</option><option value="U"${selVal === 'U' ? ' selected' : ''}>Unbekannt (U)</option></select>`;
+        const selEl = wrap.querySelector('select');
+        if (selEl) {
+          selEl.addEventListener('change', () => {
+            selEl.style.borderColor = selEl.value.trim() === '' ? '#dc3545' : '#d9dee7';
+          });
+        }
         fieldsEl.appendChild(wrap);
         return;
       }
@@ -1424,6 +1458,16 @@
       return;
     }
     const { map, entities } = collectFieldsFromUI(b);
+    const hasExistingPerson = !!(personEl && personEl.value.trim() !== '');
+    if ((b.entry_type === 'taufe' || !b.entry_type) && !hasExistingPerson && !(map.sex || '').trim()) {
+      const sexSel = fieldsEl.querySelector('select[data-key="sex"]');
+      if (sexSel) {
+        sexSel.style.borderColor = '#dc3545';
+        sexSel.focus();
+      }
+      showImportStatus('Pflichtfeld fehlt: Bitte zuerst das Geschlecht auswählen (Männlich, Weiblich oder Unbekannt).', false);
+      return;
+    }
     if ((b.entry_type === 'taufe' || !b.entry_type) && !(map.bapt_place || '').trim() && (map.place || '').trim()) {
       const useSame = confirm(`Kein Taufort eingetragen.\nSoll „${map.place}“ auch als Taufort übernommen werden?\n\n(Abbrechen = Taufort leer lassen)`);
       if (useSame) {

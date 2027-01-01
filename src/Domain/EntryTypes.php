@@ -18,7 +18,7 @@ final class EntryTypes
             'target_mode' => 'individual_or_family_child',
             'fields' => [
                 ['key' => 'child',      'entity_type' => 'person',     'role' => 'child',      'label' => 'Täufling'],
-                ['key' => 'sex',        'entity_type' => 'sex',        'role' => 'child',      'label' => 'Geschlecht'],
+                ['key' => 'sex',        'entity_type' => 'sex',        'role' => 'child',      'label' => 'Geschlecht *', 'required' => true],
                 ['key' => 'birth_date', 'entity_type' => 'date',       'role' => 'birth',      'label' => 'Geburtsdatum'],
                 ['key' => 'bapt_date',  'entity_type' => 'date',       'role' => 'baptism',    'label' => 'Taufdatum'],
                 ['key' => 'father',     'entity_type' => 'person',     'role' => 'father',     'label' => 'Vater'],
