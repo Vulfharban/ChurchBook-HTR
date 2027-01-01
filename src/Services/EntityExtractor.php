@@ -274,7 +274,7 @@ final class EntityExtractor
             'allegata'     => 'document',
             default        => 'birth',
         };
-        $birthPattern = '/((?:d\.?|den)\s*)?(\d{1,2})(?:st|nd|rd|th|ma|da|tia|ta)?\.?\s*(' . self::MONTH_REGEX . ')(?:\s*[\(\[]\s*([A-Za-zÄÖÜäöüß]+)\s*[\)\]])?(?:\s+(\d{4}))?/iu';
+        $birthPattern = '/((?:d\.?|den)\s*)?(\d{1,2})(?:st|nd|rd|th|ma|da|tia|ta)?[.,]?\s*(' . self::MONTH_REGEX . ')(?:\s*[\(\[]\s*([A-Za-zÄÖÜäöüß]+)\s*[\)\]])?(?:\s+(\d{4}))?/iu';
         if (preg_match($birthPattern, $flat, $dm)) {
             $birthRaw = trim($dm[0]);
             $norm = self::normalizeDate($birthRaw, $year, '');
@@ -291,7 +291,7 @@ final class EntityExtractor
 
         // 3) Secondary event date (baptism for taufe, burial for beerdigung)
         if ($entryType === 'taufe') {
-            $baptPattern = '/(?:\bgetaufft\b|\bgetauft\b|\bgetauff[\.:]|\bget[\.:]|\bbaptizatus\b|\bbapt[\.:]|\brenatus\b|\brenat[\.:])\s*:?\s*((?:(?:d\.?|den)\s*)?\d{1,2}(?:st|nd|rd|th|ma|da|tia|ta)?\.?\s*(?:' . self::SAME_MONTH_REGEX . '|' . self::MONTH_REGEX . ')(?:\s*[\(\[]\s*[A-Za-zÄÖÜäöüß]+\s*[\)\]])?(?:\s+\d{4})?)/iu';
+            $baptPattern = '/(?:\bgetaufft\b|\bgetauft\b|\bgetauff[\.:]|\bget[\.:]|\bbaptizatus\b|\bbapt[\.:]|\brenatus\b|\brenat[\.:])\s*:?\s*((?:(?:d\.?|den)\s*)?\d{1,2}(?:st|nd|rd|th|ma|da|tia|ta)?[.,]?\s*(?:' . self::SAME_MONTH_REGEX . '|' . self::MONTH_REGEX . ')(?:\s*[\(\[]\s*[A-Za-zÄÖÜäöüß]+\s*[\)\]])?(?:\s+\d{4})?)/iu';
             $baptSameDayPattern = '/(?:\bgetaufft\b|\bgetauft\b|\bgetauff[\.:]|\bget[\.:]|\bbaptizatus\b|\bbapt[\.:]|\brenatus\b|\brenat[\.:])\s*:?\s*(' . self::SAME_DAY_REGEX . ')/iu';
             if (preg_match($baptPattern, $flat, $bm)) {
                 $baptRaw = trim($bm[1]);
@@ -315,7 +315,7 @@ final class EntityExtractor
                 ];
             }
         } elseif ($entryType === 'beerdigung') {
-            $burPattern = '/(?:begraben|beerdigt|sepultus|sepultura|sepult[\.:]?|sep\.)\s*:?\s*((?:(?:d\.?|den)\s*)?\d{1,2}(?:st|nd|rd|th|ma|da|tia|ta)?\.?\s*(?:' . self::SAME_MONTH_REGEX . '|' . self::MONTH_REGEX . ')(?:\s*[\(\[]\s*[A-Za-zÄÖÜäöüß]+\s*[\)\]])?(?:\s+\d{4})?)/iu';
+            $burPattern = '/(?:begraben|beerdigt|sepultus|sepultura|sepult[\.:]?|sep\.)\s*:?\s*((?:(?:d\.?|den)\s*)?\d{1,2}(?:st|nd|rd|th|ma|da|tia|ta)?[.,]?\s*(?:' . self::SAME_MONTH_REGEX . '|' . self::MONTH_REGEX . ')(?:\s*[\(\[]\s*[A-Za-zÄÖÜäöüß]+\s*[\)\]])?(?:\s+\d{4})?)/iu';
             $burSameDayPattern = '/(?:begraben|beerdigt|sepultus|sepultura|sepult[\.:]?|sep\.)\s*:?\s*(' . self::SAME_DAY_REGEX . ')/iu';
             if (preg_match($burPattern, $flat, $bm)) {
                 $burRaw = trim($bm[1]);

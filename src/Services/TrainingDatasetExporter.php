@@ -523,7 +523,12 @@ final class TrainingDatasetExporter
         if (!function_exists('imagecrop')) {
             return false;
         }
-        $cropped = @imagecrop($im, $bbox);
+        $cropped = @imagecrop($im, [
+            'x'      => (int) ($bbox['x'] ?? 0),
+            'y'      => (int) ($bbox['y'] ?? 0),
+            'width'  => (int) ($bbox['w'] ?? 0),
+            'height' => (int) ($bbox['h'] ?? 0),
+        ]);
         if (!$cropped instanceof \GdImage) {
             return false;
         }

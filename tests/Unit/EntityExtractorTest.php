@@ -77,5 +77,16 @@ return [
 
         $rDe = EntityExtractor::normalizeDate('5. Hornung 1684', '', '');
         Assert::same('5 FEB 1684', $rDe['gedcom']);
+
+        // Hyphenated line break + comma after day number
+        $ents2 = $ext->extract("d 21 Aug. zu Bantzkau Jochim Christian Harbart, ge-\ntauft d 30, dito.", 'taufe', '1684');
+        $dates2 = [];
+        foreach ($ents2 as $e) {
+            if (($e['entity_type'] ?? '') === 'date') {
+                $dates2[$e['role']] = $e['normalized_value'] ?? '';
+            }
+        }
+        Assert::same('21 AUG 1684', $dates2['birth'] ?? '');
+        Assert::same('30 AUG 1684', $dates2['baptism'] ?? '');
     },
 ];
