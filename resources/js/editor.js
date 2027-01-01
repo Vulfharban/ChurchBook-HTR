@@ -274,7 +274,16 @@
   function renderBlockTabs() {
     if (!blockListEl) return;
     blockListEl.innerHTML = '';
+    const hasLeftOrRight = blocks.some((x) => x.side === 'left' || x.side === 'right');
+    let dividerInserted = false;
     blocks.forEach((b, idx) => {
+      if (hasLeftOrRight && !dividerInserted && b.side !== 'left' && b.side !== 'right') {
+        dividerInserted = true;
+        const div = document.createElement('div');
+        div.style.cssText = 'flex-basis:100%;display:flex;align-items:center;gap:8px;margin:4px 0;font-size:11px;color:#647084;';
+        div.innerHTML = `<span style="flex:1;border-top:1px dashed #cbd5e1"></span><span>${escHtml(tr('unassigned_blocks_divider', 'Nachträglich / nicht zugeordnet'))}</span><span style="flex:1;border-top:1px dashed #cbd5e1"></span>`;
+        blockListEl.appendChild(div);
+      }
       const btn = document.createElement('button');
       btn.type = 'button';
       const isActive = idx === activeIndex;
@@ -1035,13 +1044,7 @@
         // Keep THIS block's exact metadata intact (so reopening #1 shows its real entry_no/links),
         // and advance sticky defaults (page, year, entry_no + 1) for future untouched blocks.
         saveCurrentBlockMeta();
-        try {
-          if (curBookPage !== '') localStorage.setItem(bookPageStorageKey, curBookPage);
-          if (curYear !== '') localStorage.setItem(yearStorageKey, curYear);
-          if (/^\d+$/.test(curEntryNo)) {
-            localStorage.setItem(entryNoStorageKey, String(parseInt(curEntryNo, 10) + 1));
-          }
-        } catch (_) {}
+        metaCtrl.advanceStickyDefaults(curBookPage, curYear, curEntryNo);
         renderBlockTabs();
         renderImportedBar(b);
         showImportStatus(data.message || 'In Webtrees eingefügt.', true, data.xref || '', data.url || '');

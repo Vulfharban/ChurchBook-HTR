@@ -157,11 +157,11 @@ $tr = $tr ?? static fn(string $k, array $p = []): string => \Genea\ChurchBookHtr
           </div>
           <div class="htr-field" style="max-width:130px">
             <label><?= $e($tr('layout.sec_left')) ?></label>
-            <input type="number" name="sections_left" id="htr-sec-left" min="0" max="30" value="0">
+            <input type="number" name="sections_left" id="htr-sec-left" min="0" max="50" value="0">
           </div>
           <div class="htr-field" id="htr-sec-right-wrap" style="max-width:130px">
             <label><?= $e($tr('layout.sec_right')) ?></label>
-            <input type="number" name="sections_right" id="htr-sec-right" min="0" max="30" value="4">
+            <input type="number" name="sections_right" id="htr-sec-right" min="0" max="50" value="4">
           </div>
           <div class="htr-field" style="max-width:120px">
             <label><?= $e($tr('layout.margin_left')) ?></label>
@@ -270,8 +270,8 @@ $tr = $tr ?? static fn(string $k, array $p = []): string => \Genea\ChurchBookHtr
       previewBlocks = [];
 
       if (isDouble) {
-        const nl = Math.max(0, Math.min(30, parseInt(secL.value, 10) || 0));
-        const nr = Math.max(0, Math.min(30, parseInt(secR.value, 10) || 0));
+        const nl = Math.max(0, Math.min(50, parseInt(secL.value, 10) || 0));
+        const nr = Math.max(0, Math.min(50, parseInt(secR.value, 10) || 0));
         if (nl > 0) {
           const lx0 = Math.min(ml, split - 0.08);
           const lw = Math.max(0.06, split - lx0 - 0.01);
@@ -289,7 +289,7 @@ $tr = $tr ?? static fn(string $k, array $p = []): string => \Genea\ChurchBookHtr
           }
         }
       } else {
-        const n = Math.max(0, Math.min(30, parseInt(secL.value, 10) || 0));
+        const n = Math.max(0, Math.min(50, parseInt(secL.value, 10) || 0));
         const w = Math.max(0.1, 1 - ml - mr);
         if (n > 0) {
           const h = usableH / n;
@@ -424,7 +424,7 @@ $tr = $tr ?? static fn(string $k, array $p = []): string => \Genea\ChurchBookHtr
       const { isDouble, split, ml, mr } = syncSplitUI();
       const targetSide = isDouble ? side : 'full';
       const inputEl = targetSide === 'right' ? secR : secL;
-      const desired = Math.max(0, Math.min(30, parseInt(inputEl.value, 10) || 0));
+      const desired = Math.max(0, Math.min(50, parseInt(inputEl.value, 10) || 0));
       const sameSide = previewBlocks.filter((b) => b.side === targetSide);
       const otherSide = previewBlocks.filter((b) => b.side !== targetSide);
 

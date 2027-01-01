@@ -150,6 +150,16 @@
       bindSticky(els.entryNoEl, entryNoStorageKey);
     }
 
+    function advanceStickyDefaults(curBookPage, curYear, curEntryNo) {
+      try {
+        if (curBookPage !== '') localStorage.setItem(bookPageStorageKey, curBookPage);
+        if (curYear !== '') localStorage.setItem(yearStorageKey, curYear);
+        if (/^\d+$/.test(curEntryNo)) {
+          localStorage.setItem(entryNoStorageKey, String(parseInt(curEntryNo, 10) + 1));
+        }
+      } catch (_) {}
+    }
+
     bindMetaInputs();
 
     return {
@@ -160,6 +170,7 @@
       saveBaptPlace,
       fetchPlaceSuggestions,
       prefillImportedXref,
+      advanceStickyDefaults,
     };
   }
 

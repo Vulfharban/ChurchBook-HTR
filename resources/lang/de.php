@@ -352,4 +352,5 @@ return [
     'editor.sex_f'                 => 'Weiblich (F)',
     'editor.sex_u'                 => 'Unbekannt (U)',
     'editor.sex_required_error'    => 'Pflichtfeld fehlt: Bitte zuerst das Geschlecht auswählen (Männlich, Weiblich oder Unbekannt).',
+    'editor.unassigned_blocks_divider' => 'Nachträglich / nicht zugeordnet',
 ];

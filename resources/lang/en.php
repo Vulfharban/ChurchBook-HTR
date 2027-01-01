@@ -352,4 +352,5 @@ return [
     'editor.sex_f'                 => 'Female (F)',
     'editor.sex_u'                 => 'Unknown (U)',
     'editor.sex_required_error'    => 'Required field missing: please select Sex first (Male, Female, or Unknown).',
+    'editor.unassigned_blocks_divider' => 'Added later / unassigned',
 ];

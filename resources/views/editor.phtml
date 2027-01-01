@@ -270,7 +270,8 @@ $tr = $tr ?? static fn(string $k, array $p = []): string => \Genea\ChurchBookHtr
           'sex_m'                 => $tr('editor.sex_m'),
           'sex_f'                 => $tr('editor.sex_f'),
           'sex_u'                 => $tr('editor.sex_u'),
-          'sex_required_error'    => $tr('editor.sex_required_error'),
+          'sex_required_error'        => $tr('editor.sex_required_error'),
+          'unassigned_blocks_divider' => $tr('editor.unassigned_blocks_divider'),
       ], JSON_UNESCAPED_UNICODE) ?>,
       csrfToken: <?= json_encode(csrf_token()) ?>
     };

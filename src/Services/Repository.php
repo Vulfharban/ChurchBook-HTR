@@ -114,9 +114,10 @@ final class Repository
     /** @return array<int, object> */
     public function listBlocks(int $pageId): array
     {
+        // Order: left -> right -> full/unassigned (always at the very end, never alphabetically before 'left'!)
         return DB::table('htr_blocks')
             ->where('page_id', $pageId)
-            ->orderBy('side')
+            ->orderByRaw("CASE side WHEN 'left' THEN 0 WHEN 'right' THEN 1 ELSE 2 END")
             ->orderBy('column_index')
             ->orderBy('sort_order')
             ->orderBy('id')

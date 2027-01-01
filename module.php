@@ -87,7 +87,7 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         return 'Vulfharban';
     }
 
-    public const CUSTOM_VERSION = '0.5.2';
+    public const CUSTOM_VERSION = '0.5.3';
 
     public function customModuleVersion(): string
     {
@@ -1598,8 +1598,8 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             $layout = 'single';
         }
         $split = max(0.15, min(0.85, (float) ($body['split_ratio'] ?? 0.5)));
-        $sectionsLeft  = max(0, min(30, (int) ($body['sections_left'] ?? 1)));
-        $sectionsRight = max(0, min(30, (int) ($body['sections_right'] ?? 1)));
+        $sectionsLeft  = max(0, min(50, (int) ($body['sections_left'] ?? 1)));
+        $sectionsRight = max(0, min(50, (int) ($body['sections_right'] ?? 1)));
         $marginLeft    = max(0.0, min(0.45, (float) ($body['margin_left'] ?? 0.0)));
         $marginRight   = max(0.0, min(0.45, (float) ($body['margin_right'] ?? 0.0)));
 
@@ -1672,12 +1672,14 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
                         ]);
                     } else {
                         $repo->createBlock($pageId, [
-                            'side'       => $cb['side'],
-                            'entry_type' => $cb['entry_type'],
-                            'x'          => $cb['x'],
-                            'y'          => $cb['y'],
-                            'w'          => $cb['w'],
-                            'h'          => $cb['h'],
+                            'side'         => $cb['side'],
+                            'column_index' => $cb['column_index'],
+                            'sort_order'   => $i,
+                            'entry_type'   => $cb['entry_type'],
+                            'x'            => $cb['x'],
+                            'y'            => $cb['y'],
+                            'w'            => $cb['w'],
+                            'h'            => $cb['h'],
                         ]);
                     }
                 }

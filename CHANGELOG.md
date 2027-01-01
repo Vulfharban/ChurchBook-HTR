@@ -1,5 +1,13 @@
 # Changelog – ChurchBook HTR Plugin (Webtrees)
 
+## [0.5.3] - 2027-01-01
+
+### Bugfixes & Layout-Erweiterungen
+
+- **Eintragsnummer-Auto-Zählung repariert (`editor-meta.js`, `editor.js`):** Durch die JS-Aufteilung in `0.5.2` fehlten `bookPageStorageKey`, `yearStorageKey` und `entryNoStorageKey` im Scope von `editor.js` (lautlos in `try/catch` geschluckt). Neue Methode `metaCtrl.advanceStickyDefaults()` stellt das automatische Hochzählen von `Eintrag Nr. + 1` sowie `Buchseite` und `Jahr` nach jedem Import wieder her.
+- **Reihenfolge & Trennstrich bei nachträglichen Blöcken (`module.php`, `Repository.php`, `editor.js`, `editor.phtml`, `lang/de.php`, `lang/en.php`):** `LayoutConfirm` übergibt beim Speichern neuer Blöcke jetzt `column_index` und `sort_order`, sodass neu gezeichnete Blöcke auf der rechten Seite exakt am Ende erscheinen (nicht mehr zwischen linker und rechter Seite). `Repository::listBlocks()` sortiert explizit `left` → `right` → `full`/nicht zugeordnet immer ganz am Ende; in der Editor-Blockleiste trennt ein gestrichelter Querstrich (*„Nachträglich / nicht zugeordnet“*) solche Blöcke sauber ab (`323/323` Keys DE/EN).
+- **Layout-Limit erhöht (`layout_confirm.phtml`, `module.php`):** Maximale Anzahl der Abschnitte in den Zahlenfeldern und im Raster-Generator von `30` auf **`50` je Seite** (bis zu `100` auf einer Doppelseite) angehoben.
+
 ## [0.5.2] - 2027-01-01
 
 ### Editor-Undo (`Strg+Z`), JS-Aufteilung & chronologische Anleitung (DE/EN)
