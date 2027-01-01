@@ -160,14 +160,43 @@ sudo chmod -R 775 /var/www/webtrees/modules_v4/webtrees_htr_plugin/storage</pre>
     </div>
 
     <div class="htr-card" id="htr-help-workflow">
-      <h3 style="margin-top:0"><?= $e($tr('help.sec_workflow_title')) ?></h3>
-      <ol style="font-size:13px;color:#334155;margin:0;padding-left:20px;line-height:1.65">
-        <li><?= $e($tr('help.wf_1')) ?></li>
-        <li><?= $e($tr('help.wf_2')) ?></li>
-        <li><?= $e($tr('help.wf_3')) ?></li>
-        <li><?= $e($tr('help.wf_4')) ?></li>
-        <li><?= $e($tr('help.wf_5')) ?></li>
+      <h3 style="margin-top:0"><?= $e($tr('help.guide_title')) ?></h3>
+      <p style="font-size:13px;color:#475569;margin:0 0 12px 0"><?= $e($tr('help.guide_intro')) ?></p>
+
+      <ol style="font-size:13px;color:#334155;margin:0;padding-left:20px;line-height:1.7">
+        <li><?= $tr('help.guide_1') ?></li>
+        <li><?= $tr('help.guide_2') ?></li>
+        <li><?= $tr('help.guide_3') ?></li>
+        <li><?= $tr('help.guide_4') ?></li>
+        <li><?= $tr('help.guide_5') ?></li>
+        <li><?= $tr('help.guide_6') ?></li>
+        <li><?= $tr('help.guide_7') ?></li>
+        <li><?= $tr('help.guide_8') ?></li>
       </ol>
+
+      <h4 style="margin:18px 0 6px 0;font-size:14px"><?= $e($tr('help.team_guide_title')) ?></h4>
+      <ul style="font-size:13px;color:#334155;margin:0;padding-left:20px;line-height:1.65">
+        <li><?= $tr('help.team_guide_1') ?></li>
+        <li><?= $tr('help.team_guide_2') ?></li>
+        <li><?= $tr('help.team_guide_3') ?></li>
+        <li><?= $tr('help.team_guide_4') ?></li>
+      </ul>
+
+      <h4 style="margin:18px 0 6px 0;font-size:14px"><?= $e($tr('help.shortcuts_title')) ?></h4>
+      <table class="htr-table" style="max-width:680px;margin-bottom:12px">
+        <thead>
+          <tr><th><?= $e($tr('help.col_shortcut')) ?></th><th><?= $e($tr('help.col_action')) ?></th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>Strg+S</code></td><td><?= $e($tr('help.sc_save')) ?></td></tr>
+          <tr><td><code>Strg+Z</code></td><td><?= $e($tr('help.sc_undo')) ?></td></tr>
+          <tr><td><code>Alt+↑</code> / <code>Alt+↓</code></td><td><?= $e($tr('help.sc_nav')) ?></td></tr>
+          <tr><td><code>Alt+R</code></td><td><?= $e($tr('help.sc_ocr')) ?></td></tr>
+          <tr><td><code>Mausrad</code></td><td><?= $e($tr('help.sc_zoom')) ?></td></tr>
+          <tr><td><code>Esc</code></td><td><?= $e($tr('help.sc_esc')) ?></td></tr>
+        </tbody>
+      </table>
+
       <div style="margin-top:14px">
         <a class="htr-btn" href="<?= $e($moduleUrl('Settings', ['tree' => $tree])) ?>">← <?= $e($tr('nav.settings')) ?></a>
       </div>

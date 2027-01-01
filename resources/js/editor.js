@@ -42,6 +42,36 @@
   let lastFocusedTextTarget = textEl;
   textEl?.addEventListener('focus', () => { lastFocusedTextTarget = textEl; });
 
+  const utils = window.HTR_EDITOR_UTILS || {};
+  const escHtml = utils.escHtml || ((s) => String(s ?? ''));
+  const clamp = utils.clamp || ((v, lo, hi) => Math.max(lo, Math.min(hi, v)));
+  const detectSexFromText = utils.detectSexFromText || (() => '');
+  const normalizeSexValue = utils.normalizeSexValue || ((v) => String(v || '').trim().toUpperCase());
+  const tr = utils.tr || ((k, fallback) => fallback || k);
+
+  // Undo stack for block/line geometry & structural actions (Ctrl+Z outside text inputs)
+  const undoStack = window.HTR_EDITOR_UNDO ? window.HTR_EDITOR_UNDO.createUndoStack(10) : null;
+  function pushUndo(label) {
+    if (undoStack) undoStack.push(label, blocks[activeIndex]);
+  }
+  function performUndo() {
+    if (!undoStack) return;
+    const entry = undoStack.pop();
+    if (!entry) {
+      setStatus(tr('undo_empty', 'Nichts zum Rückgängigmachen vorhanden.'), false);
+      return;
+    }
+    const idx = blocks.findIndex((x) => Number(x.id) === Number(entry.blockId));
+    if (idx < 0) {
+      setStatus(tr('undo_missing_block', 'Rückgängig übersprungen: Block existiert nicht mehr (:count übrig).', { count: undoStack.size() }), false);
+      return;
+    }
+    blocks[idx] = entry.snapshot;
+    activeIndex = idx;
+    renderAll();
+    setStatus(tr('undo_done', 'Rückgängig: :label (:count Schritte übrig).', { label: entry.label, count: undoStack.size() }), true);
+  }
+
   // Main church-book scan pane mouse-wheel zoom (100% - 500%, anchored at cursor)
   if (paneLeft && canvasWrap && scanImg) {
     const pageZoomBar = document.createElement('div');
@@ -102,16 +132,6 @@
     pzPct?.addEventListener('click', () => applyPageZoom(1.0));
   }
 
-  function escHtml(s) {
-    return String(s ?? '').replace(/[&<>"']/g, (c) => ({
-      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-    }[c]));
-  }
-
-  function clamp(v, lo, hi) {
-    return Math.max(lo, Math.min(hi, v));
-  }
-
   function setStatus(msg, ok = true) {
     if (!statusEl) return;
     statusEl.className = 'htr-toast ' + (ok ? 'ok' : 'err');
@@ -166,6 +186,7 @@
     activeIndex = idx;
     const b = blocks[idx];
     const start = relPoint(ev);
+    let undoPushed = false;
     const orig = { x: Number(b.x), y: Number(b.y), w: Number(b.w), h: Number(b.h) };
     const origLines = (b.lines || []).map((ln) => ({
       x: Number(ln.x),
@@ -174,6 +195,10 @@
     }));
 
     function onMove(mv) {
+      if (!undoPushed) {
+        pushUndo(mode === 'move' ? tr('undo_action_move', 'Block verschoben') : tr('undo_action_resize', 'Blockgröße geändert'));
+        undoPushed = true;
+      }
       const p = relPoint(mv);
       const dx = p.x - start.x;
       const dy = p.y - start.y;
@@ -277,6 +302,7 @@
         if (ev.button !== 0 || drawMode) return;
         ev.stopPropagation();
         ev.preventDefault();
+        pushUndo(tr('undo_action_anchor', 'Ankerpunkt auf Z:n', { n: lineIdx + 1 }));
         const p = relPoint(ev);
         const insertedIdx = insertBaselinePoint(pts, p);
         ln.baseline = pts;
@@ -303,9 +329,10 @@
         ev.preventDefault();
         ev.stopPropagation();
         if (confirm(`Zeile Z${lineIdx + 1} wirklich löschen?`)) {
+          pushUndo(tr('undo_action_line_del', 'Zeile Z:n gelöscht', { n: lineIdx + 1 }));
           activeBlock.lines.splice(lineIdx, 1);
           renderAll();
-          setStatus(`Zeile Z${lineIdx + 1} gelöscht.`, true);
+          setStatus(tr('line_deleted_undo', 'Zeile Z:n gelöscht (Strg+Z macht rückgängig).', { n: lineIdx + 1 }), true);
         }
       });
 
@@ -324,6 +351,7 @@
           if (ev.button !== 0 || drawMode) return;
           ev.stopPropagation();
           ev.preventDefault();
+          pushUndo(tr('undo_action_line_edit', 'Linie Z:n angepasst', { n: lineIdx + 1 }));
           function onMove(mv) {
             const p = relPoint(mv);
             pts[pi] = [p.x, p.y];
@@ -648,41 +676,13 @@
         val = savedBaptPlace;
       }
       if (f.key === 'sex') {
-        const normVal = String(val || '').trim().toUpperCase();
-        let selVal = ['M', 'MÄNNLICH', 'MAENNLICH', 'MALE', 'SOHN', 'SÖHNLEIN', 'JUNGE', 'KNABE', 'ENKEL', 'FILIUS', 'HERR', 'PÄCHTER', 'KOLONIST'].includes(normVal)
-          ? 'M'
-          : (['F', 'W', 'WEIBLICH', 'FEMALE', 'TOCHTER', 'TÖCHTERLEIN', 'MÄDCHEN', 'MAEDCHEN', 'ENKELIN', 'FILIA', 'FRAU', 'PÄCHTERIN', 'KOLONISTIN'].includes(normVal)
-            ? 'F'
-            : (['U', 'UNBEKANNT', 'UNKNOWN'].includes(normVal) ? 'U' : ''));
+        let selVal = normalizeSexValue(val);
         if (selVal === '') {
           const srcTxt = String((block && (block.corrected_text || block.raw_text)) || '');
-          const isTaufe = !block || !block.entry_type || block.entry_type === 'taufe';
-          const scanTxt = isTaufe
-            ? srcTxt.split(/\b(?:Taufpat(?:h)?en?|Gefattern?|Gevattern?|Pat(?:h)?en?|Compatres|Taufzeugen?|Trauzeugen?|Zeugen?|Testes)\b/i)[0]
-            : srcTxt;
-          const pickEarliest = (txt, reF, reM) => {
-            const mf = reF.exec(txt);
-            const mm = reM.exec(txt);
-            if (mf && !mm) return 'F';
-            if (mm && !mf) return 'M';
-            if (mf && mm) return mf.index < mm.index ? 'F' : 'M';
-            return '';
-          };
-          selVal = pickEarliest(
-            scanTxt,
-            /\b(?:Töchterlein|Toechterlein|Tochter|Mägdlein|Maegdlein|Mädchen|Maedchen|Mägdchen|Enkelin|Urenkelin|filia|puella|geborene)\b/i,
-            /\b(?:Söhnlein|Soehnlein|Sohn|Knabe|Junge|Enkel|Urenkel|filius|puer|geborener)\b/i
-          );
-          if (selVal === '' && !isTaufe) {
-            selVal = pickEarliest(
-              scanTxt,
-              /\b(?:Frau|Ehefrau|Hausfrau|Witwe|Wittwe|Mutter|Schwester|Braut|Jungfrau|Magd|Magdt|Pächterin|Paechterin|Kolonistin|Bäuerin|Büdnerin|Tagelöhnerin|uxor|vidua|mater|sponsa)\b/i,
-              /\b(?:Herr|Ehemann|Witwer|Wittwer|Vater|Bruder|Bräutigam|Junggesell|Knecht|Pächter|Paechter|Kolonist|Bauer|Büdner|Tagelöhner|Schmied|Müller|Schneider|Schuster|maritus|viduus|pater|sponsus)\b/i
-            );
-          }
+          selVal = detectSexFromText(srcTxt, block && block.entry_type);
         }
         const reqBorder = selVal === '' ? '#dc3545' : '#d9dee7';
-        wrap.innerHTML = `<label style="font-weight:600">${escHtml(f.label)} <span style="color:#dc3545;font-size:11px">(Pflichtfeld)</span></label><select data-key="${escHtml(f.key)}" data-etype="${escHtml(f.entity_type)}" data-role="${escHtml(f.role)}" required style="width:100%;padding:7px 8px;border:1.5px solid ${reqBorder};border-radius:6px;font-size:13px"><option value=""${selVal === '' ? ' selected' : ''}>— bitte auswählen (Pflicht) —</option><option value="M"${selVal === 'M' ? ' selected' : ''}>Männlich (M)</option><option value="F"${selVal === 'F' ? ' selected' : ''}>Weiblich (F)</option><option value="U"${selVal === 'U' ? ' selected' : ''}>Unbekannt (U)</option></select>`;
+        wrap.innerHTML = `<label style="font-weight:600">${escHtml(f.label)} <span style="color:#dc3545;font-size:11px">(${escHtml(tr('sex_required_badge', 'Pflichtfeld'))})</span></label><select data-key="${escHtml(f.key)}" data-etype="${escHtml(f.entity_type)}" data-role="${escHtml(f.role)}" required style="width:100%;padding:7px 8px;border:1.5px solid ${reqBorder};border-radius:6px;font-size:13px"><option value=""${selVal === '' ? ' selected' : ''}>${escHtml(tr('sex_select_placeholder', '— bitte auswählen (Pflicht) —'))}</option><option value="M"${selVal === 'M' ? ' selected' : ''}>${escHtml(tr('sex_m', 'Männlich (M)'))}</option><option value="F"${selVal === 'F' ? ' selected' : ''}>${escHtml(tr('sex_f', 'Weiblich (F)'))}</option><option value="U"${selVal === 'U' ? ' selected' : ''}>${escHtml(tr('sex_u', 'Unbekannt (U)'))}</option></select>`;
         const selEl = wrap.querySelector('select');
         if (selEl) {
           selEl.addEventListener('change', () => {
@@ -802,9 +802,11 @@
       });
       row.querySelector('.htr-del-line').addEventListener('click', () => {
         if (lastFocusedTextTarget === lineInp) lastFocusedTextTarget = textEl;
+        pushUndo(tr('undo_action_line_del', 'Zeile Z:n gelöscht', { n: idx + 1 }));
         block.lines.splice(idx, 1);
         syncBlockTextFromLines(block);
         renderAll();
+        setStatus(tr('line_deleted_undo', 'Zeile Z:n gelöscht (Strg+Z macht rückgängig).', { n: idx + 1 }), true);
       });
       lineListEl.appendChild(row);
     });
@@ -1266,6 +1268,7 @@
   typeEl?.addEventListener('change', () => {
     const b = blocks[activeIndex];
     if (!b) return;
+    pushUndo(tr('undo_action_type', 'Eintragsart geändert'));
     b.entry_type = typeEl.value;
     renderFields(b);
   });
@@ -1273,6 +1276,7 @@
   document.getElementById('htr-add-line')?.addEventListener('click', () => {
     const b = blocks[activeIndex];
     if (!b) return;
+    pushUndo(tr('undo_action_line_add', 'Zeile hinzugefügt'));
     if (!Array.isArray(b.lines)) b.lines = [];
     const n = b.lines.length;
     const step = Math.max(0.025, Math.min(0.05, b.h / Math.max(n + 2, 4)));
@@ -1465,7 +1469,7 @@
         sexSel.style.borderColor = '#dc3545';
         sexSel.focus();
       }
-      showImportStatus('Pflichtfeld fehlt: Bitte zuerst das Geschlecht auswählen (Männlich, Weiblich oder Unbekannt).', false);
+      showImportStatus(tr('sex_required_error', 'Pflichtfeld fehlt: Bitte zuerst das Geschlecht auswählen (Männlich, Weiblich oder Unbekannt).'), false);
       return;
     }
     if ((b.entry_type === 'taufe' || !b.entry_type) && !(map.bapt_place || '').trim() && (map.place || '').trim()) {
@@ -1970,6 +1974,15 @@
     if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && !ev.shiftKey && ev.key.toLowerCase() === 's') {
       ev.preventDefault();
       document.getElementById('htr-save-block')?.click();
+      return;
+    }
+
+    // Ctrl+Z / Cmd+Z: undo last block/line action (keep native browser undo while typing in inputs/textareas)
+    if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && !ev.shiftKey && ev.key.toLowerCase() === 'z') {
+      if (tag !== 'input' && tag !== 'textarea' && tag !== 'select') {
+        ev.preventDefault();
+        performUndo();
+      }
       return;
     }
 

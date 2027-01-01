@@ -33,3 +33,6 @@ Thumbs.db
 
 # Release / upload packages
 /dist/
+
+# Local reference documents
+/docs/

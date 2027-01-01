@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+### Editor-Undo (`Strg+Z`), JS-Aufteilung & chronologische Anleitung (DE/EN)
+
+- **Undo-Verlauf (`editor-undo.js`, `editor.js`, `editor.phtml`):** Neuer In-Memory-Undo-Stack (`MAX_UNDO = 10`) für Block-/Linien-Aktionen (`Block verschieben/Größe ändern`, `Ankerpunkt setzen`, `Linie ziehen`, `Zeile hinzufügen/löschen`, `Eintragsart ändern`). `Strg+Z` greift nur außerhalb von Textfeldern, sodass das native Browser-Undo beim Tippen erhalten bleibt.
+- **Modularisierung (`editor-utils.js`, `editor-undo.js`, `editor.js`, `module.php`):** Gemeinsame Hilfsfunktionen (`escHtml`, `clamp`, `pickEarliestGender`, `detectSexFromText`, `normalizeSexValue`, `tr`) und der Undo-Stack in eigene Dateien ausgelagert und in `module.php` in fester Reihenfolge zusammengeführt (inkl. Asset-Whitelist). JS-Geschlechtserkennung ist jetzt 100 % synchron mit `EntityExtractor.php` (inkl. Kirchenbuch-Latein).
+- **Chronologische Benutzeranleitung & volle i18n-Parität (`help.phtml`, `lang/de.php`, `lang/en.php`):** Neue 8-Schritte-Anleitung (Upload → Layout → Übernehmen → Erkennen → Korrigieren → Pflichtfeld Geschlecht → Import → Nachbearbeitung), eigener Abschnitt *Teamarbeit* sowie Tastaturkürzel-Tabelle – komplett über DE/EN-Sprachkataloge ohne festcodierte Texte (`322/322` Keys, `diff = 0/0`).
+
+### Kirchenbuch-Latein (`eodem die`, `ejusd.`, Abkürzungen & Kürzungszeichen)
+
+- **Entity-Extraktion (`EntityExtractor.php`, `EntityExtractorTest.php`):**
+  - Neue `SAME_DAY_REGEX`: `eodem die`, `eod. die`, `dicto die`, `d. d.` übernehmen bei Taufe und Begräbnis jetzt **Tag, Monat und Jahr** des Primärdatums (z. B. `d 1. Febr. zu Bantzkau Maria Iden, getaufft eodem die.` → `birth` & `baptism` = `1 FEB <Jahr>`).
+  - `SAME_MONTH_REGEX` ergänzt um `ejusd.`, `ejd.`, `hj.`, `dtto`, `ditto`.
+  - Alte deutsche Monatsnamen ergänzt (`Hartung`/`Eismond`, `Hornung`, `Lenzing`, `Launing`, `Winnemond`, `Brachet`, `Heuet`/`Heumond`, `Ernting`, `Scheiding`, `Gilbhart`, `Nebelung`, `Julmond`/`Christmond`).
+  - Lateinische Eintragsart-Marker (`natus`/`nata`/`bapt.`/`renatus`, `cop.`/`despons.`/`procl.`, `defunctus`/`demortus`/`obiit`/`mort.`/`sep.`/`sepultus`), Berufe (`edituus`, `ludimoderator`, `praeceptor`, `famulus`, `obstetrix`, `tutor`, `nuntius`, `magister`), Paten/Zeugen (`patrini`, `compater`, `testis`) sowie Geschlechtsbegriffe (`relicta`/`rel.vid.`, `materna`, `spuria`, `virgo`, `relictus`, `paternus`, `spurius`, `stuprator` u. a.) ergänzt.
+- **Vision-LLM-Prompts (`OllamaVisionProvider.php`, `GeminiVisionProvider.php`):** Hinweise auf typische Kirchenbuch-Kürzungszeichen (`9` = `-us`, `l:`-Kürzung, Überstrich bei 3-stelligen Jahreszahlen), Standardformeln (`eodem die`, `domi`, `ob mortis periculum`, `posthumus/a`, `N.N.`, `vacat`, `rel.vid.`) und genealogische Symbole (`* ~ † *† (*)`) ergänzt.
+- **Repository-Hygiene (`.gitignore`):** `/docs/` für lokale Referenz-PDFs ausgeschlossen.
+
 ### Geschlecht als Pflichtfeld & automatische Erkennung
 
 - **Pflichtfeld (`EntryTypes.php`, `editor.js`, `BaptismImporter.php`):** Das Feld **`Geschlecht *`** ist für neue Tauf-Personen jetzt Pflicht (`M`, `F` oder `U`). Ohne Auswahl wird es rot markiert und der Import sowohl client- als auch serverseitig mit Hinweis blockiert (Verknüpfungen mit bestehendem `person_xref` bleiben unberührt).

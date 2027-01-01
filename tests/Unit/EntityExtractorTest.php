@@ -56,5 +56,26 @@ return [
         // Non-baptism single-person entries: titles & occupations apply too
         Assert::same('F', EntityExtractor::detectSex('gestorben Frau Anna, Pächterin zu Plate', 'beerdigung'));
         Assert::same('M', EntityExtractor::detectSex('begraben Herr Johann, Kolonist aus Banzkow', 'beerdigung'));
+        Assert::same('F', EntityExtractor::detectSex('obiit Anna, relicta vidua', 'beerdigung'));
+        Assert::same('M', EntityExtractor::detectSex('defunctus Georg, edituus', 'beerdigung'));
+    },
+
+    'extract resolves eodem die, ejusd. and historical German months' => static function (): void {
+        $ext = new EntityExtractor();
+        $ents = $ext->extract('d 1. Febr. zu Bantzkau Maria Iden, getaufft eodem die.', 'taufe', '1684');
+        $dates = [];
+        foreach ($ents as $e) {
+            if (($e['entity_type'] ?? '') === 'date') {
+                $dates[$e['role']] = $e['normalized_value'] ?? '';
+            }
+        }
+        Assert::same('1 FEB 1684', $dates['birth'] ?? '');
+        Assert::same('1 FEB 1684', $dates['baptism'] ?? '');
+
+        $rEj = EntityExtractor::normalizeDate('17. ejusd.', '1684', 'MAR');
+        Assert::same('17 MAR 1684', $rEj['gedcom']);
+
+        $rDe = EntityExtractor::normalizeDate('5. Hornung 1684', '', '');
+        Assert::same('5 FEB 1684', $rDe['gedcom']);
     },
 ];

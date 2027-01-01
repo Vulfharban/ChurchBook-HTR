@@ -417,7 +417,12 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         $data['moduleUrl']   = fn(string $action, array $params = []): string => $this->moduleUrl($action, $params);
         $data['webtreesUrl'] = $this->treeUrl($treeObj);
         $data['inlineCss']   = (string) @file_get_contents(__DIR__ . '/resources/css/htr-v2.css');
-        $data['inlineJs']    = (string) @file_get_contents(__DIR__ . '/resources/js/editor.js');
+        $jsParts = [
+            (string) @file_get_contents(__DIR__ . '/resources/js/editor-utils.js'),
+            (string) @file_get_contents(__DIR__ . '/resources/js/editor-undo.js'),
+            (string) @file_get_contents(__DIR__ . '/resources/js/editor.js'),
+        ];
+        $data['inlineJs']    = implode("\n", $jsParts);
         $data['csrf']        = csrf_field();
         $data['tr']          = static fn(string $key, array $params = []): string => LocaleHelper::tr($key, $params);
         $data['langCode']    = LocaleHelper::current();
@@ -483,6 +488,8 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         $file = ltrim(str_replace(['..', '\\'], ['', '/'], Validator::queryParams($request)->string('file', '')), '/');
         $allowed = [
             'css/htr-v2.css'      => 'text/css; charset=utf-8',
+            'js/editor-utils.js'  => 'application/javascript; charset=utf-8',
+            'js/editor-undo.js'   => 'application/javascript; charset=utf-8',
             'js/editor.js'        => 'application/javascript; charset=utf-8',
             'images/htr-icon.png' => 'image/png',
         ];

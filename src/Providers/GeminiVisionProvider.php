@@ -109,7 +109,8 @@ final class GeminiVisionProvider implements HtrProviderInterface
             . '5) GEMINATIONSSTRICH / NASALSTRICH: Ein horizontaler Querstrich über dem Buchstaben m oder n bedeutet, dass der Buchstabe DOPPELT geschrieben ist (m̄ = mm, n̄ = nn, z. B. Pom̄erenings → Pommerenings). '
             . '6) GEBOHREN vs. GETAUFT: Verwechsle NIEMALS "gebohren"/"geb." (Geburt) mit "getauft"/"getaufft"/"get." (Taufe)! Die Abkürzung "get." steht in Kirchenbüchern immer für "getauft". '
             . '7) HISTORISCHES ÿ: Die Schreibweise "ij" am Wortende (z. B. in Martij, Maij, Junij, Julij) steht für das y mit zwei Punkten (ÿ) — gib es direkt als ÿ aus (z. B. Martÿ, Maÿ, Junÿ, Julÿ). '
-            . '8) Erstelle erst IM ANSCHLUSS im Feld "summary" eine kurze kontextbasierte Zusammenfassung des Eintrags (Wer, Wann, Eltern, Ort, Paten — getrennt von der strengen Transkription!). ';
+            . '8) KIRCHENBUCH-LATEIN & KÜRZUNGSZEICHEN: Eine "9"-ähnliche Endung bedeutet "-us" (Georg9 = Georgius, huj9 = hujus, 17ej9d. = 17. ejusdem). "l:" ist ein Abkürzungszeichen (9brl: = 9br. = November). Ein Überstrich über 3-stelligen Jahreszahlen ersetzt die Tausenderstelle (758 = 1758). Typische Wendungen: eodem die (selber Tag), ejusd./ejd./huj. (selber Monat), domi (Haustaufe), ob mortis periculum (Nottaufe), posthumus/a, N.N., vacat, rel.vid. Symbole: * (geb.), ~ (get.), †/+ (gest.), *†/†* (Totgeburt / am Geburtstag gest.), (*) (unehelich). '
+            . '9) Erstelle erst IM ANSCHLUSS im Feld "summary" eine kurze kontextbasierte Zusammenfassung des Eintrags (Wer, Wann, Eltern, Ort, Paten — getrennt von der strengen Transkription!). ';
 
         $scriptHint = match ($language) {
             'de_kurrent_la'    => 'SPRACHMIX DEUTSCH (KURRENT) + LATEIN: Fließtext in deutscher Kurrent, Monatsnamen/Formeln/Vornamen oft in lateinischer Antiqua. Lateinische Abkürzungen exakt beibehalten. ',

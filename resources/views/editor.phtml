@@ -253,6 +253,25 @@ $tr = $tr ?? static fn(string $k, array $p = []): string => \Genea\ChurchBookHtr
       canManage: <?= json_encode(!isset($canImport) || $canImport) ?>,
       currentUserId: <?= (int) ($currentUserId ?? 0) ?>,
       currentUserName: <?= json_encode((string) ($currentUserName ?? '')) ?>,
+      i18n: <?= json_encode([
+          'undo_empty'            => $tr('editor.undo_empty'),
+          'undo_missing_block'    => $tr('editor.undo_missing_block'),
+          'undo_done'             => $tr('editor.undo_done'),
+          'undo_action_move'      => $tr('editor.undo_action_move'),
+          'undo_action_resize'    => $tr('editor.undo_action_resize'),
+          'undo_action_anchor'    => $tr('editor.undo_action_anchor'),
+          'undo_action_line_del'  => $tr('editor.undo_action_line_del'),
+          'undo_action_line_edit' => $tr('editor.undo_action_line_edit'),
+          'undo_action_line_add'  => $tr('editor.undo_action_line_add'),
+          'undo_action_type'      => $tr('editor.undo_action_type'),
+          'line_deleted_undo'     => $tr('editor.line_deleted_undo'),
+          'sex_required_badge'    => $tr('editor.sex_required_badge'),
+          'sex_select_placeholder'=> $tr('editor.sex_select_placeholder'),
+          'sex_m'                 => $tr('editor.sex_m'),
+          'sex_f'                 => $tr('editor.sex_f'),
+          'sex_u'                 => $tr('editor.sex_u'),
+          'sex_required_error'    => $tr('editor.sex_required_error'),
+      ], JSON_UNESCAPED_UNICODE) ?>,
       csrfToken: <?= json_encode(csrf_token()) ?>
     };
   </script>

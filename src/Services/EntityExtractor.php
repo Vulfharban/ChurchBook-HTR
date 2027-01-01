@@ -14,9 +14,11 @@ namespace Genea\ChurchBookHtr\Services;
  */
 final class EntityExtractor
 {
-    public const MONTH_REGEX = '(?:(?:I|J)an(?:uar(?:y|ÿ|ius|ii|ij)?)?\.?|Febr?(?:uar(?:y|ÿ|ius|ii|ij)?)?\.?|M[aä]r(?:z|t(?:y|ÿ|ius|ii|ij)?)?\.?|Apr(?:il(?:is)?)?\.?|Ma[ijyÿ](?:us|i)?\.?|(?:I|J)un(?:ius|ii|ij|y|ÿ|i)?\.?|(?:I|J)ul(?:ius|ii|ij|y|ÿ|i)?\.?|Aug(?:ust(?:us|i)?)?\.?|Sept?(?:ember|embris|embri)?\.?|O[ck]t(?:ober|obris|obri)?\.?|Nov(?:ember|embris|embri)?\.?|De[cz](?:ember|embris|embri)?\.?|(?:VII|7)b(?:e)?r(?:is|i)?\.?|(?:VIII|8)b(?:e)?r(?:is|i)?\.?|(?:IX|9)b(?:e)?r(?:is|i)?\.?|(?:X|10)b(?:e)?r(?:is|i)?\.?)';
+    public const MONTH_REGEX = '(?:(?:I|J)an(?:uar(?:y|ÿ|ius|ii|ij)?)?\.?|Hartung|Eismond|Febr?(?:uar(?:y|ÿ|ius|ii|ij)?)?\.?|Hornung|M[aä]r(?:z|t(?:y|ÿ|ius|ii|ij)?)?\.?|Lenzing|Lenzmond|Apr(?:il(?:is)?)?\.?|Launing|Ostermond|Ma[ijyÿ](?:us|i)?\.?|Winnemond|Blumenmond|(?:I|J)un(?:ius|ii|ij|y|ÿ|i)?\.?|Brachet|Brachmond|(?:I|J)ul(?:ius|ii|ij|y|ÿ|i)?\.?|Heuet|Heuert|Heumond|Aug(?:ust(?:us|i)?)?\.?|Ernting|Erntemond|Sept?(?:ember|embris|embri)?\.?|Scheiding|Herbstmond|O[ck]t(?:ober|obris|obri)?\.?|Gilbhart|Weinmond|Nov(?:ember|embris|embri)?\.?|Nebelung|Windmond|Wintermond|De[cz](?:ember|embris|embri)?\.?|Julmond|Heilmond|Christmond|(?:VII|7)b(?:e)?r(?:is|i)?\.?|(?:VIII|8)b(?:e)?r(?:is|i)?\.?|(?:IX|9)b(?:e)?r(?:is|i)?\.?|(?:X|10)b(?:e)?r(?:is|i)?\.?)';
 
-    public const SAME_MONTH_REGEX = '(?:dito|eod\.?\s*mens\.?|eod\.?|ejusdem|ej\.|hujus|huj\.)';
+    public const SAME_MONTH_REGEX = '(?:dito|dtto|ditto|eod\.?\s*mens\.?|eod\.?|ejusdem|ejusd\.?|ejd\.?|ej\.|hujus|huj\.|hj\.)';
+
+    public const SAME_DAY_REGEX = '(?:eodem\s*die|eod\.?\s*die|dicto\s*die|d\.?\s*d\.)';
 
     /**
      * Resolves a German/Latin/altrömisch month token to 3-letter GEDCOM code (JAN..DEC).
@@ -45,18 +47,18 @@ final class EntityExtractor
         }
 
         $prefixMap = [
-            'jan' => 'JAN', 'ian' => 'JAN',
-            'feb' => 'FEB',
-            'mär' => 'MAR', 'mar' => 'MAR', 'maer' => 'MAR',
-            'apr' => 'APR',
-            'mai' => 'MAY', 'maj' => 'MAY', 'may' => 'MAY',
-            'jun' => 'JUN', 'iun' => 'JUN',
-            'jul' => 'JUL', 'iul' => 'JUL',
-            'aug' => 'AUG',
-            'sep' => 'SEP',
-            'oct' => 'OCT', 'okt' => 'OCT',
-            'nov' => 'NOV',
-            'dez' => 'DEC', 'dec' => 'DEC',
+            'jan' => 'JAN', 'ian' => 'JAN', 'hartung' => 'JAN', 'eismond' => 'JAN',
+            'feb' => 'FEB', 'hornung' => 'FEB',
+            'mär' => 'MAR', 'mar' => 'MAR', 'maer' => 'MAR', 'lenzing' => 'MAR', 'lenzmond' => 'MAR',
+            'apr' => 'APR', 'launing' => 'APR', 'ostermond' => 'APR',
+            'mai' => 'MAY', 'maj' => 'MAY', 'may' => 'MAY', 'winnemond' => 'MAY', 'blumenmond' => 'MAY',
+            'jun' => 'JUN', 'iun' => 'JUN', 'brachet' => 'JUN', 'brachmond' => 'JUN',
+            'jul' => 'JUL', 'iul' => 'JUL', 'heuet' => 'JUL', 'heuert' => 'JUL', 'heumond' => 'JUL',
+            'aug' => 'AUG', 'ernting' => 'AUG', 'erntemond' => 'AUG',
+            'sep' => 'SEP', 'scheiding' => 'SEP', 'herbstmond' => 'SEP',
+            'oct' => 'OCT', 'okt' => 'OCT', 'gilbhart' => 'OCT', 'weinmond' => 'OCT',
+            'nov' => 'NOV', 'nebelung' => 'NOV', 'windmond' => 'NOV', 'wintermond' => 'NOV',
+            'dez' => 'DEC', 'dec' => 'DEC', 'julmond' => 'DEC', 'heilmond' => 'DEC', 'christmond' => 'DEC',
         ];
         foreach ($prefixMap as $prefix => $code) {
             if (str_starts_with($m, $prefix)) {
@@ -193,8 +195,8 @@ final class EntityExtractor
         }
 
         // Priority 2 (non-baptism single-person entries): titles, marital status & gendered occupations
-        $personFemale = '/\b(?:Frau|Ehefrau|Hausfrau|Witwe|Wittwe|Mutter|Schwester|Braut|Jungfrau|Jgfr\.?|Magd|Magdt|Dienstmagd|Pächterin|Paechterin|Kolonistin|Bäuerin|Baeuerin|Büdnerin|Buednerin|Einliegerin|Tagelöhnerin|Tageloehnerin|Schäferin|Schaeferin|Müllerin|Muellerin|Schusterin|Schneiderin|Schmiedin|Krügerin|Kruegerin|Weberin|Wirtin|uxor|ux\.|vidua|vid\.|mater|soror|sponsa|virgo)\b/iu';
-        $personMale   = '/\b(?:Herr|Ehemann|Witwer|Wittwer|Vater|Bruder|Bräutigam|Braeutigam|Junggesell|Knecht|Pächter|Paechter|Kolonist|Bauer|Büdner|Buedner|Einlieger|Tagelöhner|Tageloehner|Schäfer|Schaefer|Müller|Mueller|Schuster|Schneider|Schmied|Krüger|Krueger|Weber|Zimmermann|Tischler|Wirt|Pastor|Prediger|Küster|Kuester|Schulmeister|Soldat|Reiter|Hausmann|maritus|viduus|pater|frater|sponsus|juvenis)\b/iu';
+        $personFemale = '/\b(?:Frau|Ehefrau|Hausfrau|Witwe|Wittwe|relicta|rel\.?\s*vid\.?|Mutter|Schwester|Braut|Jungfrau|Jgfr\.?|virgo|Magd|Magdt|Dienstmagd|Pächterin|Paechterin|Kolonistin|Bäuerin|Baeuerin|Büdnerin|Buednerin|Einliegerin|Tagelöhnerin|Tageloehnerin|Schäferin|Schaeferin|Müllerin|Muellerin|Schusterin|Schneiderin|Schmiedin|Krügerin|Kruegerin|Weberin|Wirtin|materna|spuria|impraegnata|impraeg\.?|stuprata|stupr\.?|deflorata|puerpera|uxor|ux\.|vidua|vid\.|mater|soror|sponsa)\b/iu';
+        $personMale   = '/\b(?:Herr|Ehemann|Witwer|Wittwer|relictus|Vater|Bruder|Bräutigam|Braeutigam|Junggesell|Knecht|famulus|Pächter|Paechter|Kolonist|Bauer|Büdner|Buedner|Einlieger|Tagelöhner|Tageloehner|Schäfer|Schaefer|Müller|Mueller|Schuster|Schneider|Schmied|Krüger|Krueger|Weber|Zimmermann|Tischler|Wirt|Pastor|Prediger|Küster|Kuester|edituus|Schulmeister|ludimoderator|ludimod\.?|praeceptor|magister|Soldat|Reiter|Hausmann|paternus|spurius|stuprator|maritus|viduus|pater|frater|sponsus|juvenis)\b/iu';
 
         return self::matchEarliestGender($scanText, $personFemale, $personMale);
     }
@@ -245,7 +247,7 @@ final class EntityExtractor
         }
 
         // 1) Entry type keywords (highlighted orange)
-        if (preg_match_all('/\b(gebohren|geboren|geb\.|getauft|getaufft|getauff[\.:]|get[\.:]|taufe|copulirt|copuliert|getraut|heirat|beerdigt|begraben|gestorben|konfirmiert)(?=\s|$|[.,;:])/iu', $flat, $tm)) {
+        if (preg_match_all('/\b(gebohren|geboren|geb\.|natus|nata|nat\.|getauft|getaufft|getauff[\.:]|get[\.:]|baptizatus|bapt\.|renatus|renat\.|taufe|copulirt|copuliert|copulation|cop\.|despons\.|getraut|heirat|proclamiert|procl\.|beerdigt|begraben|sepultus|sepultura|sepult[\.:]|sep\.|gestorben|defunctus|demortus|def\.|obiit|mort\.|konfirmiert|confirmirt)(?=\s|$|[.,;:])/iu', $flat, $tm)) {
             $seen = [];
             foreach ($tm[1] as $kw) {
                 $lk = mb_strtolower($kw);
@@ -264,6 +266,7 @@ final class EntityExtractor
         // 2) Primary date (birth / marriage / death / confirmation / document)
         $birthMonth = '';
         $birthYear = $year;
+        $birthNormalized = '';
         $dateRole = match ($entryType) {
             'heirat'       => 'marriage',
             'beerdigung'   => 'death',
@@ -277,17 +280,19 @@ final class EntityExtractor
             $norm = self::normalizeDate($birthRaw, $year, '');
             $birthMonth = $norm['month'];
             $birthYear = $norm['year'] !== '' ? $norm['year'] : $year;
+            $birthNormalized = $norm['gedcom'];
             $entities[] = [
                 'entity_type'      => 'date',
                 'role'             => $dateRole,
                 'value'            => $birthRaw,
-                'normalized_value' => $norm['gedcom'],
+                'normalized_value' => $birthNormalized,
             ];
         }
 
         // 3) Secondary event date (baptism for taufe, burial for beerdigung)
         if ($entryType === 'taufe') {
-            $baptPattern = '/(?:\bgetaufft\b|\bgetauft\b|\bgetauff[\.:]|\bget[\.:])\s*:?\s*((?:(?:d\.?|den)\s*)?\d{1,2}(?:st|nd|rd|th|ma|da|tia|ta)?\.?\s*(?:' . self::SAME_MONTH_REGEX . '|' . self::MONTH_REGEX . ')(?:\s*[\(\[]\s*[A-Za-zÄÖÜäöüß]+\s*[\)\]])?(?:\s+\d{4})?)/iu';
+            $baptPattern = '/(?:\bgetaufft\b|\bgetauft\b|\bgetauff[\.:]|\bget[\.:]|\bbaptizatus\b|\bbapt[\.:]|\brenatus\b|\brenat[\.:])\s*:?\s*((?:(?:d\.?|den)\s*)?\d{1,2}(?:st|nd|rd|th|ma|da|tia|ta)?\.?\s*(?:' . self::SAME_MONTH_REGEX . '|' . self::MONTH_REGEX . ')(?:\s*[\(\[]\s*[A-Za-zÄÖÜäöüß]+\s*[\)\]])?(?:\s+\d{4})?)/iu';
+            $baptSameDayPattern = '/(?:\bgetaufft\b|\bgetauft\b|\bgetauff[\.:]|\bget[\.:]|\bbaptizatus\b|\bbapt[\.:]|\brenatus\b|\brenat[\.:])\s*:?\s*(' . self::SAME_DAY_REGEX . ')/iu';
             if (preg_match($baptPattern, $flat, $bm)) {
                 $baptRaw = trim($bm[1]);
                 $norm = self::normalizeDate($baptRaw, $birthYear, $birthMonth);
@@ -301,9 +306,17 @@ final class EntityExtractor
                     'value'            => $baptRaw,
                     'normalized_value' => $norm['gedcom'],
                 ];
+            } elseif ($birthNormalized !== '' && preg_match($baptSameDayPattern, $flat, $bm)) {
+                $entities[] = [
+                    'entity_type'      => 'date',
+                    'role'             => 'baptism',
+                    'value'            => trim($bm[1]),
+                    'normalized_value' => $birthNormalized,
+                ];
             }
         } elseif ($entryType === 'beerdigung') {
-            $burPattern = '/(?:begraben|beerdigt|sepult[\.:]?)\s*:?\s*((?:(?:d\.?|den)\s*)?\d{1,2}(?:st|nd|rd|th|ma|da|tia|ta)?\.?\s*(?:' . self::SAME_MONTH_REGEX . '|' . self::MONTH_REGEX . ')(?:\s*[\(\[]\s*[A-Za-zÄÖÜäöüß]+\s*[\)\]])?(?:\s+\d{4})?)/iu';
+            $burPattern = '/(?:begraben|beerdigt|sepultus|sepultura|sepult[\.:]?|sep\.)\s*:?\s*((?:(?:d\.?|den)\s*)?\d{1,2}(?:st|nd|rd|th|ma|da|tia|ta)?\.?\s*(?:' . self::SAME_MONTH_REGEX . '|' . self::MONTH_REGEX . ')(?:\s*[\(\[]\s*[A-Za-zÄÖÜäöüß]+\s*[\)\]])?(?:\s+\d{4})?)/iu';
+            $burSameDayPattern = '/(?:begraben|beerdigt|sepultus|sepultura|sepult[\.:]?|sep\.)\s*:?\s*(' . self::SAME_DAY_REGEX . ')/iu';
             if (preg_match($burPattern, $flat, $bm)) {
                 $burRaw = trim($bm[1]);
                 $norm = self::normalizeDate($burRaw, $birthYear, $birthMonth);
@@ -316,6 +329,13 @@ final class EntityExtractor
                     'role'             => 'burial',
                     'value'            => $burRaw,
                     'normalized_value' => $norm['gedcom'],
+                ];
+            } elseif ($birthNormalized !== '' && preg_match($burSameDayPattern, $flat, $bm)) {
+                $entities[] = [
+                    'entity_type'      => 'date',
+                    'role'             => 'burial',
+                    'value'            => trim($bm[1]),
+                    'normalized_value' => $birthNormalized,
                 ];
             }
         }
@@ -400,7 +420,7 @@ final class EntityExtractor
         }
 
         // 6) Occupation (role depends on entry type)
-        if (preg_match('/\b(Pastor|Prediger|Küster|Schulmeister|Schneider|Schuster|Schmied|Müller|Müllers|Bauer|Hausmann|Büdner|Einlieger|Tagelöhner|Schäfer|Krüger|Weber|Zimmermann|Tischler|Knecht|Magdt|Magd|Soldat|Reiter)\b/iu', $flat, $om)) {
+        if (preg_match('/\b(Pastor|Prediger|Magister|Küster|Edituus|Schulmeister|Ludimoderator|Praeceptor|Obstetrix|Hebamme|Tutor|Vormund|Nuntius|Bote|Schneider|Schuster|Schmied|Müller|Müllers|Bauer|Hausmann|Büdner|Einlieger|Tagelöhner|Schäfer|Krüger|Weber|Zimmermann|Tischler|Knecht|Famulus|Magdt|Magd|Soldat|Reiter)\b/iu', $flat, $om)) {
             $occRole = match ($entryType) {
                 'beerdigung'         => 'deceased',
                 'heirat', 'allegata' => 'groom',
@@ -414,8 +434,8 @@ final class EntityExtractor
         }
 
         // 7) Godparents (Taufpaten) & Witnesses (Zeugen) — keywords are markers, NEVER person names!
-        $gpMarker  = '(?:Taufpat(?:h)?en?|Gefattern?|Gevattern?|Pat(?:h)?en?|Compatres)';
-        $witMarker = '(?:Trauzeugen?|Taufzeugen?|Zeugen?|Testes)';
+        $gpMarker  = '(?:Taufpat(?:h)?en?|Patrini|Gefattern?|Gevattern?|Pat(?:h)?en?|Compater|Compatres)';
+        $witMarker = '(?:Trauzeugen?|Taufzeugen?|Zeugen?|Testes|Testis)';
 
         if ($entryType === 'taufe') {
             if (preg_match('/\b' . $gpMarker . '\b\s*(?:sind|waren|seynd|seyn)?\s*:?\s*(.+?)(?=\s*(?:\b' . $witMarker . '\b|$))/iu', $flat, $gm)) {
