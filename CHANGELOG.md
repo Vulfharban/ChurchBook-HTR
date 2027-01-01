@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Keine fremden Few-Shot-Texte mehr bei Block-Erkennung
+
+- **Halluzinations-Schutz (`module.php`):** Bei der zugeschnittenen Einzel- und Batch-Block-Erkennung (`layoutType === 'single'`) werden keine fremden Few-Shot-Transkriptionen aus anderen Scans mehr in den Prompt gegeben (`listFewShotExamples()` entfernt). Nur der eigene Teilkontext desselben Blocks (`is_partial_context`) bleibt erhalten, wenn `[?]`-Stellen gezielt aufgelöst werden.
+
 ### Taufdatum-Erkennung mit Doppelpunkt (`get:`)
 
 - **Entity-Extraktion (`EntityExtractor.php`, `EntityExtractorTest.php`):** Kurzformen mit Doppelpunkt statt Punkt (z. B. `get: d 11. dito.`, `getauff:`, `sepult:`) werden jetzt zuverlässig als Eintragsart-/Datumsmarker erkannt, sodass auch Tauf- und Beerdigungsdaten mit `dito` korrekt aufgelöst werden. Regressionstest für `d 6. Juli zu Plate Joham Mißfeldt, get: d 11. dito.` ergänzt (`13 passed, 0 failed, 43 assertions`).

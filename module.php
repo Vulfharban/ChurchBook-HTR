@@ -829,8 +829,9 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
                     continue; // preserve manually transcribed/edited text
                 }
                 $cropPath = $this->cropBlockToTemp((string) $page->storage_path, (float) $blk->x, (float) $blk->y, (float) $blk->w, (float) $blk->h);
-                $examples = $repo->listFewShotExamples((int) $page->project_id, (string) $blk->entry_type, (int) $blk->id, 3);
-                $res = $chain->recognizePage($cropPath ?: (string) $page->storage_path, (string) $page->language, (string) $blk->entry_type, 'single', 0.5, $examples);
+                // Do NOT pass foreign few-shot transcriptions on cropped single blocks: local VLMs
+                // can echo verbatim text from other scans when a crop is tight or skewed.
+                $res = $chain->recognizePage($cropPath ?: (string) $page->storage_path, (string) $page->language, (string) $blk->entry_type, 'single', 0.5, []);
                 if ($cropPath) {
                     @unlink($cropPath);
                 }
@@ -2571,15 +2572,17 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             );
             $imgToSend = $cropPath ?: (string) $page->storage_path;
 
-            $examples = $repo->listFewShotExamples((int) $page->project_id, (string) $blk->entry_type, (int) $blk->id, 3);
+            // Do NOT pass foreign few-shot transcriptions on cropped single blocks: local VLMs
+            // can echo verbatim text from other scans when a crop is tight or skewed.
+            // Keep ONLY the current block's own partial text when resolving uncertain tokens.
+            $examples = [];
             $preText = trim((string) ($blk->corrected_text ?? ''));
             if ($preText !== '' && TextMerge::hasUncertainTokens($preText)) {
-                // Supply the already-read text as context so the VLM focuses strictly on resolving uncertain tokens
-                array_unshift($examples, [
+                $examples[] = [
                     'text'               => $preText,
                     'is_partial_context' => true,
                     'entities'           => [],
-                ]);
+                ];
             }
             $res = $chain->recognizePage(
                 $imgToSend,
