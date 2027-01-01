@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Taufdatum-Erkennung mit Doppelpunkt (`get:`)
+
+- **Entity-Extraktion (`EntityExtractor.php`, `EntityExtractorTest.php`):** Kurzformen mit Doppelpunkt statt Punkt (z. B. `get: d 11. dito.`, `getauff:`, `sepult:`) werden jetzt zuverlässig als Eintragsart-/Datumsmarker erkannt, sodass auch Tauf- und Beerdigungsdaten mit `dito` korrekt aufgelöst werden. Regressionstest für `d 6. Juli zu Plate Joham Mißfeldt, get: d 11. dito.` ergänzt (`13 passed, 0 failed, 43 assertions`).
+
 ### Geschlecht bei Taufen (`1 SEX`)
 
 - **Taufe-Schema & Editor (`EntryTypes.php`, `editor.js`):** Neues Auswahlfeld **`Geschlecht`** (`— nicht angegeben —`, `Männlich (M)`, `Weiblich (F)`, `Unbekannt (U)`) direkt unter `Täufling`. `collectFieldsFromUI()` erfasst jetzt auch `select[data-key]`, und die JS-Vorauswahl nutzt dasselbe DE/EN/Latein-Mapping wie das PHP-Backend (`M`/`W`/`F`/`U`, `Sohn`/`Tochter`, `filius`/`filia`, `unbekannt`).

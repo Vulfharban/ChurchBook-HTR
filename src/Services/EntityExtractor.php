@@ -188,7 +188,7 @@ final class EntityExtractor
         }
 
         // 1) Entry type keywords (highlighted orange)
-        if (preg_match_all('/\b(gebohren|geboren|geb\.|getauft|getaufft|getauff\.|get\.|taufe|copulirt|copuliert|getraut|heirat|beerdigt|begraben|gestorben|konfirmiert)(?=\s|$|[.,;:])/iu', $flat, $tm)) {
+        if (preg_match_all('/\b(gebohren|geboren|geb\.|getauft|getaufft|getauff[\.:]|get[\.:]|taufe|copulirt|copuliert|getraut|heirat|beerdigt|begraben|gestorben|konfirmiert)(?=\s|$|[.,;:])/iu', $flat, $tm)) {
             $seen = [];
             foreach ($tm[1] as $kw) {
                 $lk = mb_strtolower($kw);
@@ -230,7 +230,7 @@ final class EntityExtractor
 
         // 3) Secondary event date (baptism for taufe, burial for beerdigung)
         if ($entryType === 'taufe') {
-            $baptPattern = '/(?:\bgetaufft\b|\bgetauft\b|\bgetauff\.|\bget\.)\s+((?:(?:d\.?|den)\s*)?\d{1,2}(?:st|nd|rd|th|ma|da|tia|ta)?\.?\s*(?:' . self::SAME_MONTH_REGEX . '|' . self::MONTH_REGEX . ')(?:\s*[\(\[]\s*[A-Za-zÄÖÜäöüß]+\s*[\)\]])?(?:\s+\d{4})?)/iu';
+            $baptPattern = '/(?:\bgetaufft\b|\bgetauft\b|\bgetauff[\.:]|\bget[\.:])\s*:?\s*((?:(?:d\.?|den)\s*)?\d{1,2}(?:st|nd|rd|th|ma|da|tia|ta)?\.?\s*(?:' . self::SAME_MONTH_REGEX . '|' . self::MONTH_REGEX . ')(?:\s*[\(\[]\s*[A-Za-zÄÖÜäöüß]+\s*[\)\]])?(?:\s+\d{4})?)/iu';
             if (preg_match($baptPattern, $flat, $bm)) {
                 $baptRaw = trim($bm[1]);
                 $norm = self::normalizeDate($baptRaw, $birthYear, $birthMonth);
@@ -246,7 +246,7 @@ final class EntityExtractor
                 ];
             }
         } elseif ($entryType === 'beerdigung') {
-            $burPattern = '/(?:begraben|beerdigt|sepult\.?)\s+((?:(?:d\.?|den)\s*)?\d{1,2}(?:st|nd|rd|th|ma|da|tia|ta)?\.?\s*(?:' . self::SAME_MONTH_REGEX . '|' . self::MONTH_REGEX . ')(?:\s*[\(\[]\s*[A-Za-zÄÖÜäöüß]+\s*[\)\]])?(?:\s+\d{4})?)/iu';
+            $burPattern = '/(?:begraben|beerdigt|sepult[\.:]?)\s*:?\s*((?:(?:d\.?|den)\s*)?\d{1,2}(?:st|nd|rd|th|ma|da|tia|ta)?\.?\s*(?:' . self::SAME_MONTH_REGEX . '|' . self::MONTH_REGEX . ')(?:\s*[\(\[]\s*[A-Za-zÄÖÜäöüß]+\s*[\)\]])?(?:\s+\d{4})?)/iu';
             if (preg_match($burPattern, $flat, $bm)) {
                 $burRaw = trim($bm[1]);
                 $norm = self::normalizeDate($burRaw, $birthYear, $birthMonth);
@@ -264,7 +264,7 @@ final class EntityExtractor
         }
 
         // 4) Entry-type-specific person extraction (never treat role marker words as person names)
-        $markerStop = '(?:\bgetaufft\b|\bgetauft\b|\bgetauff\.|\bget\.|\bGefattern?\b|\bGevattern?\b|\bTaufpat(?:h)?en?\b|\bPat(?:h)?en?\b|\bTaufzeugen?\b|\bTrauzeugen?\b|\bZeugen?\b|\bTestes\b|\bCompatres\b|\bEltern\b)';
+        $markerStop = '(?:\bgetaufft\b|\bgetauft\b|\bgetauff[\.:]|\bget[\.:]|\bGefattern?\b|\bGevattern?\b|\bTaufpat(?:h)?en?\b|\bPat(?:h)?en?\b|\bTaufzeugen?\b|\bTrauzeugen?\b|\bZeugen?\b|\bTestes\b|\bCompatres\b|\bEltern\b)';
         if ($entryType === 'taufe') {
             if (preg_match('/\b(?:ist\s+)?(?:gebohren|geboren)\s+(?:ein\s+(?:Söhnlein|Töchterlein|Kind)\s*,?\s*)?([A-ZÄÖÜ][A-Za-zÄÖÜäöüß\-\.\[\]\?\s]{2,80}?)(?=\s*(?:,|;|\bzu\b|\bin\b|\bex\b|' . $markerStop . '|$))/iu', $flat, $cm)) {
                 $child = self::cleanPersonName($cm[1]);
@@ -275,7 +275,7 @@ final class EntityExtractor
                         'value'       => $child,
                     ];
                 }
-            } elseif (preg_match('/\b(?:zu|in)\s+[A-ZÄÖÜ][A-Za-zÄÖÜäöüß\-]{2,40}\s+([A-ZÄÖÜ][A-Za-zÄÖÜäöüß\-\.\[\]\?\s]{2,80}?)(?=\s*(?:,|;|\b' . 'getaufft\b|\bgetauft\b|\bgetauff\.|\bget\.|' . $markerStop . '|$))/iu', $flat, $cm)) {
+            } elseif (preg_match('/\b(?:zu|in)\s+[A-ZÄÖÜ][A-Za-zÄÖÜäöüß\-]{2,40}\s+([A-ZÄÖÜ][A-Za-zÄÖÜäöüß\-\.\[\]\?\s]{2,80}?)(?=\s*(?:,|;|\bgetaufft\b|\bgetauft\b|\bgetauff[\.:]|\bget[\.:]|' . $markerStop . '|$))/iu', $flat, $cm)) {
                 $child = self::cleanPersonName($cm[1]);
                 if ($child !== '') {
                     $entities[] = [

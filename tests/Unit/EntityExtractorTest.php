@@ -30,4 +30,17 @@ return [
         $roles = array_map(static fn(array $e): string => (string) ($e['role'] ?? ''), $ents);
         Assert::true(in_array('birth', $roles, true) || in_array('baptism', $roles, true), 'Expected date role in extracted entities');
     },
+
+    'extract recognizes get: with colon and resolves dito baptism date' => static function (): void {
+        $ext = new EntityExtractor();
+        $ents = $ext->extract('d 6. Juli zu Plate Joham Mißfeldt, get: d 11. dito.', 'taufe', '1683');
+        $dates = [];
+        foreach ($ents as $e) {
+            if (($e['entity_type'] ?? '') === 'date') {
+                $dates[$e['role']] = $e['normalized_value'] ?? '';
+            }
+        }
+        Assert::same('6 JUL 1683', $dates['birth'] ?? '');
+        Assert::same('11 JUL 1683', $dates['baptism'] ?? '');
+    },
 ];
