@@ -420,6 +420,12 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
         $jsParts = [
             (string) @file_get_contents(__DIR__ . '/resources/js/editor-utils.js'),
             (string) @file_get_contents(__DIR__ . '/resources/js/editor-undo.js'),
+            (string) @file_get_contents(__DIR__ . '/resources/js/editor-canvas.js'),
+            (string) @file_get_contents(__DIR__ . '/resources/js/editor-text.js'),
+            (string) @file_get_contents(__DIR__ . '/resources/js/editor-meta.js'),
+            (string) @file_get_contents(__DIR__ . '/resources/js/editor-bars.js'),
+            (string) @file_get_contents(__DIR__ . '/resources/js/editor-baselines.js'),
+            (string) @file_get_contents(__DIR__ . '/resources/js/editor-ocr.js'),
             (string) @file_get_contents(__DIR__ . '/resources/js/editor.js'),
         ];
         $data['inlineJs']    = implode("\n", $jsParts);
@@ -490,7 +496,13 @@ class ChurchBookHtrModule extends AbstractModule implements ModuleCustomInterfac
             'css/htr-v2.css'      => 'text/css; charset=utf-8',
             'js/editor-utils.js'  => 'application/javascript; charset=utf-8',
             'js/editor-undo.js'   => 'application/javascript; charset=utf-8',
-            'js/editor.js'        => 'application/javascript; charset=utf-8',
+            'js/editor-canvas.js' => 'application/javascript; charset=utf-8',
+            'js/editor-text.js'   => 'application/javascript; charset=utf-8',
+            'js/editor-meta.js'   => 'application/javascript; charset=utf-8',
+            'js/editor-bars.js'      => 'application/javascript; charset=utf-8',
+            'js/editor-baselines.js' => 'application/javascript; charset=utf-8',
+            'js/editor-ocr.js'       => 'application/javascript; charset=utf-8',
+            'js/editor.js'           => 'application/javascript; charset=utf-8',
             'images/htr-icon.png' => 'image/png',
         ];
         if (!isset($allowed[$file])) {

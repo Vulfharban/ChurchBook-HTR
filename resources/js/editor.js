@@ -142,41 +142,16 @@
     }
   }
 
+  const canvasMod = window.HTR_EDITOR_CANVAS || {};
+  const textMod = window.HTR_EDITOR_TEXT || {};
+  const ensureLineBaseline = canvasMod.ensureLineBaseline;
+  const insertBaselinePoint = canvasMod.insertBaselinePoint;
+  const syncLineBoxFromBaseline = canvasMod.syncLineBoxFromBaseline;
+  const renderHighlight = textMod.renderHighlight;
+  const hasUncertainMarkers = textMod.hasUncertainMarkers;
+
   function relPoint(ev) {
-    const r = canvasWrap.getBoundingClientRect();
-    return {
-      x: clamp((ev.clientX - r.left) / Math.max(r.width, 1), 0, 1),
-      y: clamp((ev.clientY - r.top) / Math.max(r.height, 1), 0, 1),
-    };
-  }
-
-  function renderHighlight(text, entities) {
-    const ALLOWED = new Set(['person', 'date', 'entry_type']);
-    let html = escHtml(text || '');
-    const tokens = [];
-    (entities || []).forEach((e) => {
-      if (!ALLOWED.has(e.entity_type) || !e.value) return;
-      String(e.value).split(',').forEach((part) => {
-        const clean = part.trim();
-        if (clean.length > 1) {
-          tokens.push({ entity_type: e.entity_type, value: clean });
-        }
-      });
-    });
-    tokens.sort((a, b) => b.value.length - a.value.length);
-
-    const seen = new Set();
-    tokens.forEach((ent) => {
-      const key = ent.entity_type + '::' + ent.value;
-      if (seen.has(key)) return;
-      seen.add(key);
-      const escaped = escHtml(ent.value);
-      const pattern = escaped.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
-      if (escaped && pattern) {
-        html = html.replace(new RegExp(pattern, 'g'), `<span class="htr-hl-${ent.entity_type}">$&</span>`);
-      }
-    });
-    return html || '<em style="color:#94a3b8">Noch kein Text erkannt – bitte manuell eintragen.</em>';
+    return canvasMod.relPointIn(canvasWrap, ev);
   }
 
   function startDragBlock(ev, idx, mode) {
@@ -233,158 +208,28 @@
     window.addEventListener('mouseup', onUp);
   }
 
-  function ensureLineBaseline(ln) {
-    if (!Array.isArray(ln.baseline) || ln.baseline.length < 2) {
-      const x = Number(ln.x) || 0;
-      const y = Number(ln.y) || 0;
-      const w = Number(ln.w) || 0.2;
-      const h = Number(ln.h) || 0.03;
-      const by = clamp(y + h, 0, 1);
-      ln.baseline = [[clamp(x, 0, 1), by], [clamp(x + w, 0, 1), by]];
-    }
-    return ln.baseline;
-  }
-
-  function insertBaselinePoint(pts, p) {
-    let insertAt = pts.length;
-    let bestDist = Infinity;
-    for (let i = 0; i < pts.length - 1; i++) {
-      const ax = Number(pts[i][0]), ay = Number(pts[i][1]);
-      const bx = Number(pts[i + 1][0]), by = Number(pts[i + 1][1]);
-      const dx = bx - ax, dy = by - ay;
-      const lenSq = Math.max(dx * dx + dy * dy, 1e-9);
-      const t = clamp(((p.x - ax) * dx + (p.y - ay) * dy) / lenSq, 0, 1);
-      const cx = ax + t * dx, cy = ay + t * dy;
-      const d = (p.x - cx) ** 2 + (p.y - cy) ** 2;
-      if (d < bestDist) { bestDist = d; insertAt = i + 1; }
-    }
-    pts.splice(insertAt, 0, [p.x, p.y]);
-    return insertAt;
-  }
-
-  function syncLineBoxFromBaseline(ln, pts) {
-    const xs = pts.map((q) => Number(q[0]));
-    const ys = pts.map((q) => Number(q[1]));
-    const minY = Math.min(...ys);
-    const maxY = Math.max(...ys);
-    if (!ln._baseH) {
-      ln._baseH = Math.max(0.016, Math.min(0.045, Number(ln.h || 0.022)));
-    }
-    const baseH = ln._baseH;
-    ln.x = Math.min(...xs);
-    ln.w = Math.max(0.02, Math.max(...xs) - ln.x);
-    ln.y = clamp(minY - baseH, 0, 1);
-    ln.h = clamp((maxY + baseH * 0.35) - ln.y, baseH, 1 - ln.y);
-  }
+  const baselinesMod = window.HTR_EDITOR_BASELINES || {};
+  const ocrMod = window.HTR_EDITOR_OCR || {};
+  const baselineCtx = {
+    isDrawMode: () => drawMode,
+    isZoomOpen: () => zoomOpen,
+    relPoint,
+    pushUndo,
+    renderOverlay: () => renderOverlay(),
+    renderZoomBaselines: (blk) => renderZoomBaselines(blk),
+    renderAll: () => renderAll(),
+    setStatus,
+  };
+  const ocrCtx = {
+    getActiveBlock: () => blocks[activeIndex],
+    openZoom: () => { zoomOpen = true; },
+    renderAll: () => renderAll(),
+    setStatus,
+    setProviderLabel: (label) => { if (providerLabel) providerLabel.textContent = label; },
+  };
 
   function renderBaselines(activeBlock) {
-    if (!overlay || !activeBlock || !Array.isArray(activeBlock.lines) || activeBlock.lines.length === 0) return;
-    const svgNS = 'http://www.w3.org/2000/svg';
-    const svg = document.createElementNS(svgNS, 'svg');
-    svg.setAttribute('class', 'htr-baseline-svg');
-    svg.setAttribute('viewBox', '0 0 1000 1000');
-    svg.setAttribute('preserveAspectRatio', 'none');
-
-    activeBlock.lines.forEach((ln, lineIdx) => {
-      const pts = ensureLineBaseline(ln);
-      const pathStr = pts.map((p) => `${(Number(p[0]) * 1000).toFixed(1)},${(Number(p[1]) * 1000).toFixed(1)}`).join(' ');
-
-      const poly = document.createElementNS(svgNS, 'polyline');
-      poly.setAttribute('class', 'htr-baseline-path');
-      poly.setAttribute('points', pathStr);
-
-      // Wide invisible hit-area so clicking anywhere near the line inserts & drags a new anchor point
-      const hit = document.createElementNS(svgNS, 'polyline');
-      hit.setAttribute('class', 'htr-baseline-hit');
-      hit.setAttribute('points', pathStr);
-      hit.setAttribute('title', `Z${lineIdx + 1}: Klick = neuen Ankerpunkt setzen & ziehen | Rechtsklick = Zeile löschen`);
-      hit.addEventListener('mousedown', (ev) => {
-        if (ev.button !== 0 || drawMode) return;
-        ev.stopPropagation();
-        ev.preventDefault();
-        pushUndo(tr('undo_action_anchor', 'Ankerpunkt auf Z:n', { n: lineIdx + 1 }));
-        const p = relPoint(ev);
-        const insertedIdx = insertBaselinePoint(pts, p);
-        ln.baseline = pts;
-        syncLineBoxFromBaseline(ln, pts);
-        renderOverlay();
-        if (zoomOpen) renderZoomBaselines(activeBlock);
-        setStatus(`Ankerpunkt auf Z${lineIdx + 1} gesetzt — direkt ziehen zum Verschieben (Rechtsklick auf Punkt löscht).`, true);
-        function onMove(mv) {
-          const mp = relPoint(mv);
-          pts[insertedIdx] = [mp.x, mp.y];
-          ln.baseline = pts;
-          syncLineBoxFromBaseline(ln, pts);
-          renderOverlay();
-          if (zoomOpen) renderZoomBaselines(activeBlock);
-        }
-        function onUp() {
-          window.removeEventListener('mousemove', onMove);
-          window.removeEventListener('mouseup', onUp);
-        }
-        window.addEventListener('mousemove', onMove);
-        window.addEventListener('mouseup', onUp);
-      });
-      hit.addEventListener('contextmenu', (ev) => {
-        ev.preventDefault();
-        ev.stopPropagation();
-        if (confirm(`Zeile Z${lineIdx + 1} wirklich löschen?`)) {
-          pushUndo(tr('undo_action_line_del', 'Zeile Z:n gelöscht', { n: lineIdx + 1 }));
-          activeBlock.lines.splice(lineIdx, 1);
-          renderAll();
-          setStatus(tr('line_deleted_undo', 'Zeile Z:n gelöscht (Strg+Z macht rückgängig).', { n: lineIdx + 1 }), true);
-        }
-      });
-
-      svg.appendChild(poly);
-      svg.appendChild(hit);
-
-      // Draggable control points (right-click removes if > 2 points)
-      pts.forEach((pt, pi) => {
-        const c = document.createElementNS(svgNS, 'circle');
-        c.setAttribute('class', 'htr-baseline-pt');
-        c.setAttribute('cx', (Number(pt[0]) * 1000).toFixed(1));
-        c.setAttribute('cy', (Number(pt[1]) * 1000).toFixed(1));
-        c.setAttribute('r', '8');
-
-        c.addEventListener('mousedown', (ev) => {
-          if (ev.button !== 0 || drawMode) return;
-          ev.stopPropagation();
-          ev.preventDefault();
-          pushUndo(tr('undo_action_line_edit', 'Linie Z:n angepasst', { n: lineIdx + 1 }));
-          function onMove(mv) {
-            const p = relPoint(mv);
-            pts[pi] = [p.x, p.y];
-            ln.baseline = pts;
-            syncLineBoxFromBaseline(ln, pts);
-            renderOverlay();
-            if (zoomOpen) renderZoomBaselines(activeBlock);
-          }
-          function onUp() {
-            window.removeEventListener('mousemove', onMove);
-            window.removeEventListener('mouseup', onUp);
-          }
-          window.addEventListener('mousemove', onMove);
-          window.addEventListener('mouseup', onUp);
-        });
-
-        c.addEventListener('contextmenu', (ev) => {
-          ev.preventDefault();
-          ev.stopPropagation();
-          if (pts.length <= 2) {
-            setStatus('Eine Zeile benötigt mindestens 2 Punkte.', false);
-            return;
-          }
-          pts.splice(pi, 1);
-          ln.baseline = pts;
-          renderOverlay();
-          if (zoomOpen) renderZoomBaselines(activeBlock);
-        });
-        svg.appendChild(c);
-      });
-    });
-
-    overlay.appendChild(svg);
+    baselinesMod.renderBaselines(overlay, activeBlock, baselineCtx);
   }
 
   function renderOverlay() {
@@ -517,150 +362,30 @@
     });
   }
 
-  function getEntityValue(block, entityType, role) {
-    const matches = (block.entities || []).filter((e) => e.entity_type === entityType && (!role || e.role === role));
-    if (entityType === 'date') {
-      return matches.map((m) => (m.normalized_value && String(m.normalized_value).trim() !== '') ? m.normalized_value : m.value).join(', ');
-    }
-    return matches.map((m) => m.value).join(', ');
-  }
+  const metaMod = window.HTR_EDITOR_META || {};
+  const barsMod = window.HTR_EDITOR_BARS || {};
+  const getEntityValue = metaMod.getEntityValue;
+  const getLatestImport = metaMod.getLatestImport;
 
-  const baptPlaceStorageKey = 'htr_last_bapt_place_' + (cfg.tree || 'default');
-  const yearStorageKey = 'htr_last_year_' + (cfg.tree || 'default');
-  const entryNoStorageKey = 'htr_last_entry_no_' + (cfg.tree || 'default');
-  const bookPageStorageKey = 'htr_last_book_page_' + (cfg.tree || 'default');
   const yearEl = document.getElementById('htr-entry-year');
   const entryNoEl = document.getElementById('htr-entry-no');
   const bookPageEl = document.getElementById('htr-book-page');
   const qualityEl = document.getElementById('htr-quality');
   const sourceXrefEl = document.getElementById('htr-source-xref');
-
-  const defaultSourceXref = sourceXrefEl ? sourceXrefEl.value.trim() : '';
+  const placesDatalist = document.getElementById('htr-places-datalist');
   let lastRenderedBlockId = null;
 
-  function blockMetaKey(blockId) {
-    return 'htr_block_meta_' + String(blockId);
-  }
-
-  function saveCurrentBlockMeta() {
-    const b = blocks[activeIndex];
-    if (!b || !b.id) return;
-    try {
-      localStorage.setItem(blockMetaKey(b.id), JSON.stringify({
-        book_page: bookPageEl ? bookPageEl.value.trim() : '',
-        year: yearEl ? yearEl.value.trim() : '',
-        entry_no: entryNoEl ? entryNoEl.value.trim() : '',
-        quality: qualityEl ? qualityEl.value.trim() : 'mäßig lesbar',
-        source_xref: sourceXrefEl ? sourceXrefEl.value.trim() : '',
-        person_xref: personEl ? personEl.value.trim() : '',
-        family_xref: familyEl ? familyEl.value.trim() : '',
-      }));
-    } catch (_) {}
-  }
-
-  function restoreBlockMeta(b) {
-    if (!b || !b.id) return;
-    let saved = null;
-    try {
-      const raw = localStorage.getItem(blockMetaKey(b.id));
-      if (raw) saved = JSON.parse(raw);
-    } catch (_) { saved = null; }
-
-    if (saved && typeof saved === 'object') {
-      if (bookPageEl) bookPageEl.value = String(saved.book_page ?? '');
-      if (yearEl) yearEl.value = String(saved.year ?? '');
-      if (entryNoEl) entryNoEl.value = String(saved.entry_no ?? '');
-      if (qualityEl && saved.quality) qualityEl.value = String(saved.quality);
-      if (sourceXrefEl) sourceXrefEl.value = String(saved.source_xref ?? defaultSourceXref);
-      if (personEl) personEl.value = String(saved.person_xref ?? '');
-      if (familyEl) familyEl.value = String(saved.family_xref ?? '');
-    } else {
-      // Fresh/unsaved block: use sticky defaults for page/year/next entry_no, keep optional links clean
-      try {
-        if (bookPageEl) bookPageEl.value = (localStorage.getItem(bookPageStorageKey) || '').trim();
-        if (yearEl) yearEl.value = (localStorage.getItem(yearStorageKey) || '').trim();
-        if (entryNoEl) entryNoEl.value = (localStorage.getItem(entryNoStorageKey) || '').trim();
-      } catch (_) {}
-      if (qualityEl) qualityEl.value = 'mäßig lesbar';
-      if (sourceXrefEl) sourceXrefEl.value = defaultSourceXref;
-      if (personEl) personEl.value = '';
-      if (familyEl) familyEl.value = '';
-    }
-  }
-
-  [bookPageEl, yearEl, entryNoEl, qualityEl, sourceXrefEl, personEl, familyEl].forEach((el) => {
-    el?.addEventListener('change', saveCurrentBlockMeta);
-    el?.addEventListener('input', saveCurrentBlockMeta);
-  });
-
-  bookPageEl?.addEventListener('change', () => {
-    try {
-      const v = bookPageEl.value.trim();
-      if (v !== '') localStorage.setItem(bookPageStorageKey, v);
-      else localStorage.removeItem(bookPageStorageKey);
-    } catch (_) {}
-  });
-  yearEl?.addEventListener('change', () => {
-    try {
-      const v = yearEl.value.trim();
-      if (v !== '') localStorage.setItem(yearStorageKey, v);
-      else localStorage.removeItem(yearStorageKey);
-    } catch (_) {}
-  });
-  entryNoEl?.addEventListener('change', () => {
-    try {
-      const v = entryNoEl.value.trim();
-      if (v !== '') localStorage.setItem(entryNoStorageKey, v);
-      else localStorage.removeItem(entryNoStorageKey);
-    } catch (_) {}
-  });
-
-  function getSavedBaptPlace() {
-    try { return (localStorage.getItem(baptPlaceStorageKey) || '').trim(); } catch (_) { return ''; }
-  }
-  function saveBaptPlace(val) {
-    try {
-      const v = String(val || '').trim();
-      if (v !== '') localStorage.setItem(baptPlaceStorageKey, v);
-    } catch (_) {}
-  }
-
-  const placesDatalist = document.getElementById('htr-places-datalist');
-  const placeCache = new Map();
-  let placeTimer = null;
-
-  function fetchPlaceSuggestions(query) {
-    if (!placesDatalist || !cfg.searchPlacesUrl) return;
-    const q = String(query || '').trim();
-    if (q.length < 2) {
-      return;
-    }
-    const apply = (list) => {
-      placesDatalist.innerHTML = '';
-      list.forEach((p) => {
-        const opt = document.createElement('option');
-        opt.value = p;
-        placesDatalist.appendChild(opt);
-      });
-    };
-    const key = q.toLowerCase();
-    if (placeCache.has(key)) {
-      apply(placeCache.get(key));
-      return;
-    }
-    clearTimeout(placeTimer);
-    placeTimer = setTimeout(async () => {
-      try {
-        const sep = cfg.searchPlacesUrl.includes('?') ? '&' : '?';
-        const res = await fetch(cfg.searchPlacesUrl + sep + 'q=' + encodeURIComponent(q));
-        const data = await res.json().catch(() => ({}));
-        if (data && Array.isArray(data.places)) {
-          placeCache.set(key, data.places);
-          apply(data.places);
-        }
-      } catch (_) {}
-    }, 180);
-  }
+  const metaCtrl = metaMod.createMetaController(
+    cfg,
+    { yearEl, entryNoEl, bookPageEl, qualityEl, sourceXrefEl, personEl, familyEl, placesDatalist },
+    () => blocks[activeIndex]
+  );
+  const saveCurrentBlockMeta = metaCtrl.saveCurrentBlockMeta;
+  const restoreBlockMeta = metaCtrl.restoreBlockMeta;
+  const getSavedBaptPlace = metaCtrl.getSavedBaptPlace;
+  const saveBaptPlace = metaCtrl.saveBaptPlace;
+  const fetchPlaceSuggestions = metaCtrl.fetchPlaceSuggestions;
+  const prefillImportedXref = metaCtrl.prefillImportedXref;
 
   function renderFields(block) {
     if (!fieldsEl) return;
@@ -813,125 +538,7 @@
   }
 
   function renderZoomBaselines(b) {
-    if (!zoomSvg || !zoomStage) return;
-    zoomSvg.innerHTML = '';
-    if (!b || !Array.isArray(b.lines) || b.lines.length === 0) return;
-
-    const svgNS = 'http://www.w3.org/2000/svg';
-    const bx = Number(b.x), by = Number(b.y);
-    const bw = Math.max(Number(b.w), 0.01), bh = Math.max(Number(b.h), 0.01);
-
-    // Use real rendered pixel dimensions for viewBox so circular handles are NEVER squished
-    // into 1px slivers on wide, short baptism entry blocks!
-    const rect = zoomStage.getBoundingClientRect();
-    const vw = Math.max(100, Math.round(rect.width || zoomCanvas?.width || 1000));
-    const vh = Math.max(60, Math.round(rect.height || zoomCanvas?.height || 240));
-    zoomSvg.setAttribute('viewBox', `0 0 ${vw} ${vh}`);
-    zoomSvg.setAttribute('preserveAspectRatio', 'none');
-
-    function relZoomPoint(ev) {
-      const r = zoomStage.getBoundingClientRect();
-      const lx = clamp((ev.clientX - r.left) / Math.max(r.width, 1), 0, 1);
-      const ly = clamp((ev.clientY - r.top) / Math.max(r.height, 1), 0, 1);
-      return { x: clamp(bx + lx * bw, 0, 1), y: clamp(by + ly * bh, 0, 1) };
-    }
-
-    b.lines.forEach((ln, lineIdx) => {
-      const pts = ensureLineBaseline(ln);
-      const toLocal = (p) => [
-        ((Number(p[0]) - bx) / bw) * vw,
-        ((Number(p[1]) - by) / bh) * vh,
-      ];
-      const pathStr = pts.map((p) => {
-        const [lx, ly] = toLocal(p);
-        return `${lx.toFixed(1)},${ly.toFixed(1)}`;
-      }).join(' ');
-
-      const poly = document.createElementNS(svgNS, 'polyline');
-      poly.setAttribute('class', 'htr-baseline-path');
-      poly.setAttribute('points', pathStr);
-
-      const hit = document.createElementNS(svgNS, 'polyline');
-      hit.setAttribute('class', 'htr-baseline-hit');
-      hit.setAttribute('points', pathStr);
-      hit.setAttribute('title', `Z${lineIdx + 1}: Doppelklick = neuen Ankerpunkt (blau) setzen | Endpunkte (orange) & Anker ziehen | Rechtsklick = Zeile löschen`);
-      hit.addEventListener('dblclick', (ev) => {
-        ev.stopPropagation();
-        ev.preventDefault();
-        const p = relZoomPoint(ev);
-        insertBaselinePoint(pts, p);
-        ln.baseline = pts;
-        syncLineBoxFromBaseline(ln, pts);
-        renderOverlay();
-        renderZoomBaselines(b);
-        setStatus(`Neuer Ankerpunkt (blau) auf Z${lineIdx + 1} gesetzt — ziehen zum Biegen, Rechtsklick auf Punkt löscht.`, true);
-      });
-      hit.addEventListener('contextmenu', (ev) => {
-        ev.preventDefault();
-        ev.stopPropagation();
-        if (confirm(`Zeile Z${lineIdx + 1} wirklich löschen?`)) {
-          b.lines.splice(lineIdx, 1);
-          renderAll();
-          setStatus(`Zeile Z${lineIdx + 1} gelöscht.`, true);
-        }
-      });
-
-      const [lblX, lblY] = toLocal(pts[0]);
-      const lbl = document.createElementNS(svgNS, 'text');
-      lbl.setAttribute('class', 'htr-baseline-label');
-      lbl.setAttribute('x', Math.max(4, lblX - 28).toFixed(1));
-      lbl.setAttribute('y', (lblY + 6).toFixed(1));
-      lbl.textContent = `Z${lineIdx + 1}`;
-
-      zoomSvg.appendChild(poly);
-      zoomSvg.appendChild(hit);
-      zoomSvg.appendChild(lbl);
-
-      pts.forEach((pt, pi) => {
-        const [lx, ly] = toLocal(pt);
-        const isEnd = (pi === 0 || pi === pts.length - 1);
-        const c = document.createElementNS(svgNS, 'circle');
-        c.setAttribute('class', isEnd ? 'htr-baseline-pt-end' : 'htr-baseline-pt-mid');
-        c.setAttribute('cx', lx.toFixed(1));
-        c.setAttribute('cy', ly.toFixed(1));
-        c.setAttribute('r', isEnd ? '9' : '8');
-        c.setAttribute('title', isEnd
-          ? `Z${lineIdx + 1} ${pi === 0 ? 'Anfang' : 'Ende'}: Ziehen zum Kürzen/Ausrichten`
-          : `Z${lineIdx + 1} Ankerpunkt: Ziehen zum Biegen | Rechtsklick = Punkt löschen`);
-        c.addEventListener('mousedown', (ev) => {
-          if (ev.button !== 0) return;
-          ev.stopPropagation();
-          ev.preventDefault();
-          function onMove(mv) {
-            const p = relZoomPoint(mv);
-            pts[pi] = [p.x, p.y];
-            ln.baseline = pts;
-            syncLineBoxFromBaseline(ln, pts);
-            renderOverlay();
-            renderZoomBaselines(b);
-          }
-          function onUp() {
-            window.removeEventListener('mousemove', onMove);
-            window.removeEventListener('mouseup', onUp);
-          }
-          window.addEventListener('mousemove', onMove);
-          window.addEventListener('mouseup', onUp);
-        });
-        c.addEventListener('contextmenu', (ev) => {
-          ev.preventDefault();
-          ev.stopPropagation();
-          if (pts.length <= 2) {
-            setStatus('Eine Zeile benötigt mindestens 2 Punkte.', false);
-            return;
-          }
-          pts.splice(pi, 1);
-          ln.baseline = pts;
-          renderOverlay();
-          renderZoomBaselines(b);
-        });
-        zoomSvg.appendChild(c);
-      });
-    });
+    baselinesMod.renderZoomBaselines(zoomSvg, zoomStage, zoomCanvas, b, baselineCtx);
   }
 
   function renderZoom() {
@@ -977,128 +584,11 @@
   });
 
   function renderClaimBar(b) {
-    if (!cfg.claimBlockUrl) return;
-    let bar = document.getElementById('htr-claim-bar');
-    if (!b) {
-      if (bar) bar.style.display = 'none';
-      return;
-    }
-    if (!bar && highlightEl && highlightEl.parentNode) {
-      bar = document.createElement('div');
-      bar.id = 'htr-claim-bar';
-      bar.style.cssText = 'margin:0 0 8px 0;padding:6px 10px;border-radius:6px;font-size:12px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;';
-      highlightEl.parentNode.insertBefore(bar, highlightEl);
-    }
-    if (!bar) return;
-    const assId = Number(b.assigned_user_id || 0);
-    const assName = String(b.assigned_user_name || '').trim();
-    const myId = Number(cfg.currentUserId || 0);
-    const isMine = assId > 0 && assId === myId;
-    const isOther = assId > 0 && assId !== myId;
-
-    if (isMine) {
-      bar.style.background = '#dcfce7';
-      bar.style.border = '1px solid #86efac';
-      bar.style.color = '#166534';
-    } else if (isOther) {
-      bar.style.background = '#fef3c7';
-      bar.style.border = '1px solid #fcd34d';
-      bar.style.color = '#92400e';
-    } else {
-      bar.style.background = '#f8fafc';
-      bar.style.border = '1px solid #e2e8f0';
-      bar.style.color = '#475569';
-    }
-
-    const labelHtml = assId > 0 && assName
-      ? (isOther
-        ? `⚠ <strong>${escHtml(assName)}</strong> arbeitet gerade an diesem Block`
-        : `👤 Bearbeiter/in: <strong>${escHtml(assName)}</strong> (du)`)
-      : '👤 Bearbeiter/in: <em>frei</em>';
-
-    const btnsHtml = isMine
-      ? '<button type="button" class="htr-btn htr-btn-secondary" id="htr-claim-release" style="padding:2px 8px;font-size:11px">Freigeben</button>'
-      : (isOther
-        ? '<button type="button" class="htr-btn htr-btn-secondary" id="htr-claim-take" style="padding:2px 8px;font-size:11px">Übernehmen</button><button type="button" class="htr-btn htr-btn-secondary" id="htr-claim-release" style="padding:2px 8px;font-size:11px">Freigeben</button>'
-        : '<button type="button" class="htr-btn htr-btn-secondary" id="htr-claim-take" style="padding:2px 8px;font-size:11px">Block übernehmen</button>');
-
-    bar.innerHTML = `<span>${labelHtml}</span><span style="display:inline-flex;gap:5px">${btnsHtml}</span>`;
-    bar.style.display = 'flex';
-
-    const sendClaim = async (mode) => {
-      try {
-        const res = await fetch(cfg.claimBlockUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': cfg.csrfToken || '' },
-          body: JSON.stringify({ _csrf: cfg.csrfToken || '', block_id: b.id, mode }),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok || !data.success) {
-          setStatus(data.error || 'Zuweisung fehlgeschlagen.', false);
-          return;
-        }
-        b.assigned_user_id = data.assigned_user_id ? Number(data.assigned_user_id) : null;
-        b.assigned_user_name = data.assigned_user_name || '';
-        b.assigned_at = data.assigned_at || null;
-        renderBlockTabs();
-        renderClaimBar(b);
-      } catch (e) {
-        setStatus('Netzwerkfehler: ' + (e && e.message ? e.message : String(e)), false);
-      }
-    };
-
-    bar.querySelector('#htr-claim-take')?.addEventListener('click', () => {
-      if (isOther && !confirm(`${assName} arbeitet gerade an diesem Block. Trotzdem übernehmen?`)) return;
-      sendClaim('claim');
-    });
-    bar.querySelector('#htr-claim-release')?.addEventListener('click', () => sendClaim('release'));
-  }
-
-  function getLatestImport(b) {
-    if (!b || !Array.isArray(b.imports) || b.imports.length === 0) return null;
-    for (let i = b.imports.length - 1; i >= 0; i--) {
-      const imp = b.imports[i];
-      if (imp && String(imp.xref || '').trim() !== '') return imp;
-    }
-    return null;
+    barsMod.renderClaimBar(cfg, highlightEl, b, { setStatus, renderBlockTabs });
   }
 
   function renderImportedBar(b) {
-    let bar = document.getElementById('htr-imported-bar');
-    const latest = getLatestImport(b);
-    if (!latest) {
-      if (bar) bar.style.display = 'none';
-      return;
-    }
-    if (!bar && highlightEl && highlightEl.parentNode) {
-      bar = document.createElement('div');
-      bar.id = 'htr-imported-bar';
-      bar.style.cssText = 'margin:0 0 8px 0;padding:7px 10px;border-radius:6px;background:#eff6ff;border:1px solid #93c5fd;color:#1e3a8a;font-size:12px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;';
-      highlightEl.parentNode.insertBefore(bar, highlightEl);
-    }
-    if (!bar) return;
-    const xref = String(latest.xref || '').trim();
-    const isFam = String(latest.target_type || '') === 'family';
-    const label = isFam ? 'Familie' : 'Person';
-    const url = String(latest.url || '').trim();
-    const linkHtml = url
-      ? `<a href="${escHtml(url)}" target="_blank" rel="noopener" class="htr-btn htr-btn-secondary" style="padding:2px 8px;font-size:11px;text-decoration:none;white-space:nowrap">${label} öffnen ↗</a>`
-      : '';
-    bar.innerHTML = `<span>✅ Bereits als <code>@${escHtml(xref)}@</code> in Webtrees importiert · Erneuter Import hängt nur eine Quelle an (kein Duplikat).</span>${linkHtml}`;
-    bar.style.display = 'flex';
-  }
-
-  function prefillImportedXref(b) {
-    const latest = getLatestImport(b);
-    if (!latest) return;
-    const xref = String(latest.xref || '').trim();
-    if (!xref) return;
-    const isFam = String(latest.target_type || '') === 'family';
-    if (isFam) {
-      if (familyEl && !familyEl.value.trim()) familyEl.value = xref;
-    } else {
-      if (personEl && !personEl.value.trim()) personEl.value = xref;
-    }
+    barsMod.renderImportedBar(highlightEl, b);
   }
 
   function renderAll() {
@@ -1639,31 +1129,8 @@
   });
   document.getElementById('htr-zoom-save-lines')?.addEventListener('click', saveActiveBlock);
 
-  async function detectLinesForActiveBlock() {
-    const b = blocks[activeIndex];
-    if (!b || !cfg.detectLinesUrl) return;
-    if (Array.isArray(b.lines) && b.lines.length > 0) {
-      if (!confirm('Achtung: „Zeilen erkennen“ berechnet ALLE Zeilenlinien neu und ersetzt deine gesetzten Linien!\n\nUm nur den Text einer einzelnen gesetzten Zeile neu zu lesen, nutze den „↻“-Button rechts an der Zeile.\n\nTrotzdem alle Linien neu berechnen?')) {
-        return;
-      }
-    }
-    setStatus('Zeilen werden im Block erkannt…', true);
-    const res = await fetch(cfg.detectLinesUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': cfg.csrfToken || '' },
-      body: JSON.stringify({ _csrf: cfg.csrfToken || '', block_id: b.id }),
-    });
-    const raw = await res.text();
-    let data = {};
-    try { data = JSON.parse(raw); } catch (_) { data = {}; }
-    if (!res.ok || !data.success) {
-      setStatus(data.error || (`HTTP ${res.status}: Zeilen-Erkennung fehlgeschlagen.`), false);
-      return;
-    }
-    b.lines = data.lines || [];
-    zoomOpen = true;
-    renderAll();
-    setStatus(`${b.lines.length} Zeilen erkannt — du kannst die Linien direkt im Zoom anpassen und speichern.`, true);
+  function detectLinesForActiveBlock() {
+    return ocrMod.detectLinesForActiveBlock(cfg, ocrCtx);
   }
 
   document.getElementById('htr-detect-lines')?.addEventListener('click', detectLinesForActiveBlock);
@@ -1715,144 +1182,8 @@
   });
 
   // Recognize single block or all blocks sequentially (prevents Nginx 504 gateway timeouts)
-  function hasUncertainMarkers(text) {
-    const s = String(text || '').trim();
-    if (s === '') return false;
-    return s.split(/\s+/).some((tok) => {
-      if (!tok) return false;
-      return tok.includes('[?]')
-        || tok.includes('[??]')
-        || tok.includes('...')
-        || /\S+\?(?=[.,;:!)\]]*$)/.test(tok);
-    });
-  }
-
-  async function recognizeBlocks(onlyBlockId) {
-    if (!cfg.recognizeUrl) return;
-    const provider = document.getElementById('htr-provider-select')?.value || '';
-    const keepManual = !!document.getElementById('htr-keep-manual')?.checked;
-    const btnOne = document.getElementById('htr-recognize-one');
-    const btnAll = document.getElementById('htr-recognize-all');
-
-    let skippedDone = 0;
-    let uncertainOnlyCount = 0;
-    const targets = onlyBlockId
-      ? blocks.filter((b) => Number(b.id) === Number(onlyBlockId))
-      : blocks.filter((b) => {
-        const txt = String(b.corrected_text || '').trim();
-        const hasUnc = hasUncertainMarkers(txt);
-        const isDone = b.status === 'imported' || (b.status === 'edited' && txt !== '');
-        if (isDone && !hasUnc) {
-          skippedDone++;
-          return false;
-        }
-        if (isDone && hasUnc) {
-          uncertainOnlyCount++;
-        }
-        return true;
-      });
-
-    if (targets.length === 0) {
-      setStatus(
-        skippedDone > 0
-          ? `Alle ${skippedDone} Blöcke sind bereits fertig bearbeitet (keine offenen oder mit [?]/... markierten Blöcke).`
-          : 'Keine Blöcke zum Erkennen vorhanden.',
-        true
-      );
-      return;
-    }
-
-    if (btnOne) btnOne.disabled = true;
-    if (btnAll) btnAll.disabled = true;
-
-    let doneCount = 0;
-    let lastProvider = '';
-    const allRepl = [];
-    const errors = [];
-
-    try {
-      for (let i = 0; i < targets.length; i++) {
-        const tb = targets[i];
-        const tbHasUnc = String(tb.corrected_text || '').trim() !== '' && hasUncertainMarkers(tb.corrected_text);
-        const label = targets.length > 1
-          ? (tbHasUnc
-            ? `Prüfe unleserliche Stellen in Block ${i + 1} / ${targets.length} (Kontext wird genutzt)…`
-            : `Erkenne Block ${i + 1} / ${targets.length} (Benutzertext bleibt geschützt)…`)
-          : (tbHasUnc
-            ? 'Prüfe nur die unleserlich markierten Stellen (mit Kontext)…'
-            : 'Block wird erkannt…');
-        setStatus(label, true);
-
-        try {
-          const res = await fetch(cfg.recognizeUrl, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': cfg.csrfToken || '' },
-            body: JSON.stringify({
-              _csrf: cfg.csrfToken || '',
-              page_id: cfg.pageId,
-              block_id: tb.id,
-              provider,
-              keep_manual: keepManual,
-            }),
-          });
-          const rawText = await res.text();
-          let data = {};
-          try { data = JSON.parse(rawText); } catch (_) { data = {}; }
-          if (!res.ok || !data.success) {
-            const msg = data.error || (`HTTP ${res.status}: ${rawText.slice(0, 140) || 'Texterkennung fehlgeschlagen.'}`);
-            errors.push(`#${i + 1}: ${msg}`);
-            continue;
-          }
-          if (data.provider) {
-            lastProvider = data.provider;
-            if (providerLabel) providerLabel.textContent = data.provider;
-          }
-          (data.blocks || []).forEach((ub) => {
-            const local = blocks.find((b) => Number(b.id) === Number(ub.id));
-            if (local) {
-              const prevText = String(local.corrected_text || '');
-              const wasDone = local.status === 'imported' || (local.status === 'edited' && prevText.trim() !== '');
-              const repls = Array.isArray(ub.replacements) ? ub.replacements : [];
-              if (wasDone && repls.length > 0) {
-                if (typeof local.prev_text_before_suggestion !== 'string' || local.prev_text_before_suggestion === '') {
-                  local.prev_text_before_suggestion = prevText;
-                  local.prev_entities_before_suggestion = JSON.parse(JSON.stringify(local.entities || []));
-                }
-                local.pending_suggestion = true;
-                local.pending_replacements = repls;
-              }
-              local.raw_text = ub.raw_text;
-              local.corrected_text = ub.corrected_text;
-              local.status = ub.status;
-              local.confidence = ub.confidence;
-              local.lines = ub.lines || [];
-              local.entities = ub.entities || [];
-              if (ub.summary) local.summary = ub.summary;
-            }
-            (ub.replacements || []).forEach((r) => allRepl.push(`${r.from} → ${r.to}`));
-          });
-          (data.warnings || []).forEach((w) => errors.push(`#${i + 1}: ${w}`));
-          doneCount++;
-          renderAll();
-        } catch (err) {
-          errors.push(`#${i + 1}: ${err && err.message ? err.message : String(err)}`);
-        }
-      }
-
-      const metaParts = [];
-      if (uncertainOnlyCount > 0) metaParts.push(`${uncertainOnlyCount} nur auf [?]/... geprüft`);
-      if (skippedDone > 0) metaParts.push(`${skippedDone} fertige übersprungen`);
-      const skipInfo = metaParts.length > 0 ? ` (${metaParts.join(', ')})` : '';
-      const replInfo = allRepl.length > 0
-        ? ` Ergänzte fragliche Stellen: ${allRepl.join(', ')} (restlicher Benutzertext unverändert).`
-        : '';
-      const warn = errors.length > 0 ? ` (Hinweis: ${errors.join(' | ')})` : '';
-      const provText = lastProvider ? ` über „${lastProvider}“` : '';
-      setStatus(`${doneCount} / ${targets.length} Block/Blöcke${provText} geprüft${skipInfo}.${replInfo}${warn}`, doneCount > 0 || errors.length === 0);
-    } finally {
-      if (btnOne) btnOne.disabled = false;
-      if (btnAll) btnAll.disabled = false;
-    }
+  function recognizeBlocks(onlyBlockId) {
+    return ocrMod.recognizeBlocks(cfg, blocks, onlyBlockId, ocrCtx);
   }
 
   document.getElementById('htr-use-raw')?.addEventListener('click', () => {
@@ -1917,40 +1248,10 @@
 
   // --- Live Ollama connectivity indicator in editor topbar ---
   const ollamaDot = document.getElementById('htr-ollama-dot');
-  async function checkOllamaStatus() {
-    if (!ollamaDot || !cfg.canManage || !cfg.testOllamaUrl) return;
-    ollamaDot.textContent = '⏳ Ollama';
-    ollamaDot.style.background = '#334155';
-    ollamaDot.style.color = '#e2e8f0';
-    try {
-      const res = await fetch(cfg.testOllamaUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': cfg.csrfToken || '' },
-        body: JSON.stringify({ _csrf: cfg.csrfToken || '' }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (res.ok && data.success) {
-        const count = Array.isArray(data.models) ? data.models.length : 0;
-        ollamaDot.textContent = `🟢 Ollama${count > 0 ? ' (' + count + ')' : ''}`;
-        ollamaDot.style.background = '#14532d';
-        ollamaDot.style.color = '#bbf7d0';
-        ollamaDot.title = `Ollama erreichbar (${count} Modell${count === 1 ? '' : 'e'}) — klicken zum Neuprüfen`;
-      } else {
-        ollamaDot.textContent = '🔴 Ollama';
-        ollamaDot.style.background = '#7f1d1d';
-        ollamaDot.style.color = '#fecaca';
-        ollamaDot.title = `Ollama nicht erreichbar: ${data.error || ('HTTP ' + res.status)} — klicken zum Neuprüfen`;
-      }
-    } catch (_) {
-      ollamaDot.textContent = '🔴 Ollama';
-      ollamaDot.style.background = '#7f1d1d';
-      ollamaDot.style.color = '#fecaca';
-      ollamaDot.title = 'Ollama-Statusprüfung fehlgeschlagen — klicken zum Neuprüfen';
-    }
-  }
   if (ollamaDot) {
-    ollamaDot.addEventListener('click', checkOllamaStatus);
-    setTimeout(checkOllamaStatus, 400);
+    const checkOllama = () => barsMod.checkOllamaStatus(cfg, ollamaDot);
+    ollamaDot.addEventListener('click', checkOllama);
+    setTimeout(checkOllama, 400);
   }
 
   // --- Optional collision-free editor keyboard shortcuts ---
