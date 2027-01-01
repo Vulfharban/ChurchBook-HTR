@@ -1,6 +1,6 @@
 # Changelog – ChurchBook HTR Plugin (Webtrees)
 
-## [Unreleased]
+## [0.5.2] - 2027-01-01
 
 ### Editor-Undo (`Strg+Z`), JS-Aufteilung & chronologische Anleitung (DE/EN)
 
@@ -22,8 +22,6 @@
 
 - **Pflichtfeld (`EntryTypes.php`, `editor.js`, `BaptismImporter.php`):** Das Feld **`Geschlecht *`** ist für neue Tauf-Personen jetzt Pflicht (`M`, `F` oder `U`). Ohne Auswahl wird es rot markiert und der Import sowohl client- als auch serverseitig mit Hinweis blockiert (Verknüpfungen mit bestehendem `person_xref` bleiben unberührt).
 - **Auto-Erkennung (`EntityExtractor.php`, `editor.js`, `EntityExtractorTest.php`):** Neue Methode `detectSex()` erkennt u. a. `Tochter`/`Töchterlein`/`Enkelin`/`Mädchen`/`filia` (`F`) und `Sohn`/`Söhnlein`/`Enkel`/`Knabe`/`filius` (`M`). Bei `taufe` wird strikt **vor** Paten-/Zeugen-Markern gesucht, sodass Geschlecht von Eltern/Paten nie auf das Kind überspringt. Bei `beerdigung`/`konfirmation` werden zusätzlich Titel und Berufe (`Frau`/`Herr`, `Pächter`/`Pächterin`, `Kolonist`/`Kolonistin`, `Witwe`/`Witwer` usw.) ausgewertet. PHP und JS nutzen identische Earliest-Match-Logik.
-
-## [0.5.2] - 2027-01-01
 
 ### Keine fremden Few-Shot-Texte mehr bei Block-Erkennung
 
