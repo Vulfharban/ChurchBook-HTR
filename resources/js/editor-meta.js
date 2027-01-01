@@ -55,20 +55,31 @@
         if (raw) saved = JSON.parse(raw);
       } catch (_) { saved = null; }
 
+      const isImported = String(b.status || '') === 'imported';
+      let stickyPage = '';
+      let stickyYear = '';
+      let stickyEntryNo = '';
+      try {
+        stickyPage = (localStorage.getItem(bookPageStorageKey) || '').trim();
+        stickyYear = (localStorage.getItem(yearStorageKey) || '').trim();
+        stickyEntryNo = (localStorage.getItem(entryNoStorageKey) || '').trim();
+      } catch (_) {}
+
       if (saved && typeof saved === 'object') {
-        if (els.bookPageEl) els.bookPageEl.value = String(saved.book_page ?? '');
-        if (els.yearEl) els.yearEl.value = String(saved.year ?? '');
-        if (els.entryNoEl) els.entryNoEl.value = String(saved.entry_no ?? '');
+        const savedPage = String(saved.book_page ?? '').trim();
+        const savedYear = String(saved.year ?? '').trim();
+        const savedEntryNo = String(saved.entry_no ?? '').trim();
+        if (els.bookPageEl) els.bookPageEl.value = (savedPage !== '' || isImported) ? savedPage : stickyPage;
+        if (els.yearEl) els.yearEl.value = (savedYear !== '' || isImported) ? savedYear : stickyYear;
+        if (els.entryNoEl) els.entryNoEl.value = (savedEntryNo !== '' || isImported) ? savedEntryNo : stickyEntryNo;
         if (els.qualityEl && saved.quality) els.qualityEl.value = String(saved.quality);
         if (els.sourceXrefEl) els.sourceXrefEl.value = String(saved.source_xref ?? defaultSourceXref);
         if (els.personEl) els.personEl.value = String(saved.person_xref ?? '');
         if (els.familyEl) els.familyEl.value = String(saved.family_xref ?? '');
       } else {
-        try {
-          if (els.bookPageEl) els.bookPageEl.value = (localStorage.getItem(bookPageStorageKey) || '').trim();
-          if (els.yearEl) els.yearEl.value = (localStorage.getItem(yearStorageKey) || '').trim();
-          if (els.entryNoEl) els.entryNoEl.value = (localStorage.getItem(entryNoStorageKey) || '').trim();
-        } catch (_) {}
+        if (els.bookPageEl) els.bookPageEl.value = stickyPage;
+        if (els.yearEl) els.yearEl.value = stickyYear;
+        if (els.entryNoEl) els.entryNoEl.value = stickyEntryNo;
         if (els.qualityEl) els.qualityEl.value = 'mäßig lesbar';
         if (els.sourceXrefEl) els.sourceXrefEl.value = defaultSourceXref;
         if (els.personEl) els.personEl.value = '';
